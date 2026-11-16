@@ -1,9 +1,9 @@
 # WorkforceOS: Progress Log
 
-_Last updated: 2026-11-17 (end of Day 1)_
+_Last updated: 2026-11-17 (Day 2, milestone M1)_
 
 ## Current status
-**Day 1 is complete. Day 2 (the AI core) is next.** The backend (foundation, schema, seed, safe reset, read APIs) and the first frontend pages (dashboard, employees, employee profile, AI agents) work end to end against the real API. 26 backend tests pass. The frontend lint, TypeScript check and production build all pass.
+**Day 2, M1 (AI provider layer) is complete. M2 (workforce planner) is next and waits for approval.** Day 1 delivered the backend (foundation, schema, seed, safe reset, read APIs) and the first frontend pages. M1 added a provider-independent AI layer that runs fully offline in Demo AI mode. 40 backend tests pass. The frontend lint and TypeScript checks pass.
 
 | Area | Status |
 |---|---|
@@ -13,7 +13,11 @@ _Last updated: 2026-11-17 (end of Day 1)_
 | Safe demo reset (dry run, `--yes`, demo orgs only, SQLite only) | ✅ Done |
 | Read APIs (dashboard, orgs, employees, agents) | ✅ Done |
 | Frontend: shell, user switcher, dashboard, employees, profile, agents | ✅ Done |
-| AI pipeline (plan → allocate → approve → execute → evaluate → remember) | ⏳ Day 2 (next) |
+| Day 2 M1: AI provider layer (Demo provider, factory, validation + fallback) | ✅ Done |
+| Day 2 M2: workforce planner (goal → tasks), projects API | ⏳ Next (awaiting approval) |
+| Day 2 M3: allocation engine (explainable scoring) | ⏳ Planned |
+| Day 2 M4: manager approval + projects UI | ⏳ Planned |
+| Real LLM provider integration | 🔒 Needs explicit owner approval (no paid/external calls until then) |
 
 ## Completed features
 - **Backend foundation**: FastAPI app, `/api/health`, `/api/me`. The organization is resolved on the backend from the `X-Demo-User` header (demo security only). Includes scoping helpers (`scoped_select`, `get_scoped_or_404`), `require_manager` and an audit-log service.
@@ -44,7 +48,31 @@ _Last updated: 2026-11-17 (end of Day 1)_
   - Loading, error ("backend not reachable" with the start command), empty and 404 states.
   - Uses the system font, so no Google font download and the demo also works offline.
   - The frontend only sends `X-Demo-User`, never an organization ID.
-- **Tests**: 26 backend tests passing, all on temporary databases.
+- **AI provider layer (Day 2 M1)** in `backend/app/ai/`:
+  - `providers/base.py`: the `LLMProvider` interface and `AIRequest` (task name, prompt, structured context).
+  - `providers/demo.py`: **`DemoProvider`**. It is deterministic, offline and **rule/template-based, not a language model**. Features register handlers per task with `@demo_handler("task_name")`.
+  - `providers/llm.py`: `AnthropicProvider` and `OpenAICompatProvider` are registered but **deliberately refuse to run** in this phase. No network code exists.
+  - `service.py`:
+    - `resolve_provider(settings)` always selects Demo in this phase and states why: the key isn't set, the configuration is incomplete, the provider name is unknown, or "real LLM integration is not enabled (requires explicit approval)". Live providers stay off via `LIVE_PROVIDERS_ENABLED = False`.
+    - `AIService.generate(request, schema)` validates every output against a Pydantic schema. A real provider gets one retry, then falls back to Demo with `fallback_reason` recorded. Invalid Demo output raises `AIUnavailable` instead of being used.
+  - **API keys** are `SecretStr`, so they're hidden in logs, reprs and errors, and they come only from environment variables or `backend/.env`.
+  - **`GET /api/ai/status`** (also inside `/api/health` and `/api/me`): configured provider, active provider, mode and the reason. It never includes keys or URLs.
+  - **Bug fixed:** "Demo AI mode" used to be decided by `LLM_PROVIDER == "demo"`, so `LLM_PROVIDER=anthropic` without a key would have falsely claimed real AI. It now uses the resolved status everywhere (`/api/me`, `/api/health`, dashboard).
+  - **Frontend:** the "Demo AI mode" badge tooltip says the output is "Rule/template-based, not a language model" and gives the reason.
+- **Browser-test database isolation:**
+  - The preview backend (`.claude/launch.json`) runs with `uvicorn --env-file backend/browser-test.env`, which points it at `backend/workforceos.browser-test.db`, a copy of the real database.
+  - Both files are git-ignored and never committed.
+  - The copy carries a visible marker: Nova is named "Nova Software Inc. (browser-test copy)". This proved the server reads the copy while the original's hash stayed unchanged.
+- **Tests**: 40 backend tests passing, all on temporary databases.
+  - `test_ai_providers.py` (14), with a guard that fails any test connecting to a non-local address:
+    - default Demo
+    - Demo fallback for a missing key, incomplete config or unknown provider
+    - real providers not enabled even with a key, and refusing to run
+    - keys never leaking
+    - deterministic, validated Demo output
+    - invalid output raising an error
+    - one retry, then Demo fallback with a reason
+    - honest status endpoints
   - `test_seed_reset.py` (12): path resolution, migrations matching the models, the slug backfill, seed idempotency, reset dry run, demo-only reset with a third org preserved, refusing non-SQLite databases.
   - `test_read_api.py` (14): rejection of a missing or unknown user, manager access, employee access, evaluation visibility, org-scoped lists, cross-org 404s, ignored client org IDs, dashboard and profile figures.
   - The frontend was checked manually in the browser: every page, the department filter, the role switch and evaluation privacy.
@@ -53,7 +81,10 @@ _Last updated: 2026-11-17 (end of Day 1)_
 - **shadcn/ui was replaced by small hand-written Tailwind components** (`frontend/src/components/ui.tsx`). Four pages didn't justify about five extra libraries and an interactive setup step. These components can be swapped for shadcn later if needed.
 
 ## Known issues / bugs
-- Fixed today:
+- `.claude/launch.json` (committed) loads `backend/browser-test.env` (git-ignored, local only). On a fresh clone, create that file and the database copy before using the preview (see "Browser testing" below). The normal `uvicorn` command is unaffected.
+- Fixed in Day 2 M1: "Demo AI mode" misreported when `LLM_PROVIDER` named a real provider without a key.
+- Found in Day 2 M1: the backend preview left from Day 1 was reading the real database. It had served only read requests (hash and row counts unchanged). It was stopped and replaced by the browser-test setup.
+- Fixed on Day 1:
   - The production build failed because the sidebar and profile page read the URL outside a `<Suspense>` boundary (required by Next.js 16 for dynamic routes like `/employees/[id]`).
   - Invalid HTML: a `<div>` inside a `<p>` in `StatTile`.
 - The browser console in the preview pane shows a `getComputedStyle` error from an injected anonymous script. It doesn't come from our code.
@@ -64,12 +95,10 @@ _Last updated: 2026-11-17 (end of Day 1)_
 - There are no automated frontend tests yet. The frontend is covered by lint, type-check, build and manual browser checks.
 
 ## Next steps (Day 2)
-1. LLM provider interface + DemoProvider (Anthropic/OpenAI-compatible used only if a key is set).
-2. `ProjectPipeline` with `plan` stage + "New Project" natural-language page + project page.
-3. Allocation service (deterministic scoring + explanations) + unit tests.
-4. Approval API and UI (approve / override / approve all).
-5. Agent tool registry + agent runner + artifact saving + sensitive-tool approval.
-6. Task board with status transitions.
+1. **M2:** `ProjectPipeline` with the `plan` stage, a keyword/template-based Demo planner (labelled as such, not presented as AI-generated), and the projects API (managers only to create, org-scoped).
+2. **M3:** allocation engine with a normalized, deterministic, documented score (skill match, capacity, availability) and explanations.
+3. **M4:** transactional approval that's safe against duplicate submissions (tasks stay unassigned until approved), plus the projects UI.
+4. Later: agent tool registry and runner, the task board, and real LLM integration (only with explicit approval).
 
 ## How to run (current)
 Backend (terminal 1):
@@ -88,8 +117,15 @@ npm run dev
 ```
 Open http://localhost:3000. Tests: `cd backend` then `.venv/Scripts/python -m pytest`.
 
+### Browser testing (never uses the real database)
+1. Create `backend/browser-test.env` with `DATABASE_URL=sqlite:///./workforceos.browser-test.db` and `LLM_PROVIDER=demo`.
+2. Copy the database (this only reads the original): `Copy-Item backend/workforceos.db backend/workforceos.browser-test.db -Force`
+3. Start the backend with `--env-file backend/browser-test.env` (the `backend` entry in `.claude/launch.json` does this).
+4. Optionally rename Nova in the copy to show "(browser-test copy)" in the header, so it's obvious which database is in use.
+
 ## Commit history (milestones)
 - `9a31652` chore: establish WorkforceOS backend foundation
 - `1d92746` feat: add demo seed data and safe demo-only reset
 - `87cefcf` feat: add read APIs for dashboard, organization, employees and agents
-- feat: add frontend shell, dashboard, employees and agents pages
+- `b5c51c7` feat: add frontend shell, dashboard, employees and agents pages
+- feat: add provider-independent AI layer with offline demo provider (Day 2 M1)

@@ -10,9 +10,12 @@ __pycache__/
 .ruff_cache/
 *.egg-info/
 
-# Local database
+# Local database (includes the browser-test copy workforceos.browser-test.db)
 *.db
 *.sqlite3
+
+# Local browser-testing settings (points the preview server at the DB copy)
+backend/browser-test.env
 
 # Node / Next.js
 node_modules/

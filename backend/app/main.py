@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
 from app import models  # noqa: F401  (registers all models)
+from app.ai.service import get_ai_status
 from app.config import get_settings
 from app.deps import RequestContext, get_current_context, get_db
 from app.modules.agents.router import router as agents_router
@@ -27,15 +28,23 @@ for r in (dashboard_router, orgs_router, employees_router, agents_router):
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"status": "ok", "llm_provider": settings.llm_provider}
+    return {"status": "ok", "ai": get_ai_status().public_dict()}
+
+
+@app.get("/api/ai/status")
+def ai_status() -> dict:
+    """Which AI provider is active and, in Demo AI mode, why. Never includes keys."""
+    return get_ai_status().public_dict()
 
 
 @app.get("/api/me")
 def me(ctx: RequestContext = Depends(get_current_context), db: Session = Depends(get_db)) -> dict:
     user = db.get(User, ctx.user_id)
     org = db.get(Organization, ctx.org_id)
+    status = get_ai_status()
     return {
         "user": {"id": user.id, "name": user.name, "role": user.role, "employee_id": user.employee_id},
         "organization": {"id": org.id, "name": org.name, "industry_package": org.industry_package},
-        "demo_ai_mode": settings.llm_provider == "demo",
+        "demo_ai_mode": status.mode == "demo",
+        "ai": status.public_dict(),
     }

@@ -6,6 +6,14 @@ export interface Me {
   user: { id: number; name: string; role: "manager" | "employee"; employee_id: number | null };
   organization: { id: number; name: string; industry_package: string };
   demo_ai_mode: boolean;
+  ai: AIStatus;
+}
+
+export interface AIStatus {
+  configured_provider: string;
+  active_provider: string;
+  mode: "demo" | "llm";
+  reason: string | null; // why Demo AI mode is active
 }
 
 export interface Department {

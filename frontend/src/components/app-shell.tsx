@@ -73,7 +73,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="flex min-w-0 items-center gap-3">
             <p className="truncate text-sm font-semibold text-slate-800">{me?.organization.name ?? "…"}</p>
             {me?.demo_ai_mode && (
-              <Badge tone="violet" title="No AI API key is configured. AI features use deterministic demo output.">
+              <Badge
+                tone="violet"
+                title={`Rule/template-based output, not a language model. Reason: ${me.ai.reason ?? "demo mode selected"}.`}
+              >
                 Demo AI mode
               </Badge>
             )}

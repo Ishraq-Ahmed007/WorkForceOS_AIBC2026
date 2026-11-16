@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.config import get_settings
+from app.ai.service import get_ai_status
 from app.core.scoping import scoped_select
 from app.deps import RequestContext, get_current_context, get_db
 from app.modules.agents.models import AIAgent
@@ -96,7 +96,7 @@ def dashboard(ctx: RequestContext = Depends(get_current_context), db: Session = 
     approvals = db.scalars(pending_q.order_by(ApprovalRequest.id.desc())) if ctx.is_manager else []
 
     return DashboardOut(
-        demo_ai_mode=get_settings().llm_provider == "demo",
+        demo_ai_mode=get_ai_status().mode == "demo",
         kpis=kpis,
         departments=departments,
         recent_activity=[ActivityItem(id=a.id, created_at=a.created_at, actor_type=a.actor_type, action=a.action,

@@ -7,7 +7,7 @@ always use the same database file wherever they are run from.
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -29,12 +29,13 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite:///./workforceos.db"
 
-    # demo | anthropic | openai_compat
+    # demo | anthropic | openai_compat  (see app/ai/service.py for how this is resolved)
     llm_provider: str = "demo"
-    anthropic_api_key: str = ""
+    # SecretStr hides the value in logs, reprs and error messages.
+    anthropic_api_key: SecretStr = SecretStr("")
     anthropic_model: str = "claude-sonnet-5-5"
     openai_compat_base_url: str = ""
-    openai_compat_api_key: str = ""
+    openai_compat_api_key: SecretStr = SecretStr("")
     openai_compat_model: str = ""
 
     frontend_origin: str = "http://localhost:3000"
