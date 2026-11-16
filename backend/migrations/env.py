@@ -12,9 +12,10 @@ if config.config_file_name is not None:
 
 target_metadata = Base.metadata
 
-# The database URL always comes from app settings (DATABASE_URL / .env),
-# never from alembic.ini, so there is one source of truth.
-DATABASE_URL = get_settings().database_url
+# The database URL comes from app settings (DATABASE_URL / .env), never
+# from alembic.ini, so the app, seed script and Alembic share one source of
+# truth. Tests may pass a temporary database via config.attributes.
+DATABASE_URL = config.attributes.get("database_url") or get_settings().database_url
 
 
 def run_migrations_offline() -> None:

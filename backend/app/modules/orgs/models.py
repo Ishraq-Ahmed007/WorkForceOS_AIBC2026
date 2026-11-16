@@ -9,6 +9,9 @@ from app.db import Base, IdMixin, OrgScopedMixin
 class Organization(IdMixin, Base):
     __tablename__ = "organizations"
 
+    # Stable machine identifier (e.g. "nova-software"). The seed/reset tools
+    # identify demo organizations by slug, never by display name.
+    slug: Mapped[Optional[str]] = mapped_column(String(60), unique=True, index=True, nullable=True)
     name: Mapped[str] = mapped_column(String(200))
     industry_package: Mapped[str] = mapped_column(String(50), default="software_company")
 

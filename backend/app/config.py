@@ -1,11 +1,31 @@
-"""Application settings, loaded from environment variables / backend/.env."""
-from functools import lru_cache
+"""Application settings, loaded from environment variables / backend/.env.
 
+Relative SQLite paths are resolved against the backend folder (not the
+terminal's current directory), so the API, Alembic and the seed script
+always use the same database file wherever they are run from.
+"""
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+SQLITE_PREFIX = "sqlite:///"
+
+
+def resolve_sqlite_url(url: str) -> str:
+    """'sqlite:///./x.db' -> 'sqlite:///<backend>/x.db'. Other URLs are returned unchanged."""
+    if not url.startswith(SQLITE_PREFIX):
+        return url
+    path = url[len(SQLITE_PREFIX):]
+    if path in ("", ":memory:") or Path(path).is_absolute():
+        return url
+    return SQLITE_PREFIX + (BACKEND_DIR / path).resolve().as_posix()
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", extra="ignore")
 
     database_url: str = "sqlite:///./workforceos.db"
 
@@ -18,6 +38,11 @@ class Settings(BaseSettings):
     openai_compat_model: str = ""
 
     frontend_origin: str = "http://localhost:3000"
+
+    @field_validator("database_url")
+    @classmethod
+    def _anchor_sqlite_path(cls, v: str) -> str:
+        return resolve_sqlite_url(v)
 
 
 @lru_cache
