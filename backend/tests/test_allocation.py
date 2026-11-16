@@ -159,7 +159,7 @@ def proposals_by_title(client, project_id, headers=MANAGER):
 
 def test_creation_proposes_but_never_assigns(client):
     project = create_project(client)
-    assert project["pipeline_stage"] == "request_approval"
+    assert project["pipeline_stage"] == "awaiting_approval"
     assert all(t["assignee_id"] is None for t in project["tasks"])
     body, tasks = proposals_by_title(client, project["id"])
     assert body["method"] == engine.METHOD and body["weights"] == engine.WEIGHTS
@@ -243,10 +243,10 @@ def test_reallocation_replaces_proposals_without_duplicates(client, session_fact
     assert runs == 3  # creation + 2 re-runs, each audited
 
 
-def test_reallocation_blocked_after_approval_requested(client, session_factory):
+def test_reallocation_blocked_once_execution_started(client, session_factory):
     project = create_project(client)
     with session_factory() as db:
-        db.get(Project, project["id"]).pipeline_stage = "awaiting_approval"
+        db.get(Project, project["id"]).pipeline_stage = "execute"
         db.commit()
         seeded = db.scalar(select(Project).where(Project.title == "Mobile App v2 Maintenance"))
     assert client.post(f"/api/projects/{project['id']}/allocate", headers=MANAGER).status_code == 409
@@ -271,7 +271,7 @@ def test_failed_reallocation_rolls_back(client, session_factory, monkeypatch):
     monkeypatch.undo()
     after = sorted(p["id"] for t in proposals_by_title(client, project["id"])[1].values() for p in t["proposals"])
     assert after == before
-    assert client.get(f"/api/projects/{project['id']}", headers=MANAGER).json()["pipeline_stage"] == "request_approval"
+    assert client.get(f"/api/projects/{project['id']}", headers=MANAGER).json()["pipeline_stage"] == "awaiting_approval"
 
 
 def test_past_evaluations_do_not_influence_allocation(client, session_factory):

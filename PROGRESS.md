@@ -1,14 +1,15 @@
 # WorkforceOS: Progress Log
 
-_Last updated: 2026-11-17 (Day 2, milestone M3)_
+_Last updated: 2026-11-17 (Day 2, milestone M4)_
 
 ## Current status
-**Day 2, M3 (explainable allocation engine) is complete. M4 (manager approval + projects UI) is next and waits for approval.**
+**Day 2, M4 (manager approval + projects UI) is complete. Demo-path steps 1–4 now work end to end in the browser. Next: AI agent execution and the task board (waits for approval).**
 - Day 1 delivered the backend (foundation, schema, seed, safe reset, read APIs) and the first frontend pages.
 - M1 added a provider-independent AI layer that runs fully offline in Demo AI mode.
 - M2 turns a manager's goal into a saved project with **unassigned** tasks, using keyword/template matching that is clearly labelled as not a language model.
 - M3 recommends the top 3 people or AI agents per task, with a normalized, deterministic, documented score and a plain-language explanation. **Nothing is assigned until a manager approves.**
-- 88 backend tests pass.
+- M4 adds the approval step (approve, override with a reason, or reject) as one transaction that is safe against duplicate submissions, plus the Projects pages in the frontend.
+- 105 backend tests pass. The frontend lint, TypeScript check and production build pass.
 
 | Area | Status |
 |---|---|
@@ -21,7 +22,10 @@ _Last updated: 2026-11-17 (Day 2, milestone M3)_
 | Day 2 M1: AI provider layer (Demo provider, factory, validation + fallback) | ✅ Done |
 | Day 2 M2: workforce planner (goal → tasks), projects API | ✅ Done |
 | Day 2 M3: allocation engine (explainable scoring) | ✅ Done |
-| Day 2 M4: manager approval + projects UI | ⏳ Next (awaiting approval) |
+| Day 2 M4: manager approval + projects UI | ✅ Done |
+| AI agent execution (permission-checked tools, saved artifacts) | ⏳ Next (awaiting approval) |
+| Task board, human task completion and review | ⏳ Planned |
+| Evaluations, memory, audit page (Day 3) | ⏳ Planned |
 | Real LLM provider integration | 🔒 Needs explicit owner approval (no paid/external calls until then) |
 
 ## Completed features
@@ -99,21 +103,58 @@ _Last updated: 2026-11-17 (Day 2, milestone M3)_
     - Loads candidates **only from the caller's organization**, saves the **top 3** proposals per task (`status = proposed`), moves the project to `request_approval` and writes a `project.allocated` audit entry (method, weights, eligible and excluded counts per task).
     - Runs in **one transaction**.
     - **Never assigns tasks.**
-    - Re-running replaces the still-`proposed` proposals with no duplicates. It's allowed only before approval is requested (otherwise 409).
+    - Re-running replaces the still-`proposed` proposals with no duplicates. It's allowed until the assignments are approved (409 afterwards). Since M4, re-running while an approval is pending supersedes that approval request.
   - **Explanations** are built from the score breakdown by a **fixed template (no AI)**. Example: *"Recommended: Tomás García, score 0.83. Skills: Security 5/5, Python 3/5. Workload after this task: 25% of 40 h. Availability: 100%."*
   - **API:**
-    - `POST /api/projects` now runs plan + allocate.
+    - `POST /api/projects` runs plan + allocate (and, since M4, request_approval).
     - `GET /api/projects/{id}/proposals` (any role in the org) returns ranked proposals with breakdowns, explanations and exclusion reasons.
     - `POST /api/projects/{id}/allocate` (managers only) re-runs allocation.
   - **Seeded demo results** for the portal goal:
     - Mei (requirements), Priya (API design), **Diego (backend; Priya would be at 120%)**, Tomás (authentication), Kwame (UI), Marcus (frontend), Hana (analytics), Ben (test plan, tied with the QA Planner Agent), **DocsWriter Agent (documentation)**
     - Olivia (on leave) is never proposed
+- **Manager approval (Day 2 M4)** in `app/modules/approvals/service.py`:
+  - **Pause:** the pipeline's `request_approval` stage opens one `pending` approval request (it records exactly which proposals it covers) and sets the project to `awaiting_approval`. **Tasks stay unassigned.**
+  - **Approve** (`POST /api/projects/{id}/approve`, managers only): the body carries the `approval_id` the manager reviewed and optional overrides (`task_id`, candidate, **required reason**). Each task goes to the recommended candidate or the override. Proposals become `approved`, `overridden` or `rejected`, and the project moves to `execute`.
+  - **Reject** (`POST /api/projects/{id}/reject`, managers only, reason required): nothing is assigned, the proposals are marked rejected and the project returns to `allocate`, where recommendations can be re-run.
+  - **Safe against duplicate submissions:** the request is claimed with one atomic conditional update (`UPDATE … WHERE status = 'pending'`). Only one caller can change it; any repeat or concurrent submission gets 409 and changes nothing. SQLite also runs writers one at a time.
+  - **Stale views can't be approved:** re-running recommendations marks the old request `superseded`, so approving the old `approval_id` returns 409. An `approval_id` from another project returns 422.
+  - **One transaction:** the claim, every assignment, proposal statuses, the stage change and the audit entries commit together. Any error (for example an invalid override) rolls back everything, including the claim, so the request is still pending.
+  - **Overrides are checked:** the candidate must be an employee or an **active** AI agent of the **same organization**; one override per task; the task must be an unassigned task of this project. A task with no eligible candidate must get a manual choice before approval is possible.
+  - **Audit:** `approval.requested`, `task.assigned` (one per task, with source `recommended` or `override`, the reason and what was recommended), `approval.approved`, `approval.rejected`.
+  - `GET /api/projects/{id}/proposals` now also returns the approval (status, who decided, when, reject reason). The dashboard's pending approvals include the project title.
+- **Projects UI (Day 2 M4)**:
+  - **Projects list** (`/projects`): stage badge, task counts, "New project" for managers.
+  - **New project** (`/projects/new`): goal text, optional title and deadline, an example button, and a note that Demo AI mode uses keyword/template matching, not a language model.
+  - **Project page** (`/projects/{id}`):
+    - the goal, the plan's provenance label and the scoring formula
+    - each task with its top 3 candidates: score bar, explanation, the three score parts, "Over capacity" and "AI agent" badges, and how many candidates were excluded and why
+    - for managers while approval is pending: an "Assign to" picker per task (recommended, alternatives, any other employee or active agent), a required reason when overriding, **Approve**, **Reject all** (with reason) and **Re-run recommendations**
+    - employees see the same information without any controls
+    - after the decision: who approved and when, and each proposal marked Approved, Overridden by manager or Not chosen
+  - The dashboard's pending approvals link to the project.
 - **Browser-test database isolation:**
   - The preview backend (`.claude/launch.json`) runs with `uvicorn --env-file backend/browser-test.env`, which points it at `backend/workforceos.browser-test.db`, a copy of the real database.
   - Both files are git-ignored and never committed.
   - The copy carries a visible marker: Nova is named "Nova Software Inc. (browser-test copy)". This proved the server reads the copy while the original's hash stayed unchanged.
-- **Tests**: 88 backend tests passing, all on temporary databases.
+- **Tests**: 105 backend tests passing, all on temporary databases.
   - A guard in `conftest.py` now applies to **every** test and fails any connection to a non-local address.
+  - `test_approval.py` (17):
+    - a new project waits for approval with all tasks unassigned
+    - approve all assigns the recommended candidates and updates workload
+    - overrides to an alternative and to someone outside the top 3
+    - employee 403, missing user 401, other organization 404, with nothing changed
+    - override to another organization's member or a paused agent is refused and **rolled back**
+    - **duplicate submissions return 409 and change nothing** (exactly one approval and 9 assignments in the audit log)
+    - a stale concurrent request loses the atomic claim
+    - re-running supersedes the pending approval, and the old one can't be approved
+    - an approval id from another project is refused
+    - no decisions after execution started
+    - reject assigns nothing and allows new recommendations
+    - **failure midway rolls back the whole approval**
+    - invalid bodies change nothing
+    - a task without candidates needs a manual choice
+    - the full audit trail
+  - Browser check on the database copy (page text and structure; the browser pane was hidden, so no screenshots): employee view without controls, re-run, reject with reason, create via the form, override with a required reason, approve, list and dashboard updates.
   - `test_allocation.py` (23):
     - the documented formula and example (Tomás = 0.828)
     - normalization across a grid of inputs
@@ -175,6 +216,12 @@ _Last updated: 2026-11-17 (Day 2, milestone M3)_
 - **shadcn/ui was replaced by small hand-written Tailwind components** (`frontend/src/components/ui.tsx`). Four pages didn't justify about five extra libraries and an interactive setup step. These components can be swapped for shadcn later if needed.
 
 ## Known issues / bugs
+- Fixed during Day 2 M4:
+  - **Stuck form.** This Next.js version keeps visited pages hidden with their state (React `<Activity>`). Returning to "New project" showed the old text and a disabled "Planning…" button. The form now resets after a project is created.
+  - **Wrong times.** The API returns UTC timestamps without a zone marker (SQLite), and the browser read them as local time. `frontend/src/lib/dates.ts` now treats them as UTC.
+- Rule changed in M4: recommendations can be re-run until the assignments are approved (M3 blocked it once approval was requested).
+- `plan`, `allocate` and `request_approval` each run in their own transaction. If a later stage failed after an earlier one committed, the project would stay at that stage and a manager could re-run recommendations from the project page.
+- Managers may override to an employee marked unavailable (the picker labels them "unavailable"). This is left to the manager's judgment.
 - Fixed during Day 2 M3: the first version recommended Priya for "Implement backend services" at **120%** of her capacity, because her score was 0.010 higher than Diego's (60%). Over-capacity candidates are now ranked after everyone with room.
 - Windows PowerShell 5.1's `Invoke-RestMethod` garbles accented names (e.g. "TomÃ¡s") because the JSON response doesn't state a charset. The API sends correct UTF-8 (verified), and browsers read JSON as UTF-8. This is a display issue only.
 - SQLite may reuse the ids of deleted rows. Re-allocation therefore checks for duplicates by (task, rank), not by id.
@@ -191,9 +238,11 @@ _Last updated: 2026-11-17 (Day 2, milestone M3)_
 - Git warns about LF→CRLF line endings on Windows. This is harmless and may be normalised later with `.gitattributes`.
 - There are no automated frontend tests yet. The frontend is covered by lint, type-check, build and manual browser checks.
 
-## Next steps (Day 2)
-1. **M4:** transactional approval that's safe against duplicate submissions (tasks stay unassigned until approved), plus the projects UI (New Project page, project list and detail).
-2. Later: agent tool registry and runner, the task board, and real LLM integration (only with explicit approval).
+## Next steps
+1. **AI agent execution:** permission-checked tool registry, agent runner, saved text artifacts, sensitive tools that create an approval request (demo-path step 5).
+2. **Task board:** status changes, human task completion with reviewer feedback (step 6).
+3. **Day 3:** evidence-based evaluations with manager review (step 7), memory with search (step 8), audit log page, README and demo script, fresh-clone test, rehearsal.
+4. Only with explicit approval: real LLM integration, pushing to GitHub.
 
 ## How to run (current)
 Backend (terminal 1):
@@ -225,4 +274,5 @@ Open http://localhost:3000. Tests: `cd backend` then `.venv/Scripts/python -m py
 - `b5c51c7` feat: add frontend shell, dashboard, employees and agents pages
 - `f316fe2` feat: add provider-independent AI layer with offline demo provider (Day 2 M1)
 - `b04b473` feat: add keyword/template workforce planner and projects API (Day 2 M2)
-- feat: add deterministic, explainable allocation engine (Day 2 M3)
+- `197ad46` feat: add deterministic, explainable allocation engine (Day 2 M3)
+- feat: add manager approval and projects UI (Day 2 M4)

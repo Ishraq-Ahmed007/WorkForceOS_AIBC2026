@@ -1,7 +1,10 @@
 "use client";
 
+import Link from "next/link";
+
 import { useSession } from "@/components/session-provider";
 import { Badge, Card, EmptyState, ErrorState, LoadingState, PageHeader, StatTile, WorkloadBar, pct } from "@/components/ui";
+import { apiDate } from "@/lib/dates";
 import type { Dashboard } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
 
@@ -58,8 +61,14 @@ export default function DashboardPage() {
           ) : (
             <ul className="divide-y divide-slate-100">
               {data.pending_approvals.map((a) => (
-                <li key={a.id} className="flex items-center justify-between py-2 text-sm">
-                  <span>{formatAction(a.kind)} · {a.ref_type} #{a.ref_id}</span>
+                <li key={a.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                  {a.ref_type === "project" ? (
+                    <Link href={`/projects/${a.ref_id}`} className="min-w-0 truncate font-medium text-indigo-700 hover:underline">
+                      Review assignments: {a.title ?? `project #${a.ref_id}`}
+                    </Link>
+                  ) : (
+                    <span>{formatAction(a.kind)} · {a.ref_type} #{a.ref_id}</span>
+                  )}
                   <Badge tone="amber">pending</Badge>
                 </li>
               ))}
@@ -80,7 +89,7 @@ export default function DashboardPage() {
                     <span className="text-slate-500">{a.entity_type}{a.entity_id ? ` #${a.entity_id}` : ""}</span>
                   </span>
                   <time className="text-xs tabular-nums text-slate-500" dateTime={a.created_at}>
-                    {new Date(a.created_at).toLocaleString()}
+                    {apiDate(a.created_at).toLocaleString()}
                   </time>
                 </li>
               ))}

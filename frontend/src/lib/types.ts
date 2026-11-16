@@ -116,5 +116,111 @@ export interface Dashboard {
     entity_type: string;
     entity_id: number | null;
   }[];
-  pending_approvals: { id: number; kind: string; ref_type: string; ref_id: number; created_at: string }[];
+  pending_approvals: {
+    id: number;
+    kind: string;
+    ref_type: string;
+    ref_id: number;
+    title: string | null;
+    created_at: string;
+  }[];
+}
+
+// ---------------------------------------------------------------- projects
+export interface ProjectSummary {
+  id: number;
+  title: string;
+  status: string;
+  pipeline_stage: string;
+  created_at: string;
+  deadline: string | null;
+  task_count: number;
+  open_task_count: number;
+  unassigned_task_count: number;
+}
+
+export interface PlanProvenance {
+  provider: string;
+  mode: "demo" | "llm";
+  method: string;
+  label: string; // e.g. "Demo planner: keyword/template matching (not a language model)"
+  matched_keywords: string[];
+  attempts: number;
+  fallback_reason: string | null;
+}
+
+export interface ProjectTask {
+  id: number;
+  title: string;
+  description: string;
+  required_skills: string[];
+  estimated_hours: number;
+  priority: string;
+  status: string;
+  due_date: string | null;
+  assignee_type: "human" | "agent" | null;
+  assignee_id: number | null;
+  assignee_name: string | null;
+}
+
+export interface ProjectDetail extends ProjectSummary {
+  goal_text: string;
+  tasks: ProjectTask[];
+  plan: PlanProvenance | null;
+  plan_summary: string | null;
+}
+
+export interface ScoreBreakdown {
+  skill_match: number;
+  capacity_after: number;
+  availability: number;
+  load_after: number | null;
+  over_capacity: boolean;
+  missing_skills: string[];
+}
+
+export interface Proposal {
+  id: number;
+  rank: number;
+  candidate_type: "human" | "agent";
+  candidate_id: number;
+  candidate_name: string;
+  score: number;
+  breakdown: ScoreBreakdown;
+  explanation: string;
+  status: "proposed" | "approved" | "rejected" | "overridden";
+}
+
+export interface TaskProposals {
+  task_id: number;
+  title: string;
+  required_skills: string[];
+  estimated_hours: number;
+  priority: string;
+  status: string;
+  assignee_type: "human" | "agent" | null;
+  assignee_id: number | null;
+  eligible_count: number | null;
+  excluded: Record<string, number>;
+  needs_manual_assignment: boolean;
+  proposals: Proposal[];
+}
+
+export interface ApprovalInfo {
+  id: number;
+  status: "pending" | "approved" | "rejected" | "superseded";
+  requested_at: string | null;
+  decided_at: string | null;
+  decided_by_name: string | null;
+  reason: string | null;
+}
+
+export interface ProjectProposals {
+  project_id: number;
+  pipeline_stage: string;
+  method: string | null;
+  weights: Record<string, number> | null;
+  explanation_source: string;
+  approval: ApprovalInfo | null;
+  tasks: TaskProposals[];
 }

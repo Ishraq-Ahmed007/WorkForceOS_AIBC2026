@@ -17,14 +17,18 @@ from app.core.scoping import get_scoped_or_404, scoped_select
 from app.deps import RequestContext
 from app.modules.agents.models import AIAgent
 from app.modules.allocation import engine
+from app.modules.approvals.service import latest_request
 from app.modules.audit import service as audit
 from app.modules.audit.models import AuditLog
 from app.modules.employees.models import Employee
 from app.modules.employees.service import OPEN_STATUSES, skills_by_employee
+from app.modules.orgs.models import User
 from app.modules.projects.models import Project
 from app.modules.tasks.models import AssignmentProposal, Task
 
-ALLOCATABLE_STAGES = ("allocate", "request_approval")
+# Allocation may be (re-)run until a manager approves. Re-running while an
+# approval is pending makes the pipeline supersede that approval request.
+ALLOCATABLE_STAGES = ("allocate", "request_approval", "awaiting_approval")
 ALLOCATED_ACTION = "project.allocated"
 EXPLANATION_SOURCE = "Fixed template built from the score breakdown (deterministic, no AI)"
 
@@ -83,7 +87,7 @@ def run_allocation(db: Session, ctx: RequestContext, project: Project) -> list[e
         raise AllocationNotAllowed("Project belongs to another organization")
     if project.pipeline_stage not in ALLOCATABLE_STAGES:
         raise AllocationNotAllowed(
-            f"Allocation is only possible before approval is requested (current stage: {project.pipeline_stage})")
+            f"Recommendations can only be re-run until the assignments are approved (current stage: {project.pipeline_stage})")
 
     tasks = _unassigned_tasks(db, ctx, project.id)
     task_ids = [t.id for t in tasks]
@@ -155,12 +159,22 @@ class TaskProposalsOut(BaseModel):
     proposals: list[ProposalOut]
 
 
+class ApprovalOut(BaseModel):
+    id: int
+    status: str  # pending | approved | rejected | superseded
+    requested_at: Optional[str]
+    decided_at: Optional[str]
+    decided_by_name: Optional[str]
+    reason: Optional[str]  # set when the batch was rejected
+
+
 class ProjectProposalsOut(BaseModel):
     project_id: int
     pipeline_stage: str
     method: Optional[str]
     weights: Optional[dict[str, float]]
     explanation_source: str
+    approval: Optional[ApprovalOut]  # the latest approval request for these recommendations
     tasks: list[TaskProposalsOut]
 
 
@@ -173,11 +187,26 @@ def _candidate_names(db: Session, ctx: RequestContext) -> dict[tuple[str, int], 
 def get_project_proposals(db: Session, ctx: RequestContext, project_id: int) -> ProjectProposalsOut:
     project = get_scoped_or_404(db, Project, project_id, ctx)
     tasks = list(db.scalars(scoped_select(Task, ctx).where(Task.project_id == project.id).order_by(Task.id)))
-    proposals = db.scalars(
-        scoped_select(AssignmentProposal, ctx)
-        .where(AssignmentProposal.task_id.in_([t.id for t in tasks]))
-        .order_by(AssignmentProposal.task_id, AssignmentProposal.rank)
-    ) if tasks else []
+
+    # Show the proposals of the latest approval request (the version a manager
+    # reviews or decided on). Before any request exists, show pending proposals.
+    request = latest_request(db, ctx, project.id)
+    query = scoped_select(AssignmentProposal, ctx).where(AssignmentProposal.task_id.in_([t.id for t in tasks]))
+    if request is not None:
+        query = query.where(AssignmentProposal.id.in_(request.payload.get("proposal_ids", [])))
+    else:
+        query = query.where(AssignmentProposal.status == "proposed")
+    proposals = db.scalars(query.order_by(AssignmentProposal.task_id, AssignmentProposal.rank)) if tasks else []
+
+    approval = None
+    if request is not None:
+        decider = db.get(User, request.decided_by_user_id) if request.decided_by_user_id else None
+        approval = ApprovalOut(
+            id=request.id, status=request.status, requested_at=request.payload.get("requested_at"),
+            decided_at=request.payload.get("decided_at"),
+            decided_by_name=decider.name if decider and decider.org_id == ctx.org_id else None,
+            reason=request.payload.get("reason"),
+        )
     by_task: dict[int, list[AssignmentProposal]] = {}
     for p in proposals:
         by_task.setdefault(p.task_id, []).append(p)
@@ -210,5 +239,5 @@ def get_project_proposals(db: Session, ctx: RequestContext, project_id: int) -> 
         project_id=project.id, pipeline_stage=project.pipeline_stage,
         method=last_run.details.get("method") if last_run else None,
         weights=last_run.details.get("weights") if last_run else None,
-        explanation_source=EXPLANATION_SOURCE, tasks=out,
+        explanation_source=EXPLANATION_SOURCE, approval=approval, tasks=out,
     )

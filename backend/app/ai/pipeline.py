@@ -12,8 +12,8 @@ Rules:
   * Every stage runs in ONE database transaction: it commits only after
     everything (including audit entries) succeeded, otherwise it rolls back.
 
-Implemented so far: plan (Day 2 M2), allocate (Day 2 M3). The other stages
-come in later milestones.
+Implemented so far: plan (Day 2 M2), allocate (Day 2 M3), request_approval
+(Day 2 M4). The other stages come in later milestones.
 """
 from datetime import date
 from typing import Optional
@@ -27,6 +27,7 @@ from app.deps import RequestContext
 from app.industry.loader import load_industry_package
 from app.core.scoping import get_scoped_or_404
 from app.modules.allocation import service as allocation
+from app.modules.approvals import service as approvals
 from app.modules.audit import service as audit
 from app.modules.orgs.models import Organization
 from app.modules.projects import service as projects
@@ -92,10 +93,23 @@ class ProjectPipeline:
             raise
         return PipelineState(project_id=project.id, stage=project.pipeline_stage, task_ids=state.task_ids)
 
-    # Later milestones -----------------------------------------------------
+    def request_approval(self, state: PipelineState) -> PipelineState:
+        """Stage 3: open a pending approval request and PAUSE (stage: awaiting_approval).
 
-    def request_approval(self, state: PipelineState) -> PipelineState:  # Day 2 M4
-        raise NotImplementedError("request_approval stage arrives in M4")
+        The workflow resumes only when a manager approves (-> execute) or rejects
+        (-> back to allocate) through app.modules.approvals.service.
+        """
+        db, ctx = self.db, self.ctx
+        project = get_scoped_or_404(db, Project, state.project_id, ctx)
+        try:
+            approvals.request_approval(db, ctx, project)
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        return PipelineState(project_id=project.id, stage=project.pipeline_stage, task_ids=state.task_ids)
+
+    # Later milestones -----------------------------------------------------
 
     def execute(self, state: PipelineState) -> PipelineState:
         raise NotImplementedError

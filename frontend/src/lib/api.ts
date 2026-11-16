@@ -17,13 +17,22 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiGet<T>(path: string, demoUser: DemoUserKey, signal?: AbortSignal): Promise<T> {
+function describe(detail: unknown, fallback: string): string {
+  if (typeof detail === "string") return detail;
+  // FastAPI validation errors arrive as a list of { loc, msg } objects.
+  if (Array.isArray(detail)) {
+    return detail.map((d) => `${(d.loc ?? []).slice(1).join(".")}: ${d.msg}`).join("; ");
+  }
+  return fallback;
+}
+
+async function request<T>(path: string, demoUser: DemoUserKey, init: RequestInit): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
-      headers: { "X-Demo-User": demoUser },
+      ...init,
+      headers: { "X-Demo-User": demoUser, ...(init.headers ?? {}) },
       cache: "no-store",
-      signal,
     });
   } catch (err) {
     if ((err as Error).name === "AbortError") throw err;
@@ -32,11 +41,23 @@ export async function apiGet<T>(path: string, demoUser: DemoUserKey, signal?: Ab
   if (!res.ok) {
     let detail = res.statusText;
     try {
-      detail = (await res.json()).detail ?? detail;
+      detail = describe((await res.json()).detail, detail);
     } catch {
       /* body was not JSON */
     }
     throw new ApiError(detail, res.status);
   }
   return (await res.json()) as T;
+}
+
+export function apiGet<T>(path: string, demoUser: DemoUserKey, signal?: AbortSignal): Promise<T> {
+  return request<T>(path, demoUser, { signal });
+}
+
+export function apiPost<T>(path: string, demoUser: DemoUserKey, body?: unknown): Promise<T> {
+  return request<T>(path, demoUser, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body ?? {}),
+  });
 }

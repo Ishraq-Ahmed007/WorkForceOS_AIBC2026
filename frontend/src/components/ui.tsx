@@ -85,6 +85,35 @@ export function WorkloadBar({ ratio, showLabel = true }: { ratio: number; showLa
   );
 }
 
+/** Allocation score (0..1) as a bar plus the number. */
+export function ScoreBar({ score }: { score: number }) {
+  return (
+    <div className="flex items-center gap-2">
+      <div className="h-2 w-20 overflow-hidden rounded-full bg-slate-100" role="meter" aria-valuenow={Math.round(score * 100)} aria-valuemin={0} aria-valuemax={100} aria-label="Score">
+        <div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.min(Math.max(score, 0), 1) * 100}%` }} />
+      </div>
+      <span className="w-9 text-xs font-semibold tabular-nums text-slate-700">{score.toFixed(2)}</span>
+    </div>
+  );
+}
+
+export function Button({ variant = "primary", className, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: "primary" | "secondary" | "danger";
+}) {
+  const styles = {
+    primary: "bg-indigo-600 text-white hover:bg-indigo-700",
+    secondary: "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50",
+    danger: "border border-rose-300 bg-white text-rose-700 hover:bg-rose-50",
+  }[variant];
+  return (
+    <button
+      type="button"
+      {...props}
+      className={cx("rounded-lg px-3 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50", styles, className)}
+    />
+  );
+}
+
 export function AvailabilityBadge({ label, availability }: { label: AvailabilityLabel; availability: number }) {
   const tone: Tone = label === "available" ? "green" : label === "partial" ? "amber" : "red";
   const text = label === "unavailable" ? "Unavailable" : label === "partial" ? `Partial (${pct(availability)})` : "Available";

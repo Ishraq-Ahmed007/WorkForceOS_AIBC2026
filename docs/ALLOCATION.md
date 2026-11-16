@@ -66,6 +66,17 @@ The number of excluded candidates and the reasons are recorded for every task.
 3. **Ties** are broken by skill match, then remaining capacity, then **people before AI agents**, then name.
 4. **Balancing:** after each task, the recommended candidate's open hours grow by that task's hours, so one strong person doesn't receive every task.
 
+## What happens after the recommendations
+
+1. The project pauses in the stage **"Awaiting manager approval"**. Every task is still unassigned.
+2. A manager reviews the top 3 candidates per task and can:
+   * **approve** everything as recommended,
+   * **override** individual tasks (pick an alternative or anyone else in the organization) and must give a reason,
+   * **reject** everything with a reason, then re-run the recommendations later.
+3. Only on approval are the tasks assigned, in a single database transaction. A second click or a repeated
+   request changes nothing (it gets a "409 Conflict"), and an outdated view can't be approved.
+4. Every decision is written to the audit log: who decided, what was recommended, what was chosen and why.
+
 ## Fairness
 
 The engine receives **only** skills, availability, capacity and current open work.

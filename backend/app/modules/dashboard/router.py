@@ -52,6 +52,7 @@ class PendingApproval(BaseModel):
     kind: str
     ref_type: str
     ref_id: int
+    title: Optional[str]  # project title when ref_type is "project"
     created_at: datetime
 
 
@@ -93,7 +94,9 @@ def dashboard(ctx: RequestContext = Depends(get_current_context), db: Session = 
             avg_workload=round(sum(e.workload_ratio for e in working) / len(working), 2) if working else 0.0))
 
     activity = db.scalars(scoped_select(AuditLog, ctx).order_by(AuditLog.id.desc()).limit(10))
-    approvals = db.scalars(pending_q.order_by(ApprovalRequest.id.desc())) if ctx.is_manager else []
+    approvals = list(db.scalars(pending_q.order_by(ApprovalRequest.id.desc()))) if ctx.is_manager else []
+    project_titles = {p.id: p.title for p in db.scalars(scoped_select(Project, ctx).where(
+        Project.id.in_([a.ref_id for a in approvals if a.ref_type == "project"])))} if approvals else {}
 
     return DashboardOut(
         demo_ai_mode=get_ai_status().mode == "demo",
@@ -102,5 +105,6 @@ def dashboard(ctx: RequestContext = Depends(get_current_context), db: Session = 
         recent_activity=[ActivityItem(id=a.id, created_at=a.created_at, actor_type=a.actor_type, action=a.action,
                                       entity_type=a.entity_type, entity_id=a.entity_id) for a in activity],
         pending_approvals=[PendingApproval(id=p.id, kind=p.kind, ref_type=p.ref_type, ref_id=p.ref_id,
+                                           title=project_titles.get(p.ref_id) if p.ref_type == "project" else None,
                                            created_at=p.created_at) for p in approvals],
     )

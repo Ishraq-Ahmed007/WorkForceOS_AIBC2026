@@ -10,12 +10,13 @@ import type { DemoUserKey } from "@/lib/types";
 
 const NAV = [
   { href: "/", label: "Dashboard" },
+  { href: "/projects", label: "Projects" },
   { href: "/employees", label: "Employees" },
   { href: "/agents", label: "AI Agents" },
 ];
 
-// Built on Day 2 and 3; shown greyed out so the roadmap is visible.
-const COMING = ["Projects", "Approvals", "Memory", "Audit log"];
+// Not built yet; shown greyed out so the roadmap is visible.
+const COMING = ["Task board", "Memory", "Audit log"];
 
 function isActive(pathname: string | null, href: string) {
   if (pathname === null) return false;
@@ -75,7 +76,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {me?.demo_ai_mode && (
               <Badge
                 tone="violet"
-                title={`Rule/template-based output, not a language model. Reason: ${me.ai.reason ?? "demo mode selected"}.`}
+                title={`Rule/template-based output, not a language model. Reason: ${me.ai?.reason ?? "demo mode selected"}.`}
               >
                 Demo AI mode
               </Badge>
