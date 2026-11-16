@@ -2,42 +2,14 @@
 
 Uses a temporary, migrated and seeded database (never backend/workforceos.db).
 """
-import warnings
-
 import pytest
 from sqlalchemy import select
 
-with warnings.catch_warnings():
-    warnings.simplefilter("ignore")
-    from fastapi.testclient import TestClient
-
-from app.deps import get_db
-from app.main import app
 from app.modules.agents.models import AIAgent
 from app.modules.employees.models import Employee
 from app.modules.orgs.models import Organization
-from app.seed import NOVA_SLUG, ORBIT_SLUG, seed_missing_demo_orgs
-
-MANAGER = {"X-Demo-User": "manager"}
-EMPLOYEE = {"X-Demo-User": "employee"}
-ORBIT = {"X-Demo-User": "orbit-manager"}
-
-
-@pytest.fixture
-def client(session_factory):
-    with session_factory() as db:
-        seed_missing_demo_orgs(db)
-
-    def _override_db():
-        db = session_factory()
-        try:
-            yield db
-        finally:
-            db.close()
-
-    app.dependency_overrides[get_db] = _override_db
-    yield TestClient(app)
-    app.dependency_overrides.clear()
+from app.seed import NOVA_SLUG, ORBIT_SLUG
+from tests.conftest import EMPLOYEE, MANAGER, ORBIT
 
 
 @pytest.fixture

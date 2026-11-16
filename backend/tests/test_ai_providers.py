@@ -18,35 +18,7 @@ with warnings.catch_warnings():
 FAKE_KEY = "sk-test-NOT-A-REAL-KEY-1234567890"
 
 
-LOOPBACK = {"127.0.0.1", "::1", "localhost"}
-
-
-@pytest.fixture(autouse=True)
-def no_network(monkeypatch):
-    """Any attempt to connect to a non-local address fails the test.
-
-    Loopback stays allowed: on Windows the in-process test client uses a
-    127.0.0.1 socket pair internally. Nothing can reach an external API.
-    """
-    real_connect, real_create = socket.socket.connect, socket.create_connection
-
-    def host_of(address):
-        return address[0] if isinstance(address, tuple) else address
-
-    def guarded_connect(sock, address, *args, **kwargs):
-        if host_of(address) not in LOOPBACK:
-            raise AssertionError(f"Network access attempted during AI tests: {address!r}")
-        return real_connect(sock, address, *args, **kwargs)
-
-    def guarded_create(address, *args, **kwargs):
-        if host_of(address) not in LOOPBACK:
-            raise AssertionError(f"Network access attempted during AI tests: {address!r}")
-        return real_create(address, *args, **kwargs)
-
-    monkeypatch.setattr(socket.socket, "connect", guarded_connect)
-    monkeypatch.setattr(socket, "create_connection", guarded_create)
-
-
+# The autouse `no_network` guard lives in conftest.py and applies to every test.
 def test_network_guard_blocks_external_hosts():
     with pytest.raises(AssertionError, match="Network access attempted"):
         socket.create_connection(("api.anthropic.com", 443), timeout=1)

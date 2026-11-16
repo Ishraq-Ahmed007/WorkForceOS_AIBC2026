@@ -1,0 +1,90 @@
+"""ProjectPipeline: the project workflow as explicit, named stages.
+
+    plan -> allocate -> request_approval -> execute -> evaluate -> remember
+
+Each stage is a method taking and returning a PipelineState, so the
+stages map 1:1 onto LangGraph nodes if we adopt LangGraph later. The
+current stage is stored on Project.pipeline_stage, so the workflow
+survives restarts and the approval pause is real.
+
+Rules:
+  * AI code only proposes; business services in app.modules save data.
+  * Every stage runs in ONE database transaction: it commits only after
+    everything (including audit entries) succeeded, otherwise it rolls back.
+
+Implemented so far: plan (Day 2 M2). The other stages come in later milestones.
+"""
+from datetime import date
+from typing import Optional
+
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from app.ai.planner import plan_project, resolve_title
+from app.ai.service import AIService
+from app.deps import RequestContext
+from app.industry.loader import load_industry_package
+from app.modules.audit import service as audit
+from app.modules.orgs.models import Organization
+from app.modules.projects import service as projects
+from app.modules.projects.service import PLANNED_ACTION
+
+STAGES = ("plan", "allocate", "awaiting_approval", "execute", "evaluate", "remember", "done")
+
+
+class PipelineState(BaseModel):
+    project_id: int
+    stage: str  # the NEXT stage to run
+    task_ids: list[int] = []
+
+
+class ProjectPipeline:
+    def __init__(self, db: Session, ctx: RequestContext, ai: AIService):
+        self.db, self.ctx, self.ai = db, ctx, ai
+
+    def plan(self, *, goal_text: str, title: Optional[str] = None, deadline: Optional[date] = None) -> PipelineState:
+        """Stage 1: goal text -> saved project with unassigned tasks."""
+        db, ctx = self.db, self.ctx
+        org = db.get(Organization, ctx.org_id)
+        templates = load_industry_package(org.industry_package).task_templates
+        org_skills = projects.org_skill_names(db, ctx)
+        project_title = resolve_title(goal_text, title)
+
+        # AI proposes (no database access inside).
+        plan, provenance = plan_project(self.ai, goal_text=goal_text, title=project_title,
+                                        org_skills=org_skills, templates=templates)
+        try:
+            # Business layer saves.
+            project = projects.create_project_with_tasks(
+                db, ctx, title=project_title, goal_text=goal_text, deadline=deadline, tasks=plan.tasks)
+            project.pipeline_stage = "allocate"
+            audit.record(db, org_id=ctx.org_id, actor_type="user", actor_id=ctx.user_id,
+                         action="project.created", entity_type="project", entity_id=project.id,
+                         details={"title": project_title})
+            audit.record(db, org_id=ctx.org_id, actor_type="system", action=PLANNED_ACTION,
+                         entity_type="project", entity_id=project.id,
+                         details={"provenance": provenance, "summary": plan.summary,
+                                  "task_count": len(plan.tasks)})
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+
+        task_ids = [t.id for t in projects.get_project_detail(db, ctx, project.id).tasks]
+        return PipelineState(project_id=project.id, stage=project.pipeline_stage, task_ids=task_ids)
+
+    # Later milestones -----------------------------------------------------
+    def allocate(self, state: PipelineState) -> PipelineState:  # Day 2 M3
+        raise NotImplementedError("allocate stage arrives in M3")
+
+    def request_approval(self, state: PipelineState) -> PipelineState:  # Day 2 M4
+        raise NotImplementedError("request_approval stage arrives in M4")
+
+    def execute(self, state: PipelineState) -> PipelineState:
+        raise NotImplementedError
+
+    def evaluate(self, state: PipelineState) -> PipelineState:
+        raise NotImplementedError
+
+    def remember(self, state: PipelineState) -> PipelineState:
+        raise NotImplementedError

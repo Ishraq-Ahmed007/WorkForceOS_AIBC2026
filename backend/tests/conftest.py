@@ -22,6 +22,38 @@ from app.config import BACKEND_DIR  # noqa: E402
 from app.db import make_engine  # noqa: E402
 
 
+LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """Applies to EVERY test: connecting to a non-local address fails the test.
+
+    Loopback stays allowed: on Windows the in-process test client uses a
+    127.0.0.1 socket pair internally. Nothing can reach an external API.
+    (Subprocess-based tests run in their own processes and make no network calls.)
+    """
+    import socket
+
+    real_connect, real_create = socket.socket.connect, socket.create_connection
+
+    def host_of(address):
+        return address[0] if isinstance(address, tuple) else address
+
+    def guarded_connect(sock, address, *args, **kwargs):
+        if host_of(address) not in LOOPBACK:
+            raise AssertionError(f"Network access attempted during tests: {address!r}")
+        return real_connect(sock, address, *args, **kwargs)
+
+    def guarded_create(address, *args, **kwargs):
+        if host_of(address) not in LOOPBACK:
+            raise AssertionError(f"Network access attempted during tests: {address!r}")
+        return real_create(address, *args, **kwargs)
+
+    monkeypatch.setattr(socket.socket, "connect", guarded_connect)
+    monkeypatch.setattr(socket, "create_connection", guarded_create)
+
+
 def alembic_config(db_url: str) -> Config:
     cfg = Config(str(BACKEND_DIR / "alembic.ini"))
     cfg.attributes["database_url"] = db_url
@@ -40,3 +72,36 @@ def session_factory(db_url: str):
     engine = make_engine(db_url)
     yield sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     engine.dispose()
+
+
+MANAGER = {"X-Demo-User": "manager"}
+EMPLOYEE = {"X-Demo-User": "employee"}
+ORBIT = {"X-Demo-User": "orbit-manager"}
+
+
+@pytest.fixture
+def client(session_factory):
+    """API test client backed by a seeded temporary database."""
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        from fastapi.testclient import TestClient
+
+    from app.deps import get_db
+    from app.main import app
+    from app.seed import seed_missing_demo_orgs
+
+    with session_factory() as db:
+        seed_missing_demo_orgs(db)
+
+    def _override_db():
+        db = session_factory()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = _override_db
+    yield TestClient(app)
+    app.dependency_overrides.clear()

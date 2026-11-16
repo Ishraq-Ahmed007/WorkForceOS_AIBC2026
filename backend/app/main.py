@@ -11,6 +11,7 @@ from app.modules.dashboard.router import router as dashboard_router
 from app.modules.employees.router import router as employees_router
 from app.modules.orgs.models import Organization, User
 from app.modules.orgs.router import router as orgs_router
+from app.modules.projects.router import router as projects_router
 
 settings = get_settings()
 
@@ -22,7 +23,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for r in (dashboard_router, orgs_router, employees_router, agents_router):
+for r in (dashboard_router, orgs_router, employees_router, agents_router, projects_router):
     app.include_router(r)
 
 

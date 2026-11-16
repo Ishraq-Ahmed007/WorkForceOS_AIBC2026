@@ -1,9 +1,13 @@
 # WorkforceOS: Progress Log
 
-_Last updated: 2026-11-17 (Day 2, milestone M1)_
+_Last updated: 2026-11-17 (Day 2, milestone M2)_
 
 ## Current status
-**Day 2, M1 (AI provider layer) is complete. M2 (workforce planner) is next and waits for approval.** Day 1 delivered the backend (foundation, schema, seed, safe reset, read APIs) and the first frontend pages. M1 added a provider-independent AI layer that runs fully offline in Demo AI mode. 40 backend tests pass. The frontend lint and TypeScript checks pass.
+**Day 2, M2 (workforce planner + projects API) is complete. M3 (allocation engine) is next and waits for approval.**
+- Day 1 delivered the backend (foundation, schema, seed, safe reset, read APIs) and the first frontend pages.
+- M1 added a provider-independent AI layer that runs fully offline in Demo AI mode.
+- M2 turns a manager's goal into a saved project with **unassigned** tasks, using keyword/template matching that is clearly labelled as not a language model.
+- 65 backend tests pass.
 
 | Area | Status |
 |---|---|
@@ -14,8 +18,8 @@ _Last updated: 2026-11-17 (Day 2, milestone M1)_
 | Read APIs (dashboard, orgs, employees, agents) | ✅ Done |
 | Frontend: shell, user switcher, dashboard, employees, profile, agents | ✅ Done |
 | Day 2 M1: AI provider layer (Demo provider, factory, validation + fallback) | ✅ Done |
-| Day 2 M2: workforce planner (goal → tasks), projects API | ⏳ Next (awaiting approval) |
-| Day 2 M3: allocation engine (explainable scoring) | ⏳ Planned |
+| Day 2 M2: workforce planner (goal → tasks), projects API | ✅ Done |
+| Day 2 M3: allocation engine (explainable scoring) | ⏳ Next (awaiting approval) |
 | Day 2 M4: manager approval + projects UI | ⏳ Planned |
 | Real LLM provider integration | 🔒 Needs explicit owner approval (no paid/external calls until then) |
 
@@ -59,12 +63,51 @@ _Last updated: 2026-11-17 (Day 2, milestone M1)_
   - **`GET /api/ai/status`** (also inside `/api/health` and `/api/me`): configured provider, active provider, mode and the reason. It never includes keys or URLs.
   - **Bug fixed:** "Demo AI mode" used to be decided by `LLM_PROVIDER == "demo"`, so `LLM_PROVIDER=anthropic` without a key would have falsely claimed real AI. It now uses the resolved status everywhere (`/api/me`, `/api/health`, dashboard).
   - **Frontend:** the "Demo AI mode" badge tooltip says the output is "Rule/template-based, not a language model" and gives the reason.
+- **Workforce planner + projects API (Day 2 M2):**
+  - **`app/ai/planner.py`** proposes a plan and never touches the database. In Demo AI mode it uses **keyword/template matching, not a language model**:
+    1. The goal is split into lowercase words, plus singular forms ("apis" → "api").
+    2. Templates without keywords are always included: requirements, test plan, documentation.
+    3. Templates are included when at least one of their keywords appears as a **whole word** ("rapid" doesn't match "api", "guide" doesn't match "ui").
+    4. Templates needing a skill the organization doesn't define are skipped. If nothing fits, the result is a clear error.
+    5. YAML order, hours, priority and skills are kept.
+    - Example: "customer feedback portal with login and analytics" matches the keywords `analytics`, `login`, `portal` and produces 9 tasks.
+  - **Validation of every plan:**
+    - schema checks: 1–12 tasks, unique titles, hours between 0 and 80, a priority of low/medium/high, 1–6 skills
+    - every skill must exist in the organization, with names normalized to its spelling
+  - **Provenance** (`provider`, `mode`, `method`, `label`, `matched_keywords`, `attempts`, `fallback_reason`) is derived from the provider actually used, never from model output. It's stored in the `project.planned` audit entry and returned with the project, for example `label: "Demo planner: keyword/template matching (not a language model)"`.
+  - **`app/ai/pipeline.py`**: `ProjectPipeline` has six named stages. `plan` is implemented. It runs in **one transaction**: the project, its tasks and 2 audit entries are committed together, or everything rolls back. Tasks are created **unassigned** (`assignee = null`, status `todo`), and the project moves to stage `allocate`.
+  - **Projects API**, scoped to the organization:
+    - `POST /api/projects` (**managers only**). The body is `goal_text` (10–2000 characters), an optional `title` and an optional `deadline`. Extra fields such as `org_id` or `status` are **rejected** (422).
+    - `GET /api/projects` and `GET /api/projects/{id}`, for any role in the org. They return the tasks, assignee names, provenance and plan summary.
+    - Planning errors return 422 with a clear message, and nothing is saved.
+    - Another organization's projects return 404.
 - **Browser-test database isolation:**
   - The preview backend (`.claude/launch.json`) runs with `uvicorn --env-file backend/browser-test.env`, which points it at `backend/workforceos.browser-test.db`, a copy of the real database.
   - Both files are git-ignored and never committed.
   - The copy carries a visible marker: Nova is named "Nova Software Inc. (browser-test copy)". This proved the server reads the copy while the original's hash stayed unchanged.
-- **Tests**: 40 backend tests passing, all on temporary databases.
-  - `test_ai_providers.py` (14), with a guard that fails any test connecting to a non-local address:
+- **Tests**: 65 backend tests passing, all on temporary databases.
+  - A guard in `conftest.py` now applies to **every** test and fails any connection to a non-local address.
+  - `test_planner.py` (25):
+    - template selection and order
+    - generic plans
+    - whole-word matching
+    - plural/case handling
+    - determinism
+    - skipped templates and a clear error when nothing fits
+    - title derivation
+    - plan schema limits
+    - rejection of unknown skills
+    - provenance not taken from model output
+    - manager creates with **unassigned** tasks
+    - employee gets 403 and a missing user gets 401, with nothing saved
+    - invalid or extra fields rejected with nothing saved
+    - Orbit gets a clear 422
+    - cross-org 404s
+    - a rejected AI plan saves nothing
+    - **simulated failure mid-save rolls back the project, tasks and audit entries**
+    - audit entries
+    - dashboard update
+  - `test_ai_providers.py` (14):
     - default Demo
     - Demo fallback for a missing key, incomplete config or unknown provider
     - real providers not enabled even with a key, and refusing to run
@@ -95,10 +138,9 @@ _Last updated: 2026-11-17 (Day 2, milestone M1)_
 - There are no automated frontend tests yet. The frontend is covered by lint, type-check, build and manual browser checks.
 
 ## Next steps (Day 2)
-1. **M2:** `ProjectPipeline` with the `plan` stage, a keyword/template-based Demo planner (labelled as such, not presented as AI-generated), and the projects API (managers only to create, org-scoped).
-2. **M3:** allocation engine with a normalized, deterministic, documented score (skill match, capacity, availability) and explanations.
-3. **M4:** transactional approval that's safe against duplicate submissions (tasks stay unassigned until approved), plus the projects UI.
-4. Later: agent tool registry and runner, the task board, and real LLM integration (only with explicit approval).
+1. **M3:** allocation engine with a normalized, deterministic, documented score (skill match, capacity, availability) and explanations.
+2. **M4:** transactional approval that's safe against duplicate submissions (tasks stay unassigned until approved), plus the projects UI (New Project page, project list and detail).
+3. Later: agent tool registry and runner, the task board, and real LLM integration (only with explicit approval).
 
 ## How to run (current)
 Backend (terminal 1):
@@ -128,4 +170,5 @@ Open http://localhost:3000. Tests: `cd backend` then `.venv/Scripts/python -m py
 - `1d92746` feat: add demo seed data and safe demo-only reset
 - `87cefcf` feat: add read APIs for dashboard, organization, employees and agents
 - `b5c51c7` feat: add frontend shell, dashboard, employees and agents pages
-- feat: add provider-independent AI layer with offline demo provider (Day 2 M1)
+- `f316fe2` feat: add provider-independent AI layer with offline demo provider (Day 2 M1)
+- feat: add keyword/template workforce planner and projects API (Day 2 M2)
