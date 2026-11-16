@@ -1,0 +1,106 @@
+"""Dashboard summary: KPIs, department workload, recent activity, pending approvals."""
+from datetime import datetime
+from typing import Optional
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.core.scoping import scoped_select
+from app.deps import RequestContext, get_current_context, get_db
+from app.modules.agents.models import AIAgent
+from app.modules.approvals.models import ApprovalRequest
+from app.modules.audit.models import AuditLog
+from app.modules.employees.service import list_employees
+from app.modules.orgs.models import Department
+from app.modules.projects.models import Project
+from app.modules.tasks.models import Task
+
+router = APIRouter(prefix="/api", tags=["dashboard"])
+
+
+class Kpis(BaseModel):
+    employees: int
+    employees_available: int
+    agents_active: int
+    active_projects: int
+    open_tasks: int
+    pending_approvals: int
+    avg_workload: float  # mean workload ratio of employees who are available at all
+
+
+class DepartmentWorkload(BaseModel):
+    id: int
+    name: str
+    headcount: int
+    avg_workload: float
+
+
+class ActivityItem(BaseModel):
+    id: int
+    created_at: datetime
+    actor_type: str
+    action: str
+    entity_type: str
+    entity_id: Optional[int]
+
+
+class PendingApproval(BaseModel):
+    id: int
+    kind: str
+    ref_type: str
+    ref_id: int
+    created_at: datetime
+
+
+class DashboardOut(BaseModel):
+    demo_ai_mode: bool
+    kpis: Kpis
+    departments: list[DepartmentWorkload]
+    recent_activity: list[ActivityItem]
+    # Only managers see the approval list; employees see the count in kpis.
+    pending_approvals: list[PendingApproval]
+
+
+def _count(db: Session, query) -> int:
+    return db.scalar(select(func.count()).select_from(query.subquery())) or 0
+
+
+@router.get("/dashboard", response_model=DashboardOut)
+def dashboard(ctx: RequestContext = Depends(get_current_context), db: Session = Depends(get_db)):
+    employees = list_employees(db, ctx)
+    available = [e for e in employees if e.availability > 0]
+    pending_q = scoped_select(ApprovalRequest, ctx).where(ApprovalRequest.status == "pending")
+
+    kpis = Kpis(
+        employees=len(employees),
+        employees_available=len(available),
+        agents_active=_count(db, scoped_select(AIAgent, ctx).where(AIAgent.status == "active")),
+        active_projects=_count(db, scoped_select(Project, ctx).where(Project.status == "active")),
+        open_tasks=_count(db, scoped_select(Task, ctx).where(Task.status != "done")),
+        pending_approvals=_count(db, pending_q),
+        avg_workload=round(sum(e.workload_ratio for e in available) / len(available), 2) if available else 0.0,
+    )
+
+    departments = []
+    for d in db.scalars(scoped_select(Department, ctx).order_by(Department.id)):
+        members = [e for e in employees if e.department_id == d.id]
+        working = [e for e in members if e.availability > 0]
+        departments.append(DepartmentWorkload(
+            id=d.id, name=d.name, headcount=len(members),
+            avg_workload=round(sum(e.workload_ratio for e in working) / len(working), 2) if working else 0.0))
+
+    activity = db.scalars(scoped_select(AuditLog, ctx).order_by(AuditLog.id.desc()).limit(10))
+    approvals = db.scalars(pending_q.order_by(ApprovalRequest.id.desc())) if ctx.is_manager else []
+
+    return DashboardOut(
+        demo_ai_mode=get_settings().llm_provider == "demo",
+        kpis=kpis,
+        departments=departments,
+        recent_activity=[ActivityItem(id=a.id, created_at=a.created_at, actor_type=a.actor_type, action=a.action,
+                                      entity_type=a.entity_type, entity_id=a.entity_id) for a in activity],
+        pending_approvals=[PendingApproval(id=p.id, kind=p.kind, ref_type=p.ref_type, ref_id=p.ref_id,
+                                           created_at=p.created_at) for p in approvals],
+    )

@@ -5,7 +5,11 @@ from sqlalchemy.orm import Session
 from app import models  # noqa: F401  (registers all models)
 from app.config import get_settings
 from app.deps import RequestContext, get_current_context, get_db
+from app.modules.agents.router import router as agents_router
+from app.modules.dashboard.router import router as dashboard_router
+from app.modules.employees.router import router as employees_router
 from app.modules.orgs.models import Organization, User
+from app.modules.orgs.router import router as orgs_router
 
 settings = get_settings()
 
@@ -16,6 +20,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+for r in (dashboard_router, orgs_router, employees_router, agents_router):
+    app.include_router(r)
 
 
 @app.get("/api/health")

@@ -3,7 +3,7 @@
 _Last updated: 2026-11-16 (Day 1)_
 
 ## Current status
-**Day 1, step 5 of 8 (read APIs) is next.** The backend foundation, database schema, demo seed data and a safe reset tool are done and tested. The read APIs and frontend have not been started.
+**Day 1, the backend part is complete. The frontend is next.** The foundation, schema, seed data, safe reset and read APIs are done and tested (26 tests passing). The frontend has not been started.
 
 | Area | Status |
 |---|---|
@@ -11,8 +11,8 @@ _Last updated: 2026-11-16 (Day 1)_
 | Database schema (17 tables, Alembic migrations) | ✅ Done |
 | Industry package (`software_company.yaml`) + seed | ✅ Done |
 | Safe demo reset (dry run, `--yes`, demo orgs only, SQLite only) | ✅ Done |
-| Read APIs (dashboard, orgs, employees, agents) | ⏳ Next |
-| Frontend | ⏳ Not started |
+| Read APIs (dashboard, orgs, employees, agents) | ✅ Done |
+| Frontend | ⏳ Next |
 | AI pipeline (plan → allocate → approve → execute → evaluate → remember) | ⏳ Day 2 |
 
 ## Completed features
@@ -28,18 +28,27 @@ _Last updated: 2026-11-16 (Day 1)_
   - `--reset` alone is a dry run.
   - `--reset --yes` deletes and re-seeds only the demo orgs.
   - It refuses non-SQLite databases, never drops tables and never touches migration history.
-- **Tests**: 12 passing (`backend/tests/test_seed_reset.py`). They cover path resolution, migrations matching the models, the slug backfill, seed idempotency, reset dry run, demo-only reset with a third org preserved, and refusing non-SQLite databases. All tests use temporary databases.
+- **Read APIs** (all require `X-Demo-User`; every query is limited to the caller's organization):
+  - `GET /api/dashboard`: KPIs, workload per department, the 10 latest audit events and pending approvals (the approval list is shown to managers only).
+  - `GET /api/organization`, `GET /api/departments`: organization info, departments with headcount.
+  - `GET /api/employees?department_id=`: skills, availability label, open hours and workload ratio.
+  - `GET /api/employees/{id}`: profile with assigned tasks. Evaluations are visible only to managers and to the employee themself.
+  - `GET /api/agents`, `GET /api/agents/{id}`: capabilities, allowed tools, run statistics and recent runs.
+  - Records from another organization return 404. A client-supplied `X-Org-Id` or `org_id` is ignored.
+- **Tests**: 26 passing, all on temporary databases.
+  - `test_seed_reset.py` (12): path resolution, migrations matching the models, the slug backfill, seed idempotency, reset dry run, demo-only reset with a third org preserved, refusing non-SQLite databases.
+  - `test_read_api.py` (14): rejection of a missing or unknown user, manager access, employee access, evaluation visibility, org-scoped lists, cross-org 404s, ignored client org IDs, dashboard and profile figures.
 
 ## Known issues / bugs
-- `starlette.testclient` prints a deprecation warning that recommends `httpx2`. It's harmless for now; revisit when API tests are added.
+- `starlette.testclient` prints a deprecation warning that recommends `httpx2`. It's harmless; the tests suppress it at import.
+- Workload counts only tasks assigned to humans that aren't done yet. Agents' open tasks are counted separately in the agent stats.
 - `uv python install 3.12` reported an error creating its "minor version" shortcut on this machine. The Python 3.12.16 interpreter itself works, and `uv sync` uses it.
 - Git warns about LF→CRLF line endings on Windows. This is harmless and may be normalised later with `.gitattributes`.
 
 ## Next steps
-1. Read APIs: dashboard, organization and departments, employees and employee profiles, AI agents.
-2. API tests: demo manager access, employee access, organization isolation, response shapes.
-3. Frontend scaffold (Next.js + Tailwind + shadcn/ui), demo user switcher, dashboard, employees and agents pages.
-4. Day 2: LLM provider abstraction + DemoProvider, then the project pipeline.
+1. Frontend scaffold (Next.js + Tailwind + shadcn/ui), API client, demo user switcher, demo-mode badge.
+2. Pages: dashboard, employees list and profile, agents list.
+3. Day 2: LLM provider abstraction + DemoProvider, then the project pipeline.
 
 ## How to run (current)
 ```bash
@@ -53,4 +62,5 @@ uv sync
 
 ## Commit history (milestones)
 - `9a31652` chore: establish WorkforceOS backend foundation
-- feat: add demo seed data and safe demo-only reset (+ PROGRESS.md)
+- `1d92746` feat: add demo seed data and safe demo-only reset
+- feat: add read APIs for dashboard, organization, employees and agents
