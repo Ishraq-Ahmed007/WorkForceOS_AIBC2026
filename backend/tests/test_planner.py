@@ -162,7 +162,7 @@ def test_manager_creates_project_with_unassigned_tasks(client):
     assert res.status_code == 201, res.text
     p = res.json()
     assert p["title"] == "Build a customer feedback portal with login and analytics by Friday"
-    assert p["pipeline_stage"] == "allocate"
+    assert p["pipeline_stage"] == "request_approval"  # plan + allocate ran; approval comes next (M4)
     assert [t["title"] for t in p["tasks"]] == PORTAL_TASKS
     assert all(t["assignee_id"] is None and t["assignee_type"] is None and t["status"] == "todo" for t in p["tasks"])
     assert p["unassigned_task_count"] == p["task_count"] == 9
@@ -249,7 +249,7 @@ def test_creation_is_audited(client, session_factory):
         nova_id = db.scalar(select(Organization.id).where(Organization.slug == NOVA_SLUG))
         entries = db.scalars(select(AuditLog).where(AuditLog.entity_type == "project", AuditLog.entity_id == project_id)
                              .order_by(AuditLog.id)).all()
-    assert [e.action for e in entries] == ["project.created", "project.planned"]
+    assert [e.action for e in entries] == ["project.created", "project.planned", "project.allocated"]
     assert all(e.org_id == nova_id for e in entries)
     assert entries[0].actor_type == "user" and entries[0].actor_id is not None
     assert entries[1].details["provenance"]["provider"] == "demo" and entries[1].details["task_count"] == 9

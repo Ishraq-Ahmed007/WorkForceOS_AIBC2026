@@ -1,6 +1,6 @@
 """ProjectPipeline: the project workflow as explicit, named stages.
 
-    plan -> allocate -> request_approval -> execute -> evaluate -> remember
+    plan -> allocate -> request_approval -> (awaiting_approval) -> execute -> evaluate -> remember
 
 Each stage is a method taking and returning a PipelineState, so the
 stages map 1:1 onto LangGraph nodes if we adopt LangGraph later. The
@@ -12,7 +12,8 @@ Rules:
   * Every stage runs in ONE database transaction: it commits only after
     everything (including audit entries) succeeded, otherwise it rolls back.
 
-Implemented so far: plan (Day 2 M2). The other stages come in later milestones.
+Implemented so far: plan (Day 2 M2), allocate (Day 2 M3). The other stages
+come in later milestones.
 """
 from datetime import date
 from typing import Optional
@@ -24,12 +25,15 @@ from app.ai.planner import plan_project, resolve_title
 from app.ai.service import AIService
 from app.deps import RequestContext
 from app.industry.loader import load_industry_package
+from app.core.scoping import get_scoped_or_404
+from app.modules.allocation import service as allocation
 from app.modules.audit import service as audit
 from app.modules.orgs.models import Organization
 from app.modules.projects import service as projects
+from app.modules.projects.models import Project
 from app.modules.projects.service import PLANNED_ACTION
 
-STAGES = ("plan", "allocate", "awaiting_approval", "execute", "evaluate", "remember", "done")
+STAGES = ("plan", "allocate", "request_approval", "awaiting_approval", "execute", "evaluate", "remember", "done")
 
 
 class PipelineState(BaseModel):
@@ -73,9 +77,22 @@ class ProjectPipeline:
         task_ids = [t.id for t in projects.get_project_detail(db, ctx, project.id).tasks]
         return PipelineState(project_id=project.id, stage=project.pipeline_stage, task_ids=task_ids)
 
+    def allocate(self, state: PipelineState) -> PipelineState:
+        """Stage 2: rank candidates and save top-3 proposals. Nothing is assigned yet.
+
+        Deterministic scoring (app/modules/allocation/engine.py); no AI involved.
+        """
+        db, ctx = self.db, self.ctx
+        project = get_scoped_or_404(db, Project, state.project_id, ctx)
+        try:
+            allocation.run_allocation(db, ctx, project)
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        return PipelineState(project_id=project.id, stage=project.pipeline_stage, task_ids=state.task_ids)
+
     # Later milestones -----------------------------------------------------
-    def allocate(self, state: PipelineState) -> PipelineState:  # Day 2 M3
-        raise NotImplementedError("allocate stage arrives in M3")
 
     def request_approval(self, state: PipelineState) -> PipelineState:  # Day 2 M4
         raise NotImplementedError("request_approval stage arrives in M4")

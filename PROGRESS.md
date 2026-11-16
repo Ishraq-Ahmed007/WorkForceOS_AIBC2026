@@ -1,13 +1,14 @@
 # WorkforceOS: Progress Log
 
-_Last updated: 2026-11-17 (Day 2, milestone M2)_
+_Last updated: 2026-11-17 (Day 2, milestone M3)_
 
 ## Current status
-**Day 2, M2 (workforce planner + projects API) is complete. M3 (allocation engine) is next and waits for approval.**
+**Day 2, M3 (explainable allocation engine) is complete. M4 (manager approval + projects UI) is next and waits for approval.**
 - Day 1 delivered the backend (foundation, schema, seed, safe reset, read APIs) and the first frontend pages.
 - M1 added a provider-independent AI layer that runs fully offline in Demo AI mode.
 - M2 turns a manager's goal into a saved project with **unassigned** tasks, using keyword/template matching that is clearly labelled as not a language model.
-- 65 backend tests pass.
+- M3 recommends the top 3 people or AI agents per task, with a normalized, deterministic, documented score and a plain-language explanation. **Nothing is assigned until a manager approves.**
+- 88 backend tests pass.
 
 | Area | Status |
 |---|---|
@@ -19,8 +20,8 @@ _Last updated: 2026-11-17 (Day 2, milestone M2)_
 | Frontend: shell, user switcher, dashboard, employees, profile, agents | ✅ Done |
 | Day 2 M1: AI provider layer (Demo provider, factory, validation + fallback) | ✅ Done |
 | Day 2 M2: workforce planner (goal → tasks), projects API | ✅ Done |
-| Day 2 M3: allocation engine (explainable scoring) | ⏳ Next (awaiting approval) |
-| Day 2 M4: manager approval + projects UI | ⏳ Planned |
+| Day 2 M3: allocation engine (explainable scoring) | ✅ Done |
+| Day 2 M4: manager approval + projects UI | ⏳ Next (awaiting approval) |
 | Real LLM provider integration | 🔒 Needs explicit owner approval (no paid/external calls until then) |
 
 ## Completed features
@@ -81,12 +82,62 @@ _Last updated: 2026-11-17 (Day 2, milestone M2)_
     - `GET /api/projects` and `GET /api/projects/{id}`, for any role in the org. They return the tasks, assignee names, provenance and plan summary.
     - Planning errors return 422 with a clear message, and nothing is saved.
     - Another organization's projects return 404.
+- **Allocation engine (Day 2 M3)**: full explanation with a worked example in **[docs/ALLOCATION.md](docs/ALLOCATION.md)**.
+  - **`app/modules/allocation/engine.py`**: pure functions with no database, no AI and no randomness.
+    - `score = 0.55 × skill_match + 0.25 × capacity_after + 0.20 × availability`. It's always between 0 and 1, rounded to 3 decimals.
+    - `skill_match` = average over the required skills of (level ÷ 5). AI agents count as level 4 in their listed capabilities.
+    - `capacity_after` = max(0, 1 − (open hours + task hours) ÷ weekly capacity). AI agents use a nominal 40 h.
+    - `availability` = the employee's availability (active agents count as 1.0).
+    - **Hard exclusions**, counted per reason: unavailable, no matching skills, agent inactive, agent lacks a required capability.
+    - **Ranking:**
+      - candidates who would exceed 100% capacity are ranked after everyone with room (with a warning)
+      - then by score
+      - ties broken by skill match, then capacity, then **people before agents**, then name, then id
+    - **Balancing:** tasks are processed high → medium → low priority, and each recommendation tentatively adds hours, so work spreads out.
+    - **Fairness:** the engine's input type contains only skills, availability, capacity and open work. Evaluations and personal data are never inputs.
+  - **`app/modules/allocation/service.py`**:
+    - Loads candidates **only from the caller's organization**, saves the **top 3** proposals per task (`status = proposed`), moves the project to `request_approval` and writes a `project.allocated` audit entry (method, weights, eligible and excluded counts per task).
+    - Runs in **one transaction**.
+    - **Never assigns tasks.**
+    - Re-running replaces the still-`proposed` proposals with no duplicates. It's allowed only before approval is requested (otherwise 409).
+  - **Explanations** are built from the score breakdown by a **fixed template (no AI)**. Example: *"Recommended: Tomás García, score 0.83. Skills: Security 5/5, Python 3/5. Workload after this task: 25% of 40 h. Availability: 100%."*
+  - **API:**
+    - `POST /api/projects` now runs plan + allocate.
+    - `GET /api/projects/{id}/proposals` (any role in the org) returns ranked proposals with breakdowns, explanations and exclusion reasons.
+    - `POST /api/projects/{id}/allocate` (managers only) re-runs allocation.
+  - **Seeded demo results** for the portal goal:
+    - Mei (requirements), Priya (API design), **Diego (backend; Priya would be at 120%)**, Tomás (authentication), Kwame (UI), Marcus (frontend), Hana (analytics), Ben (test plan, tied with the QA Planner Agent), **DocsWriter Agent (documentation)**
+    - Olivia (on leave) is never proposed
 - **Browser-test database isolation:**
   - The preview backend (`.claude/launch.json`) runs with `uvicorn --env-file backend/browser-test.env`, which points it at `backend/workforceos.browser-test.db`, a copy of the real database.
   - Both files are git-ignored and never committed.
   - The copy carries a visible marker: Nova is named "Nova Software Inc. (browser-test copy)". This proved the server reads the copy while the original's hash stayed unchanged.
-- **Tests**: 65 backend tests passing, all on temporary databases.
+- **Tests**: 88 backend tests passing, all on temporary databases.
   - A guard in `conftest.py` now applies to **every** test and fails any connection to a non-local address.
+  - `test_allocation.py` (23):
+    - the documented formula and example (Tomás = 0.828)
+    - normalization across a grid of inputs
+    - missing skills
+    - all 4 exclusion rules
+    - no eligible candidate
+    - over-capacity ranking
+    - tie-breaks
+    - balancing
+    - priority order
+    - top-3 limit
+    - order-independence
+    - no evaluation or personal fields
+    - proposals created and **never assigned**
+    - expected seeded recommendations
+    - the documented Priya 105% example
+    - org isolation (no Orbit candidates; 404s)
+    - roles (403/401)
+    - re-runs with no duplicates
+    - 409 after approval is requested
+    - **rollback on failure**
+    - **past evaluations don't change results**
+    - audit details
+    - workload unchanged
   - `test_planner.py` (25):
     - template selection and order
     - generic plans
@@ -124,6 +175,9 @@ _Last updated: 2026-11-17 (Day 2, milestone M2)_
 - **shadcn/ui was replaced by small hand-written Tailwind components** (`frontend/src/components/ui.tsx`). Four pages didn't justify about five extra libraries and an interactive setup step. These components can be swapped for shadcn later if needed.
 
 ## Known issues / bugs
+- Fixed during Day 2 M3: the first version recommended Priya for "Implement backend services" at **120%** of her capacity, because her score was 0.010 higher than Diego's (60%). Over-capacity candidates are now ranked after everyone with room.
+- Windows PowerShell 5.1's `Invoke-RestMethod` garbles accented names (e.g. "TomÃ¡s") because the JSON response doesn't state a charset. The API sends correct UTF-8 (verified), and browsers read JSON as UTF-8. This is a display issue only.
+- SQLite may reuse the ids of deleted rows. Re-allocation therefore checks for duplicates by (task, rank), not by id.
 - `.claude/launch.json` (committed) loads `backend/browser-test.env` (git-ignored, local only). On a fresh clone, create that file and the database copy before using the preview (see "Browser testing" below). The normal `uvicorn` command is unaffected.
 - Fixed in Day 2 M1: "Demo AI mode" misreported when `LLM_PROVIDER` named a real provider without a key.
 - Found in Day 2 M1: the backend preview left from Day 1 was reading the real database. It had served only read requests (hash and row counts unchanged). It was stopped and replaced by the browser-test setup.
@@ -138,9 +192,8 @@ _Last updated: 2026-11-17 (Day 2, milestone M2)_
 - There are no automated frontend tests yet. The frontend is covered by lint, type-check, build and manual browser checks.
 
 ## Next steps (Day 2)
-1. **M3:** allocation engine with a normalized, deterministic, documented score (skill match, capacity, availability) and explanations.
-2. **M4:** transactional approval that's safe against duplicate submissions (tasks stay unassigned until approved), plus the projects UI (New Project page, project list and detail).
-3. Later: agent tool registry and runner, the task board, and real LLM integration (only with explicit approval).
+1. **M4:** transactional approval that's safe against duplicate submissions (tasks stay unassigned until approved), plus the projects UI (New Project page, project list and detail).
+2. Later: agent tool registry and runner, the task board, and real LLM integration (only with explicit approval).
 
 ## How to run (current)
 Backend (terminal 1):
@@ -171,4 +224,5 @@ Open http://localhost:3000. Tests: `cd backend` then `.venv/Scripts/python -m py
 - `87cefcf` feat: add read APIs for dashboard, organization, employees and agents
 - `b5c51c7` feat: add frontend shell, dashboard, employees and agents pages
 - `f316fe2` feat: add provider-independent AI layer with offline demo provider (Day 2 M1)
-- feat: add keyword/template workforce planner and projects API (Day 2 M2)
+- `b04b473` feat: add keyword/template workforce planner and projects API (Day 2 M2)
+- feat: add deterministic, explainable allocation engine (Day 2 M3)
