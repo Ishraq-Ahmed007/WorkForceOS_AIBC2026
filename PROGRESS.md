@@ -1,9 +1,11 @@
 # WorkforceOS: Progress Log
 
-_Last updated: 2026-11-17 (Day 3, milestone M7)_
+_Last updated: 2026-11-17 (Day 3, milestone M8)_
 
 ## Current status
-**Day 3, M7 (evidence-based evaluations) is complete. Demo-path steps 1–7 now work end to end in the browser. Next: organizational memory (step 8), then the audit page, README and rehearsal (waits for approval).**
+**Day 3, M8 (organizational memory) is complete. All 8 demo-path steps now work end to end in the browser. Next: audit log page, README and demo script, fresh-clone test and rehearsal (waits for approval).**
+
+> ⚠️ **The original `backend/workforceos.db` is still at revision `f0a4e7665e0b`** and has not been migrated (owner approval pending). The code now expects `9bad84e2455e`, so run the app against the browser-test copy until the original is migrated. See [docs/MIGRATIONS.md](docs/MIGRATIONS.md).
 - Day 1 delivered the backend (foundation, schema, seed, safe reset, read APIs) and the first frontend pages.
 - M1 added a provider-independent AI layer that runs fully offline in Demo AI mode.
 - M2 turns a manager's goal into a saved project with **unassigned** tasks, using keyword/template matching that is clearly labelled as not a language model.
@@ -12,7 +14,8 @@ _Last updated: 2026-11-17 (Day 3, milestone M7)_
 - M5 lets an approved AI agent do its task through permission-checked tools: it saves a text document and hands the task to review. Sensitive tools are never executed; they wait for a manager's decision.
 - M6 lets people start and submit their tasks, and lets managers review everyone's work (rating, comment, accept or send back). It adds a task board, and a project is marked completed when all its tasks are accepted.
 - M7 creates a task-specific, evidence-based evaluation whenever work is accepted. Each dimension cites its evidence or says "insufficient evidence"; a manager accepts, adjusts or dismisses it. Evaluations of people are private to managers and the person.
-- 153 backend tests pass. The frontend lint, TypeScript check and production build pass.
+- M8 turns accepted work into organizational lessons (one per task, enforced by the database), searchable with filters, organization-scoped, and used by AI agents in later tasks.
+- 176 backend tests pass. The frontend lint, TypeScript check and production build pass.
 
 | Area | Status |
 |---|---|
@@ -29,13 +32,15 @@ _Last updated: 2026-11-17 (Day 3, milestone M7)_
 | Day 2 M5: AI agent execution (permission-checked tools, saved artifacts, sensitive-tool approval) | ✅ Done |
 | Day 2 M6: task workflow, manager reviews, task board, project completion | ✅ Done |
 | Day 3 M7: evidence-based evaluations with manager review | ✅ Done |
-| Day 3: organizational memory, audit page, README, rehearsal | ⏳ Next (awaiting approval) |
+| Day 3 M8: organizational memory (lessons, search, agents learn) + migration `9bad84e2455e` | ✅ Done |
+| Migrate the original `workforceos.db` to `9bad84e2455e` | 🔒 Needs the owner's separate approval |
+| Day 3: audit log page, README, demo script, fresh-clone test, rehearsal | ⏳ Next (awaiting approval) |
 | Evaluations, memory, audit page (Day 3) | ⏳ Planned |
 | Real LLM provider integration | 🔒 Needs explicit owner approval (no paid/external calls until then) |
 
 ## Completed features
 - **Backend foundation**: FastAPI app, `/api/health`, `/api/me`. The organization is resolved on the backend from the `X-Demo-User` header (demo security only). Includes scoping helpers (`scoped_select`, `get_scoped_or_404`), `require_manager` and an audit-log service.
-- **Database**: SQLAlchemy 2.0 models with portable types. Every tenant table has an indexed `org_id`. Two Alembic migrations: the initial schema and the organization `slug`.
+- **Database**: SQLAlchemy 2.0 models with portable types. Every tenant table has an indexed `org_id`. Three Alembic migrations: the initial schema, the organization `slug`, and the memory lesson fields (`9bad84e2455e`, Day 3 M8; see [docs/MIGRATIONS.md](docs/MIGRATIONS.md)).
 - **Database path**: relative SQLite paths resolve to `backend/`, so the API, Alembic and the seed script always share `backend/workforceos.db`.
 - **Industry package**: 18 skills, 4 departments, 10 task templates and the demo org definition, validated on load (typos fail with a clear message).
 - **Seed data**:
@@ -207,11 +212,55 @@ _Last updated: 2026-11-17 (Day 3, milestone M7)_
   - **UI:**
     - **Evaluations page** (`/evaluations`, new in the navigation): an "All / Pending review" switch, a notice that these are recommendations and not employment decisions, and per evaluation the overall score (or "Insufficient evidence: no overall score"), a table of dimensions with score, weight and evidence, the task's context, the method label and disclaimer, and Accept / Adjust score / Dismiss for managers.
     - **Project page:** each done task shows its evaluation summary with a link, "visible only to managers and the assignee", or "Generate evaluation" for managers.
+- **Organizational memory (Day 3 M8)**: plain-language explanation in **[docs/MEMORY.md](docs/MEMORY.md)**, migration and recovery in **[docs/MIGRATIONS.md](docs/MIGRATIONS.md)**.
+  - **Migration `9bad84e2455e`** (additive): `memory_items.project_id` (FK, indexed), `memory_items.archived` (default false), and the unique index `uq_memory_items_org_source` on (`org_id`, `source_type`, `source_id`). It stops with a clear message, changing nothing, if duplicates already exist. Downgrade keeps all rows. Applied to the temporary test databases and the **browser-test copy only** (backup `workforceos.browser-test.before-m8.db`). **The original is not migrated.**
+  - **Lessons only from accepted work:** created when a manager accepts a task, in the same transaction (a failure rolls back the acceptance). Each stores the organization, source task, project and creation date. A manager can fill in lessons for work accepted earlier (`POST /api/tasks/{id}/lesson`), and the pipeline's `remember` stage does the same for a whole project.
+  - **One lesson per task, also under concurrency:** the service returns an existing lesson, and the database's unique index is the final guard. `ensure_lesson` catches the duplicate insert (IntegrityError), rolls back and returns the saved lesson. Tested with two threads that both pass the "exists?" check at the same moment: exactly one row and one audit entry.
+  - **Content** (`app/modules/memory/lessons.py`, fixed template, labelled as Demo AI mode):
+    - includes the project title and goal, task title, skills, delivered documents with section headings, feedback on an **AI agent's** work, and an optional **"Lesson learned"** the manager writes when accepting (a new optional `lesson` field on the review; refused with a send-back)
+    - never includes ratings, evaluations, review comments on a person's work, people's names, or completion-note text
+  - **Redaction** (`app/modules/memory/redaction.py`): API keys (`sk-…`, `ghp_…`, `github_pat_…`, `AKIA…`), values after password/token/secret/api key, emails and phone numbers (9+ digits; dates are kept) become `[redacted]` before storage. The number of redactions is audited.
+  - **Search** (`app/modules/memory/search.py`): a `MemorySearch` interface with a portable `KeywordMemorySearch`.
+    - scoring: 3 points per query word in the title, 2 in the source task's skills, 1 in the content, +2 if every word matches; stop words dropped, plurals matched
+    - only hits with a score above 0, best first then newest; each hit lists its matched words
+    - plain messages when nothing matches or the query has no searchable words
+    - filters: project, skill, kind, date range, archived (managers only)
+    - **organization isolation is in the SQL query itself**
+  - **Agents learn:** `search_memory` uses the same search, scoped to the run's organization, excludes archived lessons, and returns the top 3 with their source and takeaways. The runner searches with the task's title and skills, and the agent's document lists the lessons under "Lessons from organizational memory".
+  - **Archive / restore** (managers, with a reason; decided once): hidden from search and agents but kept; audited.
+  - **API:** `GET /api/memory`, `POST /api/tasks/{id}/lesson`, `POST /api/memory/{id}/archive`, `POST /api/memory/{id}/restore`. The project detail returns each task's `lesson_id`.
+  - **UI:**
+    - **Memory page** (`/memory`): search box, project / skill / date filters, "Show archived" for managers, result cards (title, source task and project links, date, skills, takeaways, matched words and relevance, full lesson), archive/restore with a reason, and `?lesson=<id>` highlighting.
+    - **Review form:** an optional "Lesson learned" box with a warning that it is shared organization-wide.
+    - **Project page:** "lesson saved from this work" link, or "Save lesson to memory" for managers.
 - **Browser-test database isolation:**
   - The preview backend (`.claude/launch.json`) runs with `uvicorn --env-file backend/browser-test.env`, which points it at `backend/workforceos.browser-test.db`, a copy of the real database.
   - Both files are git-ignored and never committed.
   - The copy carries a visible marker: Nova is named "Nova Software Inc. (browser-test copy)". This proved the server reads the copy while the original's hash stayed unchanged.
-- **Tests**: 153 backend tests passing, all on temporary databases.
+- **Tests**: 176 backend tests passing, all on temporary databases.
+  - `test_memory.py` (23):
+    - a lesson contains only shareable facts (no names, notes or private review comments); agent feedback is included
+    - **redaction** of keys, passwords, emails and phones (dates kept)
+    - accepting work creates one lesson with organization, task, project and date; **unaccepted work never does**; lesson text is refused with a send-back
+    - backfill is never duplicated, and is limited to managers and the own organization
+    - **the database rejects a second lesson for a task**; **two concurrent requests create exactly one**
+    - a failure while saving the lesson rolls back the acceptance
+    - **relevance:** the best lesson ranks first, title beats content, matched words reported, deterministic
+    - filters by project, skill, kind and date
+    - **missing results** reported plainly (no match, only stop words, empty organization)
+    - **organizations never see each other's lessons** (API, search, archive, backfill)
+    - employees read, managers change; archived lessons hidden from search, agents and employees, and can be restored
+    - **an agent uses a lesson from earlier accepted work**; agent memory search is scoped to its organization
+    - the project page links tasks to lessons; the `remember` stage fills in missing lessons
+    - **migration:** upgrade, data kept, downgrade, data kept, upgrade again; refusal over duplicate rows, changing nothing
+  - Browser check on the migrated copy:
+    - accept the reworked test plan with a lesson (its email redacted)
+    - "Save lesson to memory" for earlier work
+    - Memory page: highlight from a link, search ranking, skill filter, no-results message, archive with a required reason, "Show archived"
+    - **the QA agent's test plan on the next project includes the earlier lesson**
+    - Employee view (no archived lessons, 403 on archive)
+    - Orbit isolation (0 results, 404s)
+    - The pane was hidden for part of the check, so some buttons were triggered with JavaScript `click()`, which runs the same React handlers. A full-width screenshot of the Memory page was taken.
   - `test_evaluations.py` (12):
     - scores follow the documented rules, and every score cites its evidence
     - lateness and rework lower the score
@@ -337,6 +386,12 @@ _Last updated: 2026-11-17 (Day 3, milestone M7)_
 - **shadcn/ui was replaced by small hand-written Tailwind components** (`frontend/src/components/ui.tsx`). Four pages didn't justify about five extra libraries and an interactive setup step. These components can be swapped for shadcn later if needed.
 
 ## Known issues / bugs
+- Notes from Day 3 M8:
+  - **The original database is behind the code.** It stays at `f0a4e7665e0b` until the owner approves migrating it (procedure in docs/MIGRATIONS.md). Until then, accepting a task while running against the original would fail.
+  - A lesson from a person's task without a manager's "Lesson learned" has few takeaways, because their private review comments and notes are deliberately not copied.
+  - The keyword search is fine for demo-sized data. A full-text index (FTS5 / tsvector) can replace it behind the same interface.
+  - Redaction can't detect every personal detail in free text; the UI warns managers, and lessons can be archived.
+  - During verification, a PowerShell helper mis-built a database path (`$f?` is read as a variable name). SQLite created an **empty 0-byte file `backend/=ro`** (no tables, no data). It was found before committing and deleted, and the helper was replaced by a read-only script. No real database was touched.
 - Notes from Day 3 M7:
   - Tasks created by the planner get a due date only if the project has a deadline. Without one, timeliness is "insufficient evidence" and the overall uses quality and rework only.
   - Weights and rework steps are fixed design choices (documented), not learned from data.
@@ -376,7 +431,7 @@ _Last updated: 2026-11-17 (Day 3, milestone M7)_
 - There are no automated frontend tests yet. The frontend is covered by lint, type-check, build and manual browser checks.
 
 ## Next steps
-1. **Memory** (step 8): save a lesson when work is accepted, search interface (SQLite FTS5 with a portable fallback), memory page; agents' `search_memory` uses it.
+1. **Decide on migrating the original database** to `9bad84e2455e` (backup, rehearsal, apply; docs/MIGRATIONS.md).
 2. Audit log page, README and demo script, fresh-clone test, full rehearsal.
 3. Only with explicit approval: real LLM integration, pushing to GitHub.
 
@@ -414,4 +469,5 @@ Open http://localhost:3000. Tests: `cd backend` then `.venv/Scripts/python -m py
 - `f86a09c` feat: add manager approval and projects UI (Day 2 M4)
 - `c655951` feat: add safe AI agent execution with permission-checked tools (Day 2 M5)
 - `19d14ee` feat: add task workflow, manager reviews and task board (Day 2 M6)
-- feat: add evidence-based task evaluations with manager review (Day 3 M7)
+- `0eb8adf` feat: add evidence-based task evaluations with manager review (Day 3 M7)
+- feat: add organizational memory with lessons, search and agent learning (Day 3 M8)

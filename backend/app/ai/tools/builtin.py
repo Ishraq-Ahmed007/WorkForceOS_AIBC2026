@@ -4,13 +4,13 @@ None of these tools executes code, runs a shell command or performs a real
 deployment. Agents can read context, search memory, save TEXT and move their
 task to "in_progress" or "review". Marking a task done always needs a human.
 """
-import re
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 
 from app.ai.tools.registry import Tool, ToolContext, ToolError, ToolRegistry
-from app.modules.memory.models import MemoryItem
+from app.modules.memory.lessons import takeaways
+from app.modules.memory.search import DEFAULT_SEARCH, MemoryFilters
 from app.modules.projects.models import Project
 from app.modules.tasks.models import Task, TaskArtifact, TaskReview
 
@@ -41,15 +41,20 @@ def read_task_context(tc: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
 
 
 def search_memory(tc: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
-    """Keyword search in the organization's memory (simple version; Day 3 adds the full search interface)."""
-    words = [w for w in re.findall(r"[a-z0-9]+", str(args.get("query", "")).lower()) if len(w) > 3][:5]
-    if not words:
-        return {"results": []}
-    matches = [or_(MemoryItem.title.ilike(f"%{w}%"), MemoryItem.content.ilike(f"%{w}%")) for w in words]
-    items = tc.db.scalars(
-        select(MemoryItem).where(MemoryItem.org_id == tc.org_id, or_(*matches)).order_by(MemoryItem.id.desc()).limit(3)
-    ).all()
-    return {"results": [{"title": m.title, "content": m.content[:500]} for m in items]}
+    """Ranked search in the ORGANIZATION'S lessons from accepted work (archived lessons excluded).
+
+    The organization comes from the run, never from the arguments, so an agent
+    can't read another organization's memory. Returns the top 3 with their source.
+    """
+    query = str(args.get("query", ""))[:300]
+    result = DEFAULT_SEARCH.search(tc.db, tc.org_id, query, MemoryFilters(), limit=3) if query.strip() else None
+    if result is None or not result.hits:
+        return {"results": [], "message": result.message if result else "No query given"}
+    return {"results": [{
+        "memory_id": h.item.id, "title": h.item.title, "takeaways": takeaways(h.item.content),
+        "source_task": h.task_title, "source_project": h.project_title,
+        "matched_terms": h.matched_terms, "score": h.score,
+    } for h in result.hits]}
 
 
 def save_task_artifact(tc: ToolContext, args: dict[str, Any]) -> dict[str, Any]:

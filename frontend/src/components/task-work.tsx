@@ -39,6 +39,7 @@ export function TaskWork(props: {
   busy: boolean;
   actions?: React.ReactNode; // start / submit / review controls
   onEvaluate?: () => void; // managers: create the evaluation of a done task that has none
+  onCreateLesson?: () => void; // managers: create the lesson of a done task that has none
   onRunAgent: () => void;
   onDecide: (approvalId: number, decision: "approve" | "reject", reason?: string) => void;
 }) {
@@ -106,6 +107,22 @@ export function TaskWork(props: {
         task.status === "done" && props.onEvaluate && (
           <Button variant="secondary" onClick={props.onEvaluate} disabled={busy}>
             Generate evaluation
+          </Button>
+        )
+      )}
+
+      {task.lesson_id ? (
+        <p className="text-sm text-slate-700">
+          <strong>Organizational memory:</strong>{" "}
+          <Link href={`/memory?lesson=${task.lesson_id}`} className="text-indigo-700 hover:underline">
+            lesson saved from this work
+          </Link>
+          {task.lesson_archived && " (archived)"}
+        </p>
+      ) : (
+        task.status === "done" && props.onCreateLesson && (
+          <Button variant="secondary" onClick={props.onCreateLesson} disabled={busy}>
+            Save lesson to memory
           </Button>
         )
       )}

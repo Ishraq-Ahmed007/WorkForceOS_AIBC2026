@@ -30,6 +30,7 @@ from app.deps import RequestContext
 from app.modules.audit import service as audit
 from app.modules.employees.models import Employee
 from app.modules.evaluations import service as evaluations
+from app.modules.memory import service as memory
 from app.modules.orgs.models import User
 from app.modules.projects.models import Project
 from app.modules.tasks.models import Task, TaskArtifact, TaskReview
@@ -59,6 +60,9 @@ class ReviewBody(BaseModel):
     rating: int = Field(ge=1, le=5)
     outcome: Literal["accepted", "rework"]
     comment: Optional[str] = Field(default=None, max_length=2000)
+    # Optional "lesson learned" for organizational memory (accepted work only).
+    # Shared with the whole organization and with AI agents; secrets and contact details are redacted.
+    lesson: Optional[str] = Field(default=None, max_length=2000)
 
 
 def _load(db: Session, ctx: RequestContext, task_id: int) -> tuple[Task, Project]:
@@ -140,6 +144,8 @@ def review_task(db: Session, ctx: RequestContext, task_id: int, body: ReviewBody
     comment = (body.comment or "").strip()
     if body.outcome == "rework" and len(comment) < 3:
         raise WorkflowInvalid("Say what needs to change when sending work back")
+    if body.outcome == "rework" and (body.lesson or "").strip():
+        raise WorkflowInvalid("A lesson can only be recorded when the work is accepted")
 
     accepted = body.outcome == "accepted"
     if accepted:
@@ -162,6 +168,8 @@ def review_task(db: Session, ctx: RequestContext, task_id: int, body: ReviewBody
         # The pipeline's "evaluate" step: a task-specific evaluation from the recorded evidence,
         # created in this same transaction and left pending for a manager's review.
         evaluations.generate_for_task(db, ctx, task)
+        # The pipeline's "remember" step: accepted work becomes an organizational lesson.
+        memory.create_lesson_for_task(db, ctx, task, manager_lesson=body.lesson or "")
         remaining = db.scalar(select(func.count()).select_from(Task).where(
             Task.org_id == ctx.org_id, Task.project_id == project.id, Task.status != "done"))
         if remaining == 0:

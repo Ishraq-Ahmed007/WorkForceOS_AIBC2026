@@ -102,7 +102,8 @@ def _work(db: Session, ctx: RequestContext, ai: AIService, registry: ToolRegistr
     tc = ToolContext(db=db, org_id=ctx.org_id, agent=agent, task=task, run=run)
 
     context = _require(registry.call(tc, "read_task_context")).output
-    memory = registry.call(tc, "search_memory", {"query": task.title})  # optional: denial is not fatal
+    # Learn from earlier accepted work: search the organization's lessons by title and skills.
+    memory = registry.call(tc, "search_memory", {"query": " ".join([task.title, *task.required_skills])})  # optional
     lessons = memory.output.get("results", []) if memory.ok else []
 
     product, provenance = generate_work_product(ai, {

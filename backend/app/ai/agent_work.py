@@ -55,9 +55,13 @@ def _lessons(ctx: dict[str, Any]) -> list[str]:
     lines: list[str] = []
     if ctx.get("rework_feedback"):
         lines += ["## Reviewer feedback to address", *[f"- {c}" for c in ctx["rework_feedback"]], ""]
-    if ctx.get("lessons"):
-        lines += ["## Lessons from organizational memory",
-                  *[f"- **{m['title']}:** {m['content']}" for m in ctx["lessons"]], ""]
+    if ctx.get("lessons"):  # from search_memory: earlier ACCEPTED work of this organization
+        lines += ["## Lessons from organizational memory"]
+        for m in ctx["lessons"]:
+            source = f" (from '{m['source_task']}' in {m['source_project']})" if m.get("source_task") else ""
+            lines.append(f"- **{m['title']}**{source}")
+            lines += [f"  - {t}" for t in m.get("takeaways", [])]
+        lines.append("")
     return lines
 
 

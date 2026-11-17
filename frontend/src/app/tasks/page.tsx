@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { useSession } from "@/components/session-provider";
-import { TaskActions, type TaskActionHandlers } from "@/components/task-actions";
+import { TaskActions, reviewBody, type TaskActionHandlers } from "@/components/task-actions";
 import { Badge, EmptyState, ErrorState, LoadingState, PageHeader, cx } from "@/components/ui";
 import { ApiError, apiPost } from "@/lib/api";
 import type { TaskBoardItem } from "@/lib/types";
@@ -49,11 +49,7 @@ export default function TasksPage() {
     onSubmit: (taskId, note) => run(() => apiPost(`/api/tasks/${taskId}/submit`, demoUser, note ? { note } : {})),
     onReview: (taskId, review) =>
       run(() =>
-        apiPost(`/api/tasks/${taskId}/review`, demoUser, {
-          rating: review.rating,
-          outcome: review.outcome,
-          ...(review.comment ? { comment: review.comment } : {}),
-        }),
+        apiPost(`/api/tasks/${taskId}/review`, demoUser, reviewBody(review)),
       ),
   };
 

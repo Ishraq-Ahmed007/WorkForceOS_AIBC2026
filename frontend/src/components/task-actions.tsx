@@ -23,6 +23,17 @@ export interface ReviewInput {
   rating: number;
   outcome: "accepted" | "rework";
   comment: string;
+  lesson: string; // optional "lesson learned" for organizational memory (accepted work only)
+}
+
+/** The request body for POST /api/tasks/{id}/review. */
+export function reviewBody(review: ReviewInput) {
+  return {
+    rating: review.rating,
+    outcome: review.outcome,
+    ...(review.comment ? { comment: review.comment } : {}),
+    ...(review.outcome === "accepted" && review.lesson ? { lesson: review.lesson } : {}),
+  };
 }
 
 export interface TaskActionHandlers {
@@ -101,10 +112,12 @@ function ReviewForm({ task, busy, onReview }: {
 }) {
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState("");
+  const [lesson, setLesson] = useState("");
   const send = (outcome: "accepted" | "rework") => {
-    onReview(task.id, { rating, outcome, comment: comment.trim() });
+    onReview(task.id, { rating, outcome, comment: comment.trim(), lesson: lesson.trim() });
     setRating(0);
     setComment("");
+    setLesson("");
   };
 
   return (
@@ -133,6 +146,19 @@ function ReviewForm({ task, busy, onReview }: {
           className="min-w-0 flex-1 basis-48 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
         />
       </div>
+      <textarea
+        value={lesson}
+        onChange={(e) => setLesson(e.target.value)}
+        rows={2}
+        maxLength={2000}
+        placeholder="Lesson learned (optional, saved when you accept)"
+        aria-label={`Lesson learned from ${task.title}`}
+        className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+      />
+      <p className="text-xs text-slate-500">
+        Shared with the whole organization and with AI agents. Don&apos;t include names or personal information; secrets and
+        contact details are removed automatically.
+      </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button onClick={() => send("accepted")} disabled={busy || rating === 0}>
           Accept work

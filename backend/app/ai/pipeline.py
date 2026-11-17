@@ -13,7 +13,7 @@ Rules:
     everything (including audit entries) succeeded, otherwise it rolls back.
 
 Implemented so far: plan (Day 2 M2), allocate (Day 2 M3), request_approval
-(Day 2 M4), execute (Day 2 M5), evaluate (Day 3 M7). remember comes next.
+(Day 2 M4), execute (Day 2 M5), evaluate (Day 3 M7), remember (Day 3 M8).
 """
 from datetime import date
 from typing import Optional
@@ -31,6 +31,7 @@ from app.modules.allocation import service as allocation
 from app.modules.approvals import service as approvals
 from app.modules.audit import service as audit
 from app.modules.evaluations import service as evaluations
+from app.modules.memory import service as memory
 from app.modules.orgs.models import Organization
 from app.modules.projects import service as projects
 from app.modules.projects.models import Project
@@ -159,4 +160,20 @@ class ProjectPipeline:
         return PipelineState(project_id=project.id, stage=project.pipeline_stage, task_ids=state.task_ids)
 
     def remember(self, state: PipelineState) -> PipelineState:
-        raise NotImplementedError
+        """Stage 6: accepted work becomes organizational lessons (app/modules/memory).
+
+        Normally this happens per task, inside the transaction that accepts it
+        (tasks/workflow.py). Calling the stage fills in any done task of the
+        project that has no lesson yet. One lesson per task (database-enforced).
+        """
+        db, ctx = self.db, self.ctx
+        project = get_scoped_or_404(db, Project, state.project_id, ctx)
+        try:
+            for task in db.scalars(scoped_select(Task, ctx).where(
+                    Task.project_id == project.id, Task.status == "done", Task.assignee_type.is_not(None))):
+                memory.create_lesson_for_task(db, ctx, task)
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        return PipelineState(project_id=project.id, stage=project.pipeline_stage, task_ids=state.task_ids)

@@ -53,6 +53,8 @@ class ProjectTaskOut(BaseModel):
     reviews: list[ReviewOut] = []  # manager reviews, newest first (details private, see ReviewOut)
     evaluation: Optional[EvaluationOut] = None  # only if the caller may see it
     evaluation_hidden: bool = False  # an evaluation exists but is private to managers and the assignee
+    lesson_id: Optional[int] = None  # the organizational lesson created from this accepted task
+    lesson_archived: bool = False
 
 
 class ProjectSummary(BaseModel):

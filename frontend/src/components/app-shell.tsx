@@ -13,12 +13,13 @@ const NAV = [
   { href: "/projects", label: "Projects" },
   { href: "/tasks", label: "Tasks" },
   { href: "/evaluations", label: "Evaluations" },
+  { href: "/memory", label: "Memory" },
   { href: "/employees", label: "Employees" },
   { href: "/agents", label: "AI Agents" },
 ];
 
 // Not built yet; shown greyed out so the roadmap is visible.
-const COMING = ["Memory", "Audit log"];
+const COMING = ["Audit log"];
 
 function isActive(pathname: string | null, href: string) {
   if (pathname === null) return false;

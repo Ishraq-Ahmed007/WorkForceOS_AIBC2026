@@ -11,6 +11,7 @@ from app.modules.agents.models import AgentRun, AIAgent
 from app.modules.approvals.models import ApprovalRequest
 from app.modules.employees.models import Employee
 from app.modules.evaluations.service import EvaluationOut, by_task as evaluations_by_task  # noqa: F401
+from app.modules.memory.service import lesson_by_task
 from app.modules.orgs.models import User
 from app.modules.projects.models import Project
 from app.modules.tasks.models import Task, TaskArtifact, TaskReview
@@ -97,6 +98,8 @@ def work_by_task(db: Session, ctx: RequestContext, task_ids: list[int]) -> dict[
         return work
     for tid, (evaluation, hidden) in evaluations_by_task(db, ctx, task_ids).items():
         work[tid]["evaluation"], work[tid]["evaluation_hidden"] = evaluation, hidden
+    for tid, lesson in lesson_by_task(db, ctx, task_ids).items():
+        work[tid]["lesson_id"], work[tid]["lesson_archived"] = lesson.id, lesson.archived
     agents = {a.id: a.name for a in db.scalars(scoped_select(AIAgent, ctx))}
     employees = {e.id: e.name for e in db.scalars(scoped_select(Employee, ctx))}
     users = {u.id: u.name for u in db.scalars(scoped_select(User, ctx))}

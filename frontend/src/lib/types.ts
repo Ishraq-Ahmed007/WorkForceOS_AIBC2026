@@ -169,6 +169,33 @@ export interface ProjectTask {
   reviews: Review[]; // newest first
   evaluation: Evaluation | null; // only if the viewer may see it
   evaluation_hidden: boolean; // one exists, but it is private to managers and the assignee
+  lesson_id: number | null; // the organizational lesson created from this accepted task
+  lesson_archived: boolean;
+}
+
+/** A lesson in organizational memory (from accepted work; shared with the whole organization). */
+export interface MemoryLesson {
+  id: number;
+  kind: string;
+  title: string;
+  content: string;
+  takeaways: string[];
+  task_id: number | null;
+  task_title: string | null;
+  project_id: number | null;
+  project_title: string | null;
+  skills: string[];
+  archived: boolean;
+  created_at: string;
+  score: number;
+  matched_terms: string[];
+}
+
+export interface MemorySearchResult {
+  results: MemoryLesson[];
+  total: number;
+  query_terms: string[];
+  message: string | null;
 }
 
 export interface EvaluationDimension {

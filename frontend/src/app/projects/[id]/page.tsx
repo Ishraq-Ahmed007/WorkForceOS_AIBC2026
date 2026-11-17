@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
 import { useSession } from "@/components/session-provider";
-import { TaskActions, type TaskActionHandlers } from "@/components/task-actions";
+import { TaskActions, reviewBody, type TaskActionHandlers } from "@/components/task-actions";
 import { TaskWork } from "@/components/task-work";
 import { Badge, Button, Card, ErrorState, LoadingState, PageHeader, ScoreBar, cx, pct, type Tone } from "@/components/ui";
 import { ApiError, apiPost } from "@/lib/api";
@@ -126,11 +126,7 @@ function ProjectContent() {
     onSubmit: (taskId, note) => run(() => apiPost(`/api/tasks/${taskId}/submit`, demoUser, note ? { note } : {})),
     onReview: (taskId, review) =>
       run(() =>
-        apiPost(`/api/tasks/${taskId}/review`, demoUser, {
-          rating: review.rating,
-          outcome: review.outcome,
-          ...(review.comment ? { comment: review.comment } : {}),
-        }),
+        apiPost(`/api/tasks/${taskId}/review`, demoUser, reviewBody(review)),
       ),
   };
 
@@ -297,6 +293,7 @@ function ProjectContent() {
                     />
                   }
                   onEvaluate={isManager ? () => run(() => apiPost(`/api/tasks/${t.task_id}/evaluate`, demoUser)) : undefined}
+                  onCreateLesson={isManager ? () => run(() => apiPost(`/api/tasks/${t.task_id}/lesson`, demoUser)) : undefined}
                   onRunAgent={() => runAgent(t.task_id)}
                   onDecide={decideSensitive}
                 />
