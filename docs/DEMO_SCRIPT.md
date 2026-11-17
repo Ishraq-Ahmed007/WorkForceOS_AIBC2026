@@ -3,9 +3,10 @@
 A step-by-step script for presenting WorkforceOS live: what to click, what to say, and what the audience should see.
 It covers the 8 core steps, from a plain-English goal to a saved lesson, plus an opening and a close.
 
-> **Every expected result below was checked** by running this exact path against a freshly reset demo database
-> (Day 3, M12). The recommendations and scores are deterministic: after a reset, the same goal gives the same
-> result. Only dates and ids depend on the day.
+> **Every expected result below was checked** by running this exact path against a freshly reset demo database:
+> first through the API (M12), then click by click in the browser in the full rehearsal (M13,
+> [docs/REHEARSAL.md](REHEARSAL.md)). The recommendations and scores are deterministic: after a reset, the same goal
+> gives the same result. Only dates and ids depend on the day.
 
 **Contents:** [Before you start](#before-you-start-15-minutes-before) · [The script](#the-script) ·
 [Timing summary](#timing-summary) · [Reset to a clean state](#reset-to-a-clean-state) ·
@@ -27,7 +28,8 @@ It covers the 8 core steps, from a plain-English goal to a saved lesson, plus an
 2. **Start the backend and frontend** (README, [Setup](../README.md#setup-on-windows-from-a-fresh-clone)).
 3. **Health check:** open <http://localhost:8000/api/health>. It must show `"status":"ok"` and `"mode":"demo"`.
 4. **Open <http://localhost:3000>** in a clean browser window (no other tabs). Zoom to about 110–125% so the room can
-   read it. The switcher in the top bar must say **Manager: Elena Petrova**.
+   read it. The switcher in the top bar must say **Manager: Elena Petrova**. (The app remembers the last user you
+   picked, even in a new tab, so check this after every rehearsal.)
 5. **Prepare the goal text** in a note so you can paste it:
    `Launch a partner API with docs and a test plan, and deploy it to production`
 6. **Pick the deadline:** about **10 days after the demo date**. (A future deadline gives the evaluation real
@@ -53,7 +55,8 @@ offline from deterministic templates, so what you see is reproducible."
 activity. The **Demo AI mode** badge in the top bar.
 
 ### 1–2. Plan a project from plain English (1:00)
-**Do:** **Projects → New project**. Paste the goal, set the deadline, click **Plan project**.
+**Do:** **Projects → New project**. Paste the goal. Click the **Deadline** field and type the date as digits, month
+first (for example `11272026` for 27 November 2026), or pick it with the calendar icon. Click **Plan project**.
 
 **Say:** "I describe what I want in one sentence. WorkforceOS turns it into tasks with the skills, hours and priority
 each one needs. In demo mode the planner matches keywords to task templates, and it says so: it's not pretending to
@@ -113,12 +116,14 @@ the task, checked the organization's memory, saved a document and handed the tas
 Assistant wanted to *deploy*. That's a sensitive tool, so it was **not executed**: it waits for me."
 
 **See:**
-* DocsWriter Agent: a saved **Working document** (its second line says it came from a template, not a language
-  model), steps *read_task_context → search_memory → generate_work_product → save_task_artifact →
-  update_task_status*, task **In review**.
-* Release Assistant Agent: a **Release checklist**, plus the amber box *"asked to use the sensitive tool
-  request_deployment. **It was not executed.**"* The request also appears under **Pending approvals** on the
-  dashboard.
+* DocsWriter Agent: run **Finished**, task **In review**. Click **Steps (5)** to show *read_task_context →
+  search_memory → generate_work_product → save_task_artifact → update_task_status*, and click **Document: Working
+  document…** to open it (its second line says it came from a template, not a language model). Both are collapsed
+  until clicked.
+* Release Assistant Agent: run **Waiting for human approval**, and the amber box *"asked to use the sensitive tool
+  request_deployment. **It was not executed.**"* Click **Steps (6)**: step 5 says *request_deployment: not executed:
+  needs approval*. The request also appears under **Pending approvals** on the dashboard (its link opens the project
+  page at the top; scroll down to *Prepare deployment pipeline*).
 
 **Do:** click **Approve request**.
 
@@ -138,8 +143,8 @@ services*: rating **4 · Good**, comment `Clean API, well tested.`, lesson learn
 
 **Say:** "The review is the evidence. A rating, a comment, and an optional lesson for the whole organization."
 
-**See:** the task moves to **Done**. (The *In review* column also shows the agents' work, which can be reviewed the
-same way.)
+**See:** the task moves to **Done**. (The *In review* column also shows the two agents' work and a seeded task,
+*Regression test v2.1*; Aisha's card is the first one.)
 
 ### 7. An evidence-based evaluation, waiting for a human (0:45)
 **Do:** open **Evaluations**.
@@ -172,9 +177,12 @@ words.
 agent did, the sensitive request and its approval, the review, the evaluation and the lesson. It's read-only and
 managers-only. Each organization's data is isolated; that's tested on every API route."
 
-**See:** newest first: *Elena Petrova approved the sensitive tool request request_deployment…*, *A lesson was
+**See:** newest first: *Elena Petrova accepted the evaluation of 'Implement backend services'*, *A lesson was
 saved…*, *An evaluation … was created (90%)*, *Elena Petrova accepted 'Implement backend services' (rating 4/5)*,
-*Aisha Okonkwo submitted…*, *Aisha Okonkwo started…*, and the earlier agent and approval steps.
+*Aisha Okonkwo submitted…*, *Aisha Okonkwo started…*, *Elena Petrova approved the sensitive tool request
+request_deployment…*, each agent tool call (including *asked to use the sensitive tool request_deployment…; not
+executed*), and *approved 6 assignments…, 1 overridden* with *assigned 'Implement backend services' to Aisha Okonkwo
+(override)*.
 
 **Closing line:** "Plan, recommend, approve, execute safely, review, evaluate responsibly, remember. People stay in
 charge at every step."
@@ -246,8 +254,11 @@ a failed click changes nothing, so it is safe to try again once.
 | The dashboard is empty / "unknown user" | The demo data is missing: stop, run the reset, restart. If there's no time, switch to the fallback |
 | Anything else, or less than 2 minutes left | Switch to the **backup recording** and narrate over it with this script |
 
-**Fallback materials** (made during the full rehearsal, M13): a screen recording of the whole script, and
-screenshots of steps 3, 5, 7, 8 and 9. Keep them on the presenting laptop, not online.
+**Fallback materials:**
+* **Screenshots** of every step from the full rehearsal are in [docs/rehearsal/](rehearsal/) (listed in
+  [docs/REHEARSAL.md](REHEARSAL.md)).
+* **A screen recording** of the whole script still has to be made by the presenter (Windows: **Win + Alt + R** with
+  the Xbox Game Bar, or the Snipping Tool's video mode). Keep it on the presenting laptop, not online.
 
 ---
 

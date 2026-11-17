@@ -1,9 +1,9 @@
 # WorkforceOS: Progress Log
 
-_Last updated: 2026-11-17 (Day 3, milestone M12)_
+_Last updated: 2026-11-18 (Day 3, milestone M13)_
 
 ## Current status
-**Day 3, M12 (demo script) is complete: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) is a 7-minute script whose expected results were checked on a freshly reset throwaway database. Next: M13 full rehearsal.**
+**Day 3, M13 (full rehearsal) is complete. All 9 demo-script steps and the extra Manager, Employee and AI-agent checks passed in the browser on a freshly reset browser-test copy; no application bugs were found. Six script wording problems were fixed and re-tested ([docs/REHEARSAL.md](docs/REHEARSAL.md)). The browser-test copy is freshly reset and ready; its pre-rehearsal backup is kept.**
 
 > ⚠️ **The original `backend/workforceos.db` is still at revision `f0a4e7665e0b`** and has not been migrated (owner approval pending). The code now expects `9bad84e2455e`, so run the app against the browser-test copy until the original is migrated. See [docs/MIGRATIONS.md](docs/MIGRATIONS.md).
 - Day 1 delivered the backend (foundation, schema, seed, safe reset, read APIs) and the first frontend pages.
@@ -18,6 +18,7 @@ _Last updated: 2026-11-17 (Day 3, milestone M12)_
 - M9 adds a managers-only, read-only audit log page with plain-language entries and filters, and keeps private evaluation and review activity out of employees' dashboard feed.
 - M10 sweeps every API route for organization isolation and permissions, hardens CORS, headers, error handling and input limits, and finds no vulnerable dependencies ([docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md)).
 - M11 rewrites the [README](README.md) (Windows setup, Demo AI mode, security limits, troubleshooting, docs index), adds [docs/AI_PROVIDERS.md](docs/AI_PROVIDERS.md) (how real providers would be configured; not activated), checks every documentation link, and verifies the setup from a fresh clone.
+- M13 rehearses the whole script in the browser (real clicks and typing; isolation checked by script), with screenshots in [docs/rehearsal/](docs/rehearsal/) and the report in [docs/REHEARSAL.md](docs/REHEARSAL.md).
 - M12 adds the [demo script](docs/DEMO_SCRIPT.md): 8 core steps plus opening and close in about 7 minutes, with clicks, talking points, expected results, a setup checklist, safe reset instructions, a fallback plan and likely questions.
 - 206 backend tests pass. The frontend lint, TypeScript check and production build pass.
 
@@ -42,7 +43,9 @@ _Last updated: 2026-11-17 (Day 3, milestone M12)_
 | Day 3 M10: security, isolation, permissions and error-handling review | ✅ Done |
 | Day 3 M11: README (Windows setup), AI providers doc, link check, fresh-clone test | ✅ Done |
 | Day 3 M12: demo script (verified on a fresh throwaway database) | ✅ Done |
-| Day 3 M13: full rehearsal | ⏳ Next |
+| Day 3 M13: full browser rehearsal, script fixes, screenshots | ✅ Done |
+| Fallback screen recording + timed human rehearsal | ⏳ Presenter (can't be done by the assistant) |
+| Delete `workforceos.browser-test.before-rehearsal.db` | 🔒 Kept until the owner approves |
 | Real LLM provider integration | 🔒 Needs explicit owner approval (no paid/external calls until then) |
 
 ## Completed features
@@ -286,6 +289,13 @@ _Last updated: 2026-11-17 (Day 3, milestone M12)_
   - **Reset instructions** for a fresh clone and for the owner's machine (browser-test copy only, via `$env:DATABASE_URL` in one window), always with a backup and the dry run first. Checked that the variable resolves to the browser-test copy, and that **without it the tool targets the original database**, so the script says to stop if the `Database:` line names `workforceos.db` on the owner's machine.
   - **Fallback table** (refresh, restart the backend, out-of-order data, missing task, empty dashboard) and a backup recording to be made during the M13 rehearsal.
   - The README links to the script and lists it in the documentation index.
+- **Full rehearsal (Day 3 M13)**: **[docs/REHEARSAL.md](docs/REHEARSAL.md)**, screenshots in [docs/rehearsal/](docs/rehearsal/).
+  - **Safeguards:** backup `workforceos.browser-test.before-rehearsal.db` (SHA-256 identical to the copy, integrity ok, still identical at the end, **kept**); previews stopped before each of 3 resets; every reset ran the dry run, parsed its `Database:` line and aborted unless it named the browser-test copy; the original `workforceos.db` hash and timestamp were unchanged throughout.
+  - **Script steps 0–9 all passed** with real clicks and typing: all 17 recommendation candidates matched the script; override needs a reason; two agents ran (DocsWriter finished; Release Assistant's `request_deployment` blocked until approved, *nothing was executed*); Aisha started and submitted; review; evaluation 90% with due-date evidence; lesson found by `load test`; every step in the audit log.
+  - **Extra checks passed:** employee can't see the audit log, review controls or others' evaluations; rework (comment required) and agent re-run; reject a sensitive request (reason required); agent evaluations with the Reliability dimension; adjust (shows the calculated and adjusted score) and dismiss (reason required); agents page run history; lesson privacy (no name, no review comment); employee feed without private activity; clean consoles. **Cross-organization isolation was checked by script** (no Orbit user in the UI): 404s and empty lists.
+  - **Six script problems fixed** (collapsed *Steps*/*Document* sections, audit order, date entry by digits, dashboard link lands at the top, the switcher remembers the last user, seeded card in *In review*). Steps 1–5 were **repeated** after reset #2 with the corrected script and passed (recommendations matched again on a different day).
+  - **No application bugs found; no code changed.** Tests 206 passed, lint, TypeScript (`tsc --noEmit`) and build passed.
+  - The browser-test copy was reset once more at the end, so it is ready for the presenter.
 - **Browser-test database isolation:**
   - The preview backend (`.claude/launch.json`) runs with `uvicorn --env-file backend/browser-test.env`, which points it at `backend/workforceos.browser-test.db`, a copy of the real database.
   - Both files are git-ignored and never committed.
@@ -465,6 +475,11 @@ _Last updated: 2026-11-17 (Day 3, milestone M12)_
 - **shadcn/ui was replaced by small hand-written Tailwind components** (`frontend/src/components/ui.tsx`). Four pages didn't justify about five extra libraries and an interactive setup step. These components can be swapped for shadcn later if needed.
 
 ## Known issues / bugs
+- Notes from Day 3 M13:
+  - The app's browser pane was hidden during the rehearsal. Clicks and typing were real, but the pane sometimes stopped drawing (the tool then refused input until it drew again), and some early screenshots are cut off on the right (capture limit at 125% display scaling). Dropdowns were operated with the keyboard.
+  - Cross-organization isolation was verified with `fetch()` calls from the page, not through the UI (the switcher has no Orbit user).
+  - Human timing wasn't measured, and the fallback screen recording has not been made; both are for the presenter.
+  - The reset removed the manual "(browser-test copy)" label from the copy's company name; the header now says "Nova Software Inc.", as in the script.
 - Notes from Day 3 M12:
   - The script's expected results come from an API-level dry run on throwaway databases. The clicks and screens will be checked in the browser during the M13 rehearsal.
   - The reset tool uses `backend/workforceos.db` unless `DATABASE_URL` says otherwise. On the owner's machine, a reset without the variable would target the original database, so the script requires reading the `Database:` line of the dry run first.
@@ -520,8 +535,9 @@ _Last updated: 2026-11-17 (Day 3, milestone M12)_
 
 ## Next steps
 1. **Decide on migrating the original database** to `9bad84e2455e` (backup, rehearsal, apply; docs/MIGRATIONS.md).
-2. M13 full rehearsal (backup and verify the browser-test copy, fresh seed, run the script in the browser, record the fallback).
-3. Only with explicit approval: real LLM integration, pushing to GitHub.
+2. Presenter: record the fallback video and time a rehearsal against the 7-minute plan (docs/REHEARSAL.md, "Remaining for the presenter").
+3. Owner decision: when to delete `backend/workforceos.browser-test.before-rehearsal.db`.
+4. Only with explicit approval: real LLM integration, pushing to GitHub.
 
 ## How to run (current)
 Full, tested setup instructions for Windows are in the **[README](README.md#setup-on-windows-from-a-fresh-clone)**. In short:
@@ -555,4 +571,5 @@ Open http://localhost:3000. Tests: `cd backend` then `.venv\Scripts\python -m py
 - `df3c5e9` feat: add managers-only audit log page and private activity filtering (Day 3 M9)
 - `173fa1a` fix: security review: isolation and permission sweeps, hardening (Day 3 M10)
 - `2e5c4a3` docs: add Windows setup README and AI provider guide, verified from a fresh clone (Day 3 M11)
-- docs: add timed demo script with reset and fallback instructions (Day 3 M12)
+- `cf31167` docs: add timed demo script with reset and fallback instructions (Day 3 M12)
+- docs: record full browser rehearsal and fix demo script wording (Day 3 M13)

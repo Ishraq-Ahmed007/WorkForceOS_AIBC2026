@@ -277,6 +277,7 @@ review):
 | Document | What it explains |
 |---|---|
 | [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | The 7-minute demo: clicks, talking points, reset and fallback |
+| [docs/REHEARSAL.md](docs/REHEARSAL.md) | The full browser rehearsal: results, screenshots, problems found and fixed |
 | [PROGRESS.md](PROGRESS.md) | What was built, milestone by milestone, and how it was tested |
 | [docs/ALLOCATION.md](docs/ALLOCATION.md) | How people and AI agents are scored and recommended |
 | [docs/AGENT_SAFETY.md](docs/AGENT_SAFETY.md) | How AI agents are limited: tools, allow lists, approvals |
