@@ -181,7 +181,8 @@ Pick a user with the switcher in the top bar. There are no passwords (see [Secur
 6. Accepted work creates an **evaluation** (Evaluations page, waiting for your decision) and a **lesson** (Memory page).
 7. Search **Memory** (for example *load test*), and see every step in the **Audit log**.
 
-A timed, step-by-step script for presenting this is in the demo script (added in the next milestone).
+A timed, step-by-step script for presenting this (about 7 minutes, with reset and fallback instructions) is in
+[docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
 
 ## Demo AI mode
 
@@ -275,6 +276,7 @@ review):
 
 | Document | What it explains |
 |---|---|
+| [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | The 7-minute demo: clicks, talking points, reset and fallback |
 | [PROGRESS.md](PROGRESS.md) | What was built, milestone by milestone, and how it was tested |
 | [docs/ALLOCATION.md](docs/ALLOCATION.md) | How people and AI agents are scored and recommended |
 | [docs/AGENT_SAFETY.md](docs/AGENT_SAFETY.md) | How AI agents are limited: tools, allow lists, approvals |

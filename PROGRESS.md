@@ -1,9 +1,9 @@
 # WorkforceOS: Progress Log
 
-_Last updated: 2026-11-17 (Day 3, milestone M11)_
+_Last updated: 2026-11-17 (Day 3, milestone M12)_
 
 ## Current status
-**Day 3, M11 (README + fresh-clone test) is complete. A genuinely fresh local clone was set up by following the README on Windows, and the whole demo tour worked there. Next: M12 demo script, M13 rehearsal.**
+**Day 3, M12 (demo script) is complete: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) is a 7-minute script whose expected results were checked on a freshly reset throwaway database. Next: M13 full rehearsal.**
 
 > ⚠️ **The original `backend/workforceos.db` is still at revision `f0a4e7665e0b`** and has not been migrated (owner approval pending). The code now expects `9bad84e2455e`, so run the app against the browser-test copy until the original is migrated. See [docs/MIGRATIONS.md](docs/MIGRATIONS.md).
 - Day 1 delivered the backend (foundation, schema, seed, safe reset, read APIs) and the first frontend pages.
@@ -18,6 +18,7 @@ _Last updated: 2026-11-17 (Day 3, milestone M11)_
 - M9 adds a managers-only, read-only audit log page with plain-language entries and filters, and keeps private evaluation and review activity out of employees' dashboard feed.
 - M10 sweeps every API route for organization isolation and permissions, hardens CORS, headers, error handling and input limits, and finds no vulnerable dependencies ([docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md)).
 - M11 rewrites the [README](README.md) (Windows setup, Demo AI mode, security limits, troubleshooting, docs index), adds [docs/AI_PROVIDERS.md](docs/AI_PROVIDERS.md) (how real providers would be configured; not activated), checks every documentation link, and verifies the setup from a fresh clone.
+- M12 adds the [demo script](docs/DEMO_SCRIPT.md): 8 core steps plus opening and close in about 7 minutes, with clicks, talking points, expected results, a setup checklist, safe reset instructions, a fallback plan and likely questions.
 - 206 backend tests pass. The frontend lint, TypeScript check and production build pass.
 
 | Area | Status |
@@ -40,7 +41,8 @@ _Last updated: 2026-11-17 (Day 3, milestone M11)_
 | Day 3 M9: audit log page (managers only) + private activity hidden from employees | ✅ Done |
 | Day 3 M10: security, isolation, permissions and error-handling review | ✅ Done |
 | Day 3 M11: README (Windows setup), AI providers doc, link check, fresh-clone test | ✅ Done |
-| Day 3 M12–M13: demo script, full rehearsal | ⏳ Planned |
+| Day 3 M12: demo script (verified on a fresh throwaway database) | ✅ Done |
+| Day 3 M13: full rehearsal | ⏳ Next |
 | Real LLM provider integration | 🔒 Needs explicit owner approval (no paid/external calls until then) |
 
 ## Completed features
@@ -272,7 +274,18 @@ _Last updated: 2026-11-17 (Day 3, milestone M11)_
     - In the clone: **206 tests passed**, lint and production build passed.
     - With the README's default ports (the preview servers were stopped for the test and restarted afterwards on the browser-test copy), the full tour worked in the browser: plan → approve (including an override to Aisha with a required reason) → three AI agents ran → Aisha started and submitted → manager accepted with a lesson → evaluation (pending review) → lesson found by search → every step in the audit log. All 8 pages loaded with **no console errors** in a fresh tab.
     - The clone was then deleted (path-checked first); nothing else was removed.
-  - **Found and fixed in the README during the test:** on a fresh database, Aisha is not recommended for any task of the first project, so the tour now says to override one task to Aisha if needed. Button names, the planner's keywords and the source of explanations (deterministic code, not AI) were corrected to match the app.
+  - **Found and fixed in the README during the test (M11):** on a fresh database, Aisha is not recommended for any task of the first project, so the tour now says to override one task to Aisha if needed. Button names, the planner's keywords and the source of explanations (deterministic code, not AI) were corrected to match the app.
+- **Demo script (Day 3 M12)**: **[docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)**.
+  - Goal: *"Launch a partner API with docs and a test plan, and deploy it to production"* with a deadline about 10 days ahead. It was chosen from four candidates compared on fresh seeds: 6 tasks (easy to read on stage), two AI agents, and a deploy task that shows a **sensitive tool waiting for approval**.
+  - Each step has **Do / Say / See**, a timing (total 7:00), and the exact expected recommendations and scores.
+  - **Verified by a dry run** of the whole path on throwaway databases (a scratch script that refuses to run unless the database is in a new temporary folder; network blocked). Results:
+    - Aisha is never the top recommendation on a fresh seed (always alternative #2), so the script **overrides "Implement backend services" to Aisha with a reason**, which also shows the override rule.
+    - DocsWriter Agent: document saved, task in review. Release Assistant Agent: run **blocked** at `request_deployment`, approval pending; approving records *"nothing was executed"*.
+    - Aisha starts and submits; the manager accepts with rating 4 and a lesson → evaluation **90%** (quality 80%, timeliness 100% with the due-date evidence, rework 100%), pending review; `load test` finds the lesson; the audit log shows every step; employees get 403 on the audit log.
+    - Every API call took under 200 ms.
+  - **Reset instructions** for a fresh clone and for the owner's machine (browser-test copy only, via `$env:DATABASE_URL` in one window), always with a backup and the dry run first. Checked that the variable resolves to the browser-test copy, and that **without it the tool targets the original database**, so the script says to stop if the `Database:` line names `workforceos.db` on the owner's machine.
+  - **Fallback table** (refresh, restart the backend, out-of-order data, missing task, empty dashboard) and a backup recording to be made during the M13 rehearsal.
+  - The README links to the script and lists it in the documentation index.
 - **Browser-test database isolation:**
   - The preview backend (`.claude/launch.json`) runs with `uvicorn --env-file backend/browser-test.env`, which points it at `backend/workforceos.browser-test.db`, a copy of the real database.
   - Both files are git-ignored and never committed.
@@ -452,6 +465,10 @@ _Last updated: 2026-11-17 (Day 3, milestone M11)_
 - **shadcn/ui was replaced by small hand-written Tailwind components** (`frontend/src/components/ui.tsx`). Four pages didn't justify about five extra libraries and an interactive setup step. These components can be swapped for shadcn later if needed.
 
 ## Known issues / bugs
+- Notes from Day 3 M12:
+  - The script's expected results come from an API-level dry run on throwaway databases. The clicks and screens will be checked in the browser during the M13 rehearsal.
+  - The reset tool uses `backend/workforceos.db` unless `DATABASE_URL` says otherwise. On the owner's machine, a reset without the variable would target the original database, so the script requires reading the `Database:` line of the dry run first.
+  - The fallback recording and screenshots don't exist yet; they are made during M13.
 - Notes from Day 3 M11:
   - The fresh-clone test cloned the **local** repository, because nothing has been pushed to GitHub. The README's `git clone` URL itself was not tried.
   - `npm ci` prints a deprecation notice for eslint 9; it's a warning only (lint passes).
@@ -503,7 +520,7 @@ _Last updated: 2026-11-17 (Day 3, milestone M11)_
 
 ## Next steps
 1. **Decide on migrating the original database** to `9bad84e2455e` (backup, rehearsal, apply; docs/MIGRATIONS.md).
-2. M12 demo script, M13 full rehearsal.
+2. M13 full rehearsal (backup and verify the browser-test copy, fresh seed, run the script in the browser, record the fallback).
 3. Only with explicit approval: real LLM integration, pushing to GitHub.
 
 ## How to run (current)
@@ -537,4 +554,5 @@ Open http://localhost:3000. Tests: `cd backend` then `.venv\Scripts\python -m py
 - `0a215c0` feat: add organizational memory with lessons, search and agent learning (Day 3 M8)
 - `df3c5e9` feat: add managers-only audit log page and private activity filtering (Day 3 M9)
 - `173fa1a` fix: security review: isolation and permission sweeps, hardening (Day 3 M10)
-- docs: add Windows setup README and AI provider guide, verified from a fresh clone (Day 3 M11)
+- `2e5c4a3` docs: add Windows setup README and AI provider guide, verified from a fresh clone (Day 3 M11)
+- docs: add timed demo script with reset and fallback instructions (Day 3 M12)
