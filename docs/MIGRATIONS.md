@@ -88,5 +88,9 @@ Copy-Item backend\workforceos.backup-before-9bad84e2455e.db backend\workforceos.
 ```
 Anything written after the backup is lost, so prefer Option 1 if the database has been used since.
 
-**Browser-test copy:** restore with `Copy-Item backend\workforceos.browser-test.before-m8.db backend\workforceos.browser-test.db -Force`,
-or make a fresh copy from the original and migrate it (steps 4–5 with the copy's path).
+**Browser-test copy:** ⚠️ *Historical, for undoing the M8 migration of the copy only.* At that time it could be
+restored from `backend\workforceos.browser-test.before-m8.db`. **Don't do this today:** that backup is at the old
+revision `f0a4e7665e0b`, so the current app fails on it (project creation and the Memory page). Likewise, **never copy
+`workforceos.db` over the browser-test copy**. To get clean demo data, use the verified reset in
+[docs/DEMO_SCRIPT.md](DEMO_SCRIPT.md#reset-to-a-clean-state). To create a test database from scratch, use the recipe
+in [PROGRESS.md](../PROGRESS.md#browser-testing-never-uses-the-original-database).

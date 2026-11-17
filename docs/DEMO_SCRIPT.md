@@ -18,15 +18,37 @@ It covers the 8 core steps, from a plain-English goal to a saved lesson, plus an
 
 ### Which database?
 * **On a fresh clone** (the README setup): `backend\workforceos.db`, after `alembic upgrade head` and `app.seed`.
-* **On the project owner's machine:** use the **browser-test copy** (`backend\workforceos.browser-test.db`), which the
-  `backend` entry in `.claude/launch.json` uses. The original `backend\workforceos.db` is **not migrated** and must
-  **never be reset** (its seeded data is kept as it is). See [docs/MIGRATIONS.md](MIGRATIONS.md).
+* **On the project owner's machine:** use the **browser-test copy** (`backend\workforceos.browser-test.db`). The
+  original `backend\workforceos.db` is **not migrated** and must **never be reset** (its seeded data is kept as it
+  is). See [docs/MIGRATIONS.md](MIGRATIONS.md).
+
+> ⚠️ **On the owner's machine, always start the backend with `--env-file browser-test.env`** (command below). The
+> plain README command uses `workforceos.db`, the un-migrated original: the dashboard and even `/api/health` still
+> look fine, but **creating a project fails** with "Something went wrong", and so does the Memory page.
+
+### Starting the servers
+
+**Backend, on the owner's machine** (PowerShell window 1, run from the `backend` folder):
+```powershell
+cd backend
+.venv\Scripts\python -m uvicorn app.main:app --port 8000 --env-file browser-test.env
+```
+The first lines must include `Loading environment from 'browser-test.env'`. If they don't, stop the backend
+(Ctrl + C) and start it again with this exact command.
+
+**Backend, on a fresh clone:** the README command, `.venv\Scripts\python -m uvicorn app.main:app --port 8000`
+(run from `backend`).
+
+**Frontend, everywhere** (PowerShell window 2): `cd frontend`, then `npm run dev`.
 
 ### Checklist
 1. **Reset to a clean state** (see [Reset to a clean state](#reset-to-a-clean-state)). This makes the recommendations
    match this script exactly.
-2. **Start the backend and frontend** (README, [Setup](../README.md#setup-on-windows-from-a-fresh-clone)).
+2. **Start the backend and frontend** with the commands in [Starting the servers](#starting-the-servers).
 3. **Health check:** open <http://localhost:8000/api/health>. It must show `"status":"ok"` and `"mode":"demo"`.
+   Then open **Memory** in the app: after a reset it shows the search box and *"No lessons match these filters
+   yet."* A red **"Something went wrong"** box there means the backend is on the wrong database (see the warning
+   above).
 4. **Open <http://localhost:3000>** in a clean browser window (no other tabs). Zoom to about 110–125% so the room can
    read it. The switcher in the top bar must say **Manager: Elena Petrova**. (The app remembers the last user you
    picked, even in a new tab, so check this after every rehearsal.)
@@ -34,8 +56,8 @@ It covers the 8 core steps, from a plain-English goal to a saved lesson, plus an
    `Launch a partner API with docs and a test plan, and deploy it to production`
 6. **Pick the deadline:** about **10 days after the demo date**. (A future deadline gives the evaluation real
    timeliness evidence.)
-7. **Fallback ready:** the backup screen recording and screenshots from the rehearsal are open in another window
-   (see [If something goes wrong](#if-something-goes-wrong)).
+7. **Fallback ready:** the rehearsal screenshots, and your backup screen recording once you've made it, are open in
+   another window (see [If something goes wrong](#if-something-goes-wrong)).
 8. **No Wi-Fi needed.** Everything runs offline in Demo AI mode. Turn off notifications.
 
 ---
@@ -105,7 +127,7 @@ override needs a reason, and it's recorded."
 **See:** the Approve button stays disabled until the reason is typed (*"Add a reason for each override."*). After
 approving: *"Approved by Elena Petrova … The tasks are assigned."* Two tasks are now assigned to AI agents.
 
-> Don't assign anything to **Elena Petrova**: nobody may review their own work, and she is the only manager.
+> Don't assign anything to **Elena Petrova**: nobody may review their own work, and Elena is the only manager.
 
 ### 5. AI agents work safely (1:00)
 **Do:** on the project page, click **Run all ready AI agent tasks (2)**. Scroll to **Write user and API
@@ -203,8 +225,10 @@ charge at every step."
 | 8 | Memory search | Organizational memory | 0:30 | 6:30 |
 | 9 | Audit log | Audit and isolation | 0:30 | 7:00 |
 
-**Short on time?** Skip the second agent page in step 5 (approve the request from the dashboard instead) and the
-optional *Adjust score* in step 7. **Never skip** step 4's override: step 6 needs Aisha to have a task.
+**Short on time?** In step 5, skip opening the DocsWriter's *Steps* and *Document* and go straight to the Release
+Assistant's **Approve request** on the project page (the dashboard only links to the request; it has no Approve
+button). Skip the optional *Adjust score* in step 7. **Never skip** step 4's override: step 6 needs Aisha to have a
+task.
 
 ---
 
@@ -235,7 +259,8 @@ Remove-Item Env:DATABASE_URL                                 # back to normal
 **Always read the first line of the output** (`Database: …`) before adding `--yes`. If it names
 `workforceos.db` on the owner's machine, **stop**.
 
-Then start the backend again and repeat the [checklist](#checklist) from step 3.
+Then start the backend again with the right command from [Starting the servers](#starting-the-servers) (on the
+owner's machine: with `--env-file browser-test.env`) and repeat the [checklist](#checklist) from step 3.
 
 ---
 
@@ -248,7 +273,8 @@ a failed click changes nothing, so it is safe to try again once.
 |---|---|
 | A button shows an error, or nothing happens | Wait two seconds, then refresh the page (F5). The state is saved; continue from where it shows you |
 | "Already decided" / conflict message | The click was sent twice. Refresh: it was done once, which is the point of the safeguard |
-| The page says it can't reach the API | The backend window was closed. Restart it (`.venv\Scripts\python -m uvicorn app.main:app --port 8000`) and refresh |
+| The page says it can't reach the API | The backend window was closed. Restart it from `backend` and refresh. **Owner's machine:** `.venv\Scripts\python -m uvicorn app.main:app --port 8000 --env-file browser-test.env`. Fresh clone: the same without `--env-file browser-test.env` |
+| Pages load, but creating a project fails ("Something went wrong") or Memory shows a red "Something went wrong" box | The backend is on the un-migrated original database: it was started without `--env-file browser-test.env`. Stop it (Ctrl + C) and restart it with the owner's-machine command above. Nothing was saved by the failed attempt |
 | Recommendations differ from this script | The database wasn't reset. Carry on: the explanations are still correct. In step 4, pick *Aisha Okonkwo* from the **Assign to** list (all employees are listed) |
 | Aisha has no task in step 6 | The override in step 4 was skipped. As Manager, use a different human task: click **Start work** and **Submit for review** on someone's behalf (recorded as such), then review it |
 | The dashboard is empty / "unknown user" | The demo data is missing: stop, run the reset, restart. If there's no time, switch to the fallback |

@@ -1,9 +1,11 @@
 # WorkforceOS: Progress Log
 
-_Last updated: 2026-11-18 (Day 3, milestone M13)_
+_Last updated: 2026-11-18 (Day 3, after M13 and the release-readiness review)_
 
 ## Current status
 **Day 3, M13 (full rehearsal) is complete. All 9 demo-script steps and the extra Manager, Employee and AI-agent checks passed in the browser on a freshly reset browser-test copy; no application bugs were found. Six script wording problems were fixed and re-tested ([docs/REHEARSAL.md](docs/REHEARSAL.md)). The browser-test copy is freshly reset and ready; its pre-rehearsal backup is kept.**
+
+**Release-readiness review (2026-11-18):** ready for a presenter-led **prototype** demo once the presenter has done one timed rehearsal; **not production-ready**. The review found two critical documentation problems, both now fixed (documentation only): the demo's start/restart commands lacked `--env-file browser-test.env` (on this machine they started the backend on the un-migrated original, so the demo would fail at step 1), and this file told readers to copy the original over the test copy.
 
 > ⚠️ **The original `backend/workforceos.db` is still at revision `f0a4e7665e0b`** and has not been migrated (owner approval pending). The code now expects `9bad84e2455e`, so run the app against the browser-test copy until the original is migrated. See [docs/MIGRATIONS.md](docs/MIGRATIONS.md).
 - Day 1 delivered the backend (foundation, schema, seed, safe reset, read APIs) and the first frontend pages.
@@ -297,7 +299,7 @@ _Last updated: 2026-11-18 (Day 3, milestone M13)_
   - **No application bugs found; no code changed.** Tests 206 passed, lint, TypeScript (`tsc --noEmit`) and build passed.
   - The browser-test copy was reset once more at the end, so it is ready for the presenter.
 - **Browser-test database isolation:**
-  - The preview backend (`.claude/launch.json`) runs with `uvicorn --env-file backend/browser-test.env`, which points it at `backend/workforceos.browser-test.db`, a copy of the real database.
+  - The preview backend (`.claude/launch.json`) runs with `uvicorn --env-file backend/browser-test.env`, which points it at `backend/workforceos.browser-test.db`. It began as a copy of the real database; it is now migrated to `9bad84e2455e` and holds fresh demo data (M13 reset). Never refresh it by copying the original (see "Browser testing" below).
   - Both files are git-ignored and never committed.
   - The copy carries a visible marker: Nova is named "Nova Software Inc. (browser-test copy)". This proved the server reads the copy while the original's hash stayed unchanged.
 - **Tests**: 206 backend tests passing, all on temporary databases.
@@ -473,8 +475,19 @@ _Last updated: 2026-11-18 (Day 3, milestone M13)_
 
 ## Decisions changed from the plan
 - **shadcn/ui was replaced by small hand-written Tailwind components** (`frontend/src/components/ui.tsx`). Four pages didn't justify about five extra libraries and an interactive setup step. These components can be swapped for shadcn later if needed.
+- **Memory search uses a keyword ranker, not SQLite FTS5.** The plan named FTS5 with a LIKE fallback. M8 built `KeywordMemorySearch` behind the planned `MemorySearch` interface instead: portable to PostgreSQL, deterministic and explainable, and fast enough for demo-sized data. A full-text implementation can replace it later ([docs/MEMORY.md](docs/MEMORY.md)).
 
 ## Known issues / bugs
+- Notes from the release-readiness review (2026-11-18):
+  - **Fixed (docs):**
+    - Start and restart commands in docs/DEMO_SCRIPT.md, the README note and this file now use `--env-file browser-test.env` on the owner's machine. The command was verified on a spare port.
+    - The unsafe "copy the original over the test copy" instruction was replaced by the verified reset and create recipes (also in the local `browser-test.env` comment, which is never committed).
+    - The unsafe browser-test restore in docs/MIGRATIONS.md is now flagged.
+    - Smaller fixes: the dashboard approval wording, the backup recording's status, neutral wording for the demo people, the FTS5 decision recorded, docs/SECURITY_REVIEW.md limit #7, and docs/REHEARSAL.md's scope note.
+  - **Found but not fixed (needs code, so a separate decision):** the backend doesn't check the database's migration revision. On an un-migrated database `/api/health` still says ok, and errors appear only on the first write.
+  - **Measured on a throwaway copy of the original** (the original was opened read-only and unchanged): on an un-migrated database, dashboard, projects, tasks, evaluations and audit answer 200, while `/api/memory` and creating a project answer 500.
+  - **Production frontend** (`npm run start`): every page loaded in 37–148 ms, with no console messages, in a read-only check. The saving steps weren't run in production mode. `next start` also listens on the local network address; the API stays on localhost.
+  - **Left unchanged on purpose:** docs/MIGRATIONS.md's restore of a backup onto the original (Recovery, Option 2). It belongs to the owner-approved migration procedure.
 - Notes from Day 3 M13:
   - The app's browser pane was hidden during the rehearsal. Clicks and typing were real, but the pane sometimes stopped drawing (the tool then refused input until it drew again), and some early screenshots are cut off on the right (capture limit at 125% display scaling). Dropdowns were operated with the keyboard.
   - Cross-organization isolation was verified with `fetch()` calls from the page, not through the UI (the switcher has no Orbit user).
@@ -502,7 +515,7 @@ _Last updated: 2026-11-18 (Day 3, milestone M13)_
   - The preview servers were stopped by the app during a usage-limit pause and were restarted from `.claude/launch.json` on the database copy.
 - Notes from Day 2 M6:
   - Fixed: on the narrow task-board cards, the note and comment inputs were squeezed to a sliver next to their buttons. They now take a full row.
-  - The demo organization has one manager (Elena). A task assigned to her can't be reviewed by anyone, because nobody may review their own work. Avoid assigning tasks to her in the demo.
+  - The demo organization has one manager (Elena). A task assigned to Elena can't be reviewed by anyone, because nobody may review their own work. Avoid assigning tasks to Elena in the demo.
   - The demo has only two logins (Elena and Aisha). Other employees' work is recorded by the manager on their behalf, which the audit log shows.
   - Console errors seen during development ("TaskActions is not defined") came from hot-reloading half-finished edits; a freshly loaded page has none.
 - Notes from Day 2 M5:
@@ -517,10 +530,10 @@ _Last updated: 2026-11-18 (Day 3, milestone M13)_
 - Rule changed in M4: recommendations can be re-run until the assignments are approved (M3 blocked it once approval was requested).
 - `plan`, `allocate` and `request_approval` each run in their own transaction. If a later stage failed after an earlier one committed, the project would stay at that stage and a manager could re-run recommendations from the project page.
 - Managers may override to an employee marked unavailable (the picker labels them "unavailable"). This is left to the manager's judgment.
-- Fixed during Day 2 M3: the first version recommended Priya for "Implement backend services" at **120%** of her capacity, because her score was 0.010 higher than Diego's (60%). Over-capacity candidates are now ranked after everyone with room.
+- Fixed during Day 2 M3: the first version recommended Priya for "Implement backend services" at **120%** of Priya's capacity, because Priya's score was 0.010 higher than Diego's (60%). Over-capacity candidates are now ranked after everyone with room.
 - Windows PowerShell 5.1's `Invoke-RestMethod` garbles accented names (e.g. "TomÃ¡s") because the JSON response doesn't state a charset. The API sends correct UTF-8 (verified), and browsers read JSON as UTF-8. This is a display issue only.
 - SQLite may reuse the ids of deleted rows. Re-allocation therefore checks for duplicates by (task, rank), not by id.
-- `.claude/launch.json` (committed) loads `backend/browser-test.env` (git-ignored, local only). On a fresh clone, create that file and the database copy before using the preview (see "Browser testing" below). The normal `uvicorn` command is unaffected.
+- `.claude/launch.json` (committed) loads `backend/browser-test.env` (git-ignored, local only). On a fresh clone, create that file and the test database with the verified recipe in "Browser testing" below (never by copying `workforceos.db`). The normal `uvicorn` command is unaffected.
 - Fixed in Day 2 M1: "Demo AI mode" misreported when `LLM_PROVIDER` named a real provider without a key.
 - Found in Day 2 M1: the backend preview left from Day 1 was reading the real database. It had served only read requests (hash and row counts unchanged). It was stopped and replaced by the browser-test setup.
 - Fixed on Day 1:
@@ -538,22 +551,57 @@ _Last updated: 2026-11-18 (Day 3, milestone M13)_
 2. Presenter: record the fallback video and time a rehearsal against the 7-minute plan (docs/REHEARSAL.md, "Remaining for the presenter").
 3. Owner decision: when to delete `backend/workforceos.browser-test.before-rehearsal.db`.
 4. Only with explicit approval: real LLM integration, pushing to GitHub.
+5. Code hardening (needs a separate go-ahead): make `/api/health` and startup report a database at the wrong migration revision.
 
 ## How to run (current)
-Full, tested setup instructions for Windows are in the **[README](README.md#setup-on-windows-from-a-fresh-clone)**. In short:
-```powershell
-cd backend; uv sync; .venv\Scripts\python -m alembic upgrade head; .venv\Scripts\python -m app.seed
-.venv\Scripts\python -m uvicorn app.main:app --port 8000      # terminal 1
-cd frontend; npm ci; npm run dev                               # terminal 2
-```
-Open http://localhost:3000. Tests: `cd backend` then `.venv\Scripts\python -m pytest -q`.
-**On this machine, don't run `alembic upgrade head` against the original `workforceos.db`** (owner approval pending); use the browser-test setup below.
 
-### Browser testing (never uses the real database)
-1. Create `backend/browser-test.env` with `DATABASE_URL=sqlite:///./workforceos.browser-test.db` and `LLM_PROVIDER=demo`.
-2. Copy the database (this only reads the original): `Copy-Item backend/workforceos.db backend/workforceos.browser-test.db -Force`
-3. Start the backend with `--env-file backend/browser-test.env` (the `backend` entry in `.claude/launch.json` does this).
-4. Optionally rename Nova in the copy to show "(browser-test copy)" in the header, so it's obvious which database is in use.
+### On the owner's machine (this one)
+The original `backend\workforceos.db` is **not migrated** (owner approval pending). **Never run `alembic upgrade head`
+or `app.seed --reset` here without first setting `DATABASE_URL` to the browser-test copy**, and always start the
+backend with `--env-file browser-test.env`:
+```powershell
+cd backend
+.venv\Scripts\python -m uvicorn app.main:app --port 8000 --env-file browser-test.env   # terminal 1
+```
+```powershell
+cd frontend
+npm run dev                                                                          # terminal 2
+```
+The backend's first lines must include `Loading environment from 'browser-test.env'`. (Verified 2026-11-18 on a spare
+port: `/api/memory` answered 200, which only the migrated copy can do.) Without `--env-file`, the backend uses the
+original: pages load and `/api/health` says ok, but creating a project fails.
+
+Tests: `cd backend` then `.venv\Scripts\python -m pytest -q` (temporary databases only).
+
+### On a fresh clone
+No database exists yet, so the README setup creates a new one: see the
+**[README](README.md#setup-on-windows-from-a-fresh-clone)** (`uv sync`, `alembic upgrade head`, `app.seed`, then
+`uvicorn` and `npm ci` / `npm run dev`).
+
+### Browser testing (never uses the original database)
+* The preview backend (`.claude/launch.json`) and the owner's-machine command above both load
+  `backend/browser-test.env`, which points at `backend/workforceos.browser-test.db`.
+* ⚠️ **Never copy `workforceos.db` over the browser-test copy.** The original is at revision `f0a4e7665e0b`; a copy of
+  it makes project creation and the Memory page fail (the app needs `9bad84e2455e`). Earlier versions of this file
+  said to make such a copy; that instruction was removed on 2026-11-18.
+* **Return the copy to clean demo data** (verified three times in M13): follow
+  [Reset to a clean state](docs/DEMO_SCRIPT.md#reset-to-a-clean-state), owner's-machine variant. Stop the servers,
+  back up, set `DATABASE_URL` to the browser-test copy, run the dry run, check its `Database:` line names
+  `workforceos.browser-test.db`, then `--reset --yes`, then remove `DATABASE_URL`.
+* **Create the copy where it doesn't exist yet** (for example on a fresh clone that wants the preview setup).
+  Verified 2026-11-18 on a throwaway path: all 3 migrations ran, both organizations were seeded, and nothing else was
+  touched. It builds a **new** database and never reads or writes `workforceos.db`:
+  1. Create `backend/browser-test.env` with `DATABASE_URL=sqlite:///./workforceos.browser-test.db` and
+     `LLM_PROVIDER=demo` (git-ignored; never commit it).
+  2. In `backend`:
+     ```powershell
+     $env:DATABASE_URL = "sqlite:///./workforceos.browser-test.db"
+     .venv\Scripts\python -m alembic upgrade head
+     .venv\Scripts\python -m app.seed                # its "Database:" line must name workforceos.browser-test.db
+     Remove-Item Env:DATABASE_URL
+     ```
+* The company name shows plain "Nova Software Inc." (a manual "(browser-test copy)" label was removed by the M13
+  reset). To tell the databases apart, check the backend's `Loading environment from 'browser-test.env'` line.
 
 ## Commit history (milestones)
 - `9a31652` chore: establish WorkforceOS backend foundation
@@ -572,4 +620,5 @@ Open http://localhost:3000. Tests: `cd backend` then `.venv\Scripts\python -m py
 - `173fa1a` fix: security review: isolation and permission sweeps, hardening (Day 3 M10)
 - `2e5c4a3` docs: add Windows setup README and AI provider guide, verified from a fresh clone (Day 3 M11)
 - `cf31167` docs: add timed demo script with reset and fallback instructions (Day 3 M12)
-- docs: record full browser rehearsal and fix demo script wording (Day 3 M13)
+- `c67d2f9` docs: record full browser rehearsal and fix demo script wording (Day 3 M13)
+- docs: fix demo startup to use browser-test.env and remove unsafe database copy (release review)

@@ -146,6 +146,12 @@ cd WorkForce_AIBC2026\backend;  .venv\Scripts\python -m uvicorn app.main:app --p
 cd WorkForce_AIBC2026\frontend; npm run dev
 ```
 
+> **Keeping an older `workforceos.db` and testing on a separate database?** (The project owner's setup.) Start the
+> backend with that database's settings file instead, for example
+> `.venv\Scripts\python -m uvicorn app.main:app --port 8000 --env-file browser-test.env`, and check that its first
+> lines say `Loading environment from 'browser-test.env'`. See
+> [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md#starting-the-servers).
+
 ### Other ports or a production build (optional)
 
 * The frontend expects the API at `http://localhost:8000`. If you run the API elsewhere, create
@@ -269,6 +275,7 @@ review):
 | `no such table` errors | Run `.venv\Scripts\python -m alembic upgrade head` in `backend\`, then `.venv\Scripts\python -m app.seed` |
 | `no such column: memory_items.project_id` | The database is from an older version. **Back it up first**, then follow [docs/MIGRATIONS.md](docs/MIGRATIONS.md) |
 | The dashboard is empty / "unknown user" | The demo data is missing: run `.venv\Scripts\python -m app.seed` in `backend\` |
+| Pages load, but creating a project or the Memory page says "Something went wrong" | The backend is using a database from an older version (`/api/health` doesn't detect this). If you keep a separate test database, restart with its `--env-file` (see [Starting again later](#starting-again-later)); otherwise **back up** and follow [docs/MIGRATIONS.md](docs/MIGRATIONS.md) |
 | Port 8000 or 3000 is already in use | Stop the other program, or use other ports (see [Other ports](#other-ports-or-a-production-build-optional)) |
 | `uv sync` can't download Python | It needs internet once. Behind a proxy, set `HTTPS_PROXY` first |
 

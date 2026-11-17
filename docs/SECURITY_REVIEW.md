@@ -82,7 +82,10 @@ Also from M9: employees' dashboard feed no longer shows evaluation, review or le
 6. **SQLite** suits a single-machine demo. Production would use PostgreSQL (the models are portable; see
    `docs/MIGRATIONS.md`).
 7. **Original database not migrated:** `backend/workforceos.db` is at revision `f0a4e7665e0b`; the app needs
-   `9bad84e2455e`. It is only migrated with the owner's approval (`docs/MIGRATIONS.md`).
+   `9bad84e2455e`. The app doesn't check this at startup: on the old revision `/api/health` still reports ok and most
+   pages load, but creating a project and the Memory page fail with a generic error (found in the 2026-11-18
+   release review). On the owner's machine, always start the backend with `--env-file browser-test.env`. The
+   original is only migrated with the owner's approval (`docs/MIGRATIONS.md`).
 
 ## Database safety
 

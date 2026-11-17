@@ -100,7 +100,7 @@ Goal: *"Build a customer feedback portal with login and analytics by Friday."*
 Generated explanation:
 > Recommended: Tomás García, score 0.83. Skills: Security 5/5, Python 3/5. Workload after this task: 25% of 40 h. Availability: 100%.
 
-**Why not Priya Sharma?** Her skill match is equally high (Python 5/5, Security 3/5 → 0.80). But she already has 24 hours of open work, and earlier in the same run she was recommended for "Design REST API and data model". This task would take her to (24 + 8 + 10) ÷ 40 = 105% of her week, so she is ranked after everyone within capacity.
+**Why not Priya Sharma?** Priya's skill match is equally high (Python 5/5, Security 3/5 → 0.80). But Priya already has 24 hours of open work, and earlier in the same run was recommended for "Design REST API and data model". This task would raise Priya's load to (24 + 8 + 10) ÷ 40 = 105% of the week, so Priya is ranked after everyone within capacity.
 
 **The over-capacity rule in action**, task "Implement backend services" (Python, FastAPI, 16 h):
 
@@ -109,6 +109,6 @@ Generated explanation:
 | Priya Sharma | 0.750 | 120% ⚠ |
 | **Diego Martinez** (recommended) | 0.740 | 60% |
 
-Priya's score is slightly higher, but recommending her would overload her, so Diego is recommended.
+Priya's score is slightly higher, but that recommendation would overload Priya, so Diego is recommended.
 
 **People and AI agents together:** "Write user and API documentation" goes to the **DocsWriter Agent** (0.865), because the qualified people already have more work. "Write test plan and test cases" is an exact tie between Ben Oduya and the QA Planner Agent (0.853), and Ben is recommended because ties favour people.

@@ -33,6 +33,11 @@ Other limits, honestly stated:
 * **Timing** wasn't measured at human speed: the tool waits 1–3 seconds per step and every page responded within
   that. The script's 7-minute plan should be checked with a stopwatch in your own rehearsal.
 * **Not done:** the screen recording for the fallback (needs you; see [Remaining for the presenter](#remaining-for-the-presenter)).
+* **Not covered: the presenter's own start-up procedure.** The servers were started through the preview
+  configuration (`.claude/launch.json`), which loads `browser-test.env`. The manual start command in the demo
+  script did not, at the time, so on the owner's machine it would have used the un-migrated original and failed at
+  step 1. The release review on 2026-11-18 found this and fixed the script; the corrected command was verified on a
+  spare port. "No application bugs found" refers to the features tested here.
 
 ---
 
