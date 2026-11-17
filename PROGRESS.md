@@ -1,9 +1,9 @@
 # WorkforceOS: Progress Log
 
-_Last updated: 2026-11-17 (Day 3, milestone M10)_
+_Last updated: 2026-11-17 (Day 3, milestone M11)_
 
 ## Current status
-**Day 3, M10 (security review) is complete. All 8 demo-path steps work end to end in the browser. Next: M11 README + fresh-clone test, M12 demo script, M13 rehearsal.**
+**Day 3, M11 (README + fresh-clone test) is complete. A genuinely fresh local clone was set up by following the README on Windows, and the whole demo tour worked there. Next: M12 demo script, M13 rehearsal.**
 
 > ⚠️ **The original `backend/workforceos.db` is still at revision `f0a4e7665e0b`** and has not been migrated (owner approval pending). The code now expects `9bad84e2455e`, so run the app against the browser-test copy until the original is migrated. See [docs/MIGRATIONS.md](docs/MIGRATIONS.md).
 - Day 1 delivered the backend (foundation, schema, seed, safe reset, read APIs) and the first frontend pages.
@@ -17,6 +17,7 @@ _Last updated: 2026-11-17 (Day 3, milestone M10)_
 - M8 turns accepted work into organizational lessons (one per task, enforced by the database), searchable with filters, organization-scoped, and used by AI agents in later tasks.
 - M9 adds a managers-only, read-only audit log page with plain-language entries and filters, and keeps private evaluation and review activity out of employees' dashboard feed.
 - M10 sweeps every API route for organization isolation and permissions, hardens CORS, headers, error handling and input limits, and finds no vulnerable dependencies ([docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md)).
+- M11 rewrites the [README](README.md) (Windows setup, Demo AI mode, security limits, troubleshooting, docs index), adds [docs/AI_PROVIDERS.md](docs/AI_PROVIDERS.md) (how real providers would be configured; not activated), checks every documentation link, and verifies the setup from a fresh clone.
 - 206 backend tests pass. The frontend lint, TypeScript check and production build pass.
 
 | Area | Status |
@@ -38,7 +39,8 @@ _Last updated: 2026-11-17 (Day 3, milestone M10)_
 | Migrate the original `workforceos.db` to `9bad84e2455e` | 🔒 Needs the owner's separate approval |
 | Day 3 M9: audit log page (managers only) + private activity hidden from employees | ✅ Done |
 | Day 3 M10: security, isolation, permissions and error-handling review | ✅ Done |
-| Day 3 M11–M13: README + fresh-clone test, demo script, full rehearsal | ⏳ Planned |
+| Day 3 M11: README (Windows setup), AI providers doc, link check, fresh-clone test | ✅ Done |
+| Day 3 M12–M13: demo script, full rehearsal | ⏳ Planned |
 | Real LLM provider integration | 🔒 Needs explicit owner approval (no paid/external calls until then) |
 
 ## Completed features
@@ -261,6 +263,16 @@ _Last updated: 2026-11-17 (Day 3, milestone M10)_
     - a JSON 500 handler with a generic message (details logged on the server only)
     - the frontend only follows internal links
   - **Known limits** (documented): demo login isn't authentication; no Content-Security-Policy yet; no rate limiting; public `/docs`; pattern-based redaction; SQLite; the original database isn't migrated.
+- **README and fresh-clone test (Day 3 M11)**:
+  - **[README.md](README.md)** rewritten: features, architecture, Windows setup in PowerShell (Git, Node ≥ 20.9 and uv via `winget`; uv downloads Python 3.12 itself), demo users, a 7-step tour, Demo AI mode, tests, demo reset, security limits, troubleshooting and a documentation index. A prominent warning says to back up an existing `workforceos.db` and follow docs/MIGRATIONS.md instead of running `alembic upgrade head` on it.
+  - **[docs/AI_PROVIDERS.md](docs/AI_PROVIDERS.md)**: how the provider layer works, how to read `/api/ai/status`, every setting in `backend/.env`, safe key handling, and what enabling a real provider would take. **Nothing was activated**: `LIVE_PROVIDERS_ENABLED` stays `False` and the provider classes still refuse to run.
+  - **Link check:** a read-only script checked all 57 relative links and `#anchors` in README.md, PROGRESS.md and docs/*.md: **0 broken**. A planted broken file link and anchor were both caught, so the checker works.
+  - **Fresh-clone test** (in a temporary folder, cloned from the local repository at `173fa1a` because nothing is pushed; the main project folder was never modified or migrated):
+    - `uv sync` → Python 3.12.16; `alembic upgrade head` created a **new** database inside the clone (all 3 migrations); `app.seed` added both organizations; `npm ci` installed 358 packages.
+    - In the clone: **206 tests passed**, lint and production build passed.
+    - With the README's default ports (the preview servers were stopped for the test and restarted afterwards on the browser-test copy), the full tour worked in the browser: plan → approve (including an override to Aisha with a required reason) → three AI agents ran → Aisha started and submitted → manager accepted with a lesson → evaluation (pending review) → lesson found by search → every step in the audit log. All 8 pages loaded with **no console errors** in a fresh tab.
+    - The clone was then deleted (path-checked first); nothing else was removed.
+  - **Found and fixed in the README during the test:** on a fresh database, Aisha is not recommended for any task of the first project, so the tour now says to override one task to Aisha if needed. Button names, the planner's keywords and the source of explanations (deterministic code, not AI) were corrected to match the app.
 - **Browser-test database isolation:**
   - The preview backend (`.claude/launch.json`) runs with `uvicorn --env-file backend/browser-test.env`, which points it at `backend/workforceos.browser-test.db`, a copy of the real database.
   - Both files are git-ignored and never committed.
@@ -440,6 +452,11 @@ _Last updated: 2026-11-17 (Day 3, milestone M10)_
 - **shadcn/ui was replaced by small hand-written Tailwind components** (`frontend/src/components/ui.tsx`). Four pages didn't justify about five extra libraries and an interactive setup step. These components can be swapped for shadcn later if needed.
 
 ## Known issues / bugs
+- Notes from Day 3 M11:
+  - The fresh-clone test cloned the **local** repository, because nothing has been pushed to GitHub. The README's `git clone` URL itself was not tried.
+  - `npm ci` prints a deprecation notice for eslint 9; it's a warning only (lint passes).
+  - Part of the browser tour ran while the preview pane was hidden, so some fields were filled with form inputs and buttons were clicked by script instead of by mouse. The same screens were checked by reading the page and the API.
+  - The preview tab's console still lists old errors from earlier hot-reloads during development (stack traces point to the main project's dev build, not the clone). A fresh tab on the clone showed none.
 - Notes from Day 3 M8:
   - **The original database is behind the code.** It stays at `f0a4e7665e0b` until the owner approves migrating it (procedure in docs/MIGRATIONS.md). Until then, accepting a task while running against the original would fail.
   - A lesson from a person's task without a manager's "Lesson learned" has few takeaways, because their private review comments and notes are deliberately not copied.
@@ -486,25 +503,18 @@ _Last updated: 2026-11-17 (Day 3, milestone M10)_
 
 ## Next steps
 1. **Decide on migrating the original database** to `9bad84e2455e` (backup, rehearsal, apply; docs/MIGRATIONS.md).
-2. M11 README and fresh-clone test, M12 demo script, M13 full rehearsal.
+2. M12 demo script, M13 full rehearsal.
 3. Only with explicit approval: real LLM integration, pushing to GitHub.
 
 ## How to run (current)
-Backend (terminal 1):
-```bash
-cd backend
-uv sync
-.venv/Scripts/python -m alembic upgrade head
-.venv/Scripts/python -m app.seed
-.venv/Scripts/python -m uvicorn app.main:app --reload --port 8000
+Full, tested setup instructions for Windows are in the **[README](README.md#setup-on-windows-from-a-fresh-clone)**. In short:
+```powershell
+cd backend; uv sync; .venv\Scripts\python -m alembic upgrade head; .venv\Scripts\python -m app.seed
+.venv\Scripts\python -m uvicorn app.main:app --port 8000      # terminal 1
+cd frontend; npm ci; npm run dev                               # terminal 2
 ```
-Frontend (terminal 2):
-```bash
-cd frontend
-npm ci
-npm run dev
-```
-Open http://localhost:3000. Tests: `cd backend` then `.venv/Scripts/python -m pytest`.
+Open http://localhost:3000. Tests: `cd backend` then `.venv\Scripts\python -m pytest -q`.
+**On this machine, don't run `alembic upgrade head` against the original `workforceos.db`** (owner approval pending); use the browser-test setup below.
 
 ### Browser testing (never uses the real database)
 1. Create `backend/browser-test.env` with `DATABASE_URL=sqlite:///./workforceos.browser-test.db` and `LLM_PROVIDER=demo`.
@@ -526,4 +536,5 @@ Open http://localhost:3000. Tests: `cd backend` then `.venv/Scripts/python -m py
 - `0eb8adf` feat: add evidence-based task evaluations with manager review (Day 3 M7)
 - `0a215c0` feat: add organizational memory with lessons, search and agent learning (Day 3 M8)
 - `df3c5e9` feat: add managers-only audit log page and private activity filtering (Day 3 M9)
-- fix: security review: isolation and permission sweeps, hardening (Day 3 M10)
+- `173fa1a` fix: security review: isolation and permission sweeps, hardening (Day 3 M10)
+- docs: add Windows setup README and AI provider guide, verified from a fresh clone (Day 3 M11)
