@@ -12,7 +12,7 @@ from sqlalchemy import or_, select
 from app.ai.tools.registry import Tool, ToolContext, ToolError, ToolRegistry
 from app.modules.memory.models import MemoryItem
 from app.modules.projects.models import Project
-from app.modules.tasks.models import Task, TaskArtifact
+from app.modules.tasks.models import Task, TaskArtifact, TaskReview
 
 ARTIFACT_KINDS = ("spec", "test_plan", "doc")
 AGENT_SETTABLE_STATUSES = ("in_progress", "review")
@@ -27,11 +27,16 @@ def read_task_context(tc: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
         select(Task.title).where(Task.org_id == tc.org_id, Task.project_id == task.project_id, Task.id != task.id)
         .order_by(Task.id)
     ).all()
+    feedback = db.scalars(  # what a reviewer asked to change when sending this task back
+        select(TaskReview.comment).where(TaskReview.org_id == tc.org_id, TaskReview.task_id == task.id,
+                                         TaskReview.outcome == "rework").order_by(TaskReview.id)
+    ).all()
     return {
         "task": {"title": task.title, "description": task.description, "required_skills": list(task.required_skills),
                  "estimated_hours": task.estimated_hours, "priority": task.priority},
         "project": {"title": project.title if project else "", "goal_text": project.goal_text if project else ""},
         "other_tasks": list(siblings),
+        "rework_feedback": [c for c in feedback if c],
     }
 
 

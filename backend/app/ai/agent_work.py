@@ -51,9 +51,14 @@ def _header(label: str, ctx: dict[str, Any]) -> list[str]:
 
 
 def _lessons(ctx: dict[str, Any]) -> list[str]:
-    if not ctx.get("lessons"):
-        return []
-    return ["## Lessons from organizational memory", *[f"- **{m['title']}:** {m['content']}" for m in ctx["lessons"]], ""]
+    """Extra sections: reviewer feedback from an earlier version, and lessons from memory."""
+    lines: list[str] = []
+    if ctx.get("rework_feedback"):
+        lines += ["## Reviewer feedback to address", *[f"- {c}" for c in ctx["rework_feedback"]], ""]
+    if ctx.get("lessons"):
+        lines += ["## Lessons from organizational memory",
+                  *[f"- **{m['title']}:** {m['content']}" for m in ctx["lessons"]], ""]
+    return lines
 
 
 def _test_plan(ctx: dict[str, Any]) -> list[str]:

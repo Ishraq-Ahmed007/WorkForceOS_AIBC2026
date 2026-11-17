@@ -111,6 +111,7 @@ def get_project_detail(db: Session, ctx: RequestContext, project_id: int) -> Pro
             estimated_hours=t.estimated_hours, priority=t.priority, status=t.status, due_date=t.due_date,
             assignee_type=t.assignee_type, assignee_id=t.assignee_id,
             assignee_name=names.get((t.assignee_type, t.assignee_id)) if t.assignee_type else None,
+            rework_count=t.rework_count, completed_at=t.completed_at,
             **work[t.id],
         ) for t in tasks],
         plan=plan,

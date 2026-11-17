@@ -1,16 +1,17 @@
 # WorkforceOS: Progress Log
 
-_Last updated: 2026-11-17 (Day 2, milestone M5)_
+_Last updated: 2026-11-17 (Day 2, milestone M6)_
 
 ## Current status
-**Day 2, M5 (AI agent execution) is complete. Demo-path steps 1–5 now work end to end in the browser. Next: human task completion with review, then evaluations and memory (waits for approval).**
+**Day 2, M6 (task workflow and review) is complete. Demo-path steps 1–6 now work end to end in the browser. Next (Day 3): evidence-based evaluations and memory (waits for approval).**
 - Day 1 delivered the backend (foundation, schema, seed, safe reset, read APIs) and the first frontend pages.
 - M1 added a provider-independent AI layer that runs fully offline in Demo AI mode.
 - M2 turns a manager's goal into a saved project with **unassigned** tasks, using keyword/template matching that is clearly labelled as not a language model.
 - M3 recommends the top 3 people or AI agents per task, with a normalized, deterministic, documented score and a plain-language explanation. **Nothing is assigned until a manager approves.**
 - M4 adds the approval step (approve, override with a reason, or reject) as one transaction that is safe against duplicate submissions, plus the Projects pages in the frontend.
 - M5 lets an approved AI agent do its task through permission-checked tools: it saves a text document and hands the task to review. Sensitive tools are never executed; they wait for a manager's decision.
-- 124 backend tests pass. The frontend lint, TypeScript check and production build pass.
+- M6 lets people start and submit their tasks, and lets managers review everyone's work (rating, comment, accept or send back). It adds a task board, and a project is marked completed when all its tasks are accepted.
+- 141 backend tests pass. The frontend lint, TypeScript check and production build pass.
 
 | Area | Status |
 |---|---|
@@ -25,7 +26,7 @@ _Last updated: 2026-11-17 (Day 2, milestone M5)_
 | Day 2 M3: allocation engine (explainable scoring) | ✅ Done |
 | Day 2 M4: manager approval + projects UI | ✅ Done |
 | Day 2 M5: AI agent execution (permission-checked tools, saved artifacts, sensitive-tool approval) | ✅ Done |
-| Human task completion and review (task board) | ⏳ Next (awaiting approval) |
+| Day 2 M6: task workflow, manager reviews, task board, project completion | ✅ Done |
 | Evaluations, memory, audit page (Day 3) | ⏳ Planned |
 | Real LLM provider integration | 🔒 Needs explicit owner approval (no paid/external calls until then) |
 
@@ -165,11 +166,49 @@ _Last updated: 2026-11-17 (Day 2, milestone M5)_
     - a sensitive request shows "It was not executed" with Approve / Reject for managers; employees see "Only managers can decide"
     - once a task is assigned, the candidate comparison folds into "Why this assignment?"
   - **Seeded demo result:** for a goal mentioning deployment, the QA Planner Agent writes a test plan, the DocsWriter Agent a working document and the Release Assistant Agent a release checklist plus a deployment request that waits for approval.
+- **Task workflow and review (Day 2 M6)**: plain-language explanation in **[docs/TASK_WORKFLOW.md](docs/TASK_WORKFLOW.md)**.
+  - **Workflow** (`app/modules/tasks/workflow.py`): `todo → in_progress → review → done`, with rework going back.
+    - Work is possible only in a project whose assignments were approved (stage `execute`).
+    - **Start / submit:** for a person's task, by the assignee or by a manager on their behalf. The audit log records `on_behalf_of_employee_id`, and a note written by a manager starts with "Recorded by … on behalf of …". AI-agent tasks move only through agent runs.
+    - **Submit** takes an optional note, saved as a "Completion note" document on the task.
+    - **Review** (managers only, **never their own work**): rating 1–5, optional comment, outcome `accepted` or `rework`. A rework needs a comment.
+      - accepted → the task is `done` and `completed_at` is set
+      - rework → a person's task returns to `in_progress`, an agent's task to `todo`; `rework_count` goes up by one
+    - Every step is an atomic conditional update on the task's current status, so a duplicate or stale request gets 409 and changes nothing. Each step is one transaction.
+    - **Project completion:** when the last task is accepted, the project becomes `completed` (stage `done`) and `project.completed` is audited.
+  - **Agent rework:** the reviewer's comments are returned by `read_task_context`, and the next run's document lists them under "Reviewer feedback to address". (In Demo AI mode the template only lists the feedback; it doesn't rewrite the content.)
+  - **Review privacy:** rating and comment are visible to managers and to the person whose work was reviewed. Other employees see only the outcome. Reviews of AI agents are visible to everyone in the organization.
+  - **API:**
+    - `POST /api/tasks/{id}/start`, `POST /api/tasks/{id}/submit` (assignee or manager)
+    - `POST /api/tasks/{id}/review` (managers only)
+    - `GET /api/tasks?mine=true|false`: the task board list (every task of the organization, or only the caller's)
+    - `GET /api/projects/{id}` now also returns each task's reviews, `rework_count` and `completed_at`.
+  - **UI:**
+    - **Tasks page** (`/tasks`): a board with four columns (To do, In progress, In review, Done), an "All tasks / My tasks" switch (employees start on "My tasks"), and the workflow buttons on each card.
+    - **Project page:** "Start work", "Submit for review" with a note, the review form (rating, comment, Accept / Send back), the review history, a "Sent back n×" badge and "Run AI agent again" after a rework.
+    - Reviews show a note that they are evidence for evaluations, not employment decisions.
 - **Browser-test database isolation:**
   - The preview backend (`.claude/launch.json`) runs with `uvicorn --env-file backend/browser-test.env`, which points it at `backend/workforceos.browser-test.db`, a copy of the real database.
   - Both files are git-ignored and never committed.
   - The copy carries a visible marker: Nova is named "Nova Software Inc. (browser-test copy)". This proved the server reads the copy while the original's hash stayed unchanged.
-- **Tests**: 124 backend tests passing, all on temporary databases.
+- **Tests**: 141 backend tests passing, all on temporary databases.
+  - `test_task_workflow.py` (17):
+    - the assignee starts and submits their own task (the note is saved; audited)
+    - an employee can't update someone else's task (403)
+    - a manager can act on behalf, and that is recorded
+    - steps must follow the workflow (409 otherwise), including agent tasks and unapproved projects
+    - accepting marks the task done
+    - rework needs a comment and returns the task to the assignee
+    - only managers review, and **never their own work**
+    - **duplicate reviews get 409 and change nothing**; a stale concurrent review loses the atomic claim
+    - invalid reviews change nothing; **a failure during review rolls back**
+    - **review details are private** to managers and the person reviewed
+    - an agent's rework goes back to `todo` and the next run gets the feedback
+    - another organization gets 404
+    - the project completes when every task is accepted
+    - a seeded task in review can be accepted
+    - the task board lists tasks and filters "my tasks"
+  - Browser check on the database copy: send an agent's work back and re-run it, start/submit/accept on behalf, review privacy as Employee, Aisha's own start and submit from the board, review from the board.
   - `test_agent_execution.py` (19):
     - a run saves a labelled document and moves the task to review (not done)
     - the QA agent produces a test plan
@@ -264,6 +303,11 @@ _Last updated: 2026-11-17 (Day 2, milestone M5)_
 - **shadcn/ui was replaced by small hand-written Tailwind components** (`frontend/src/components/ui.tsx`). Four pages didn't justify about five extra libraries and an interactive setup step. These components can be swapped for shadcn later if needed.
 
 ## Known issues / bugs
+- Notes from Day 2 M6:
+  - Fixed: on the narrow task-board cards, the note and comment inputs were squeezed to a sliver next to their buttons. They now take a full row.
+  - The demo organization has one manager (Elena). A task assigned to her can't be reviewed by anyone, because nobody may review their own work. Avoid assigning tasks to her in the demo.
+  - The demo has only two logins (Elena and Aisha). Other employees' work is recorded by the manager on their behalf, which the audit log shows.
+  - Console errors seen during development ("TaskActions is not defined") came from hot-reloading half-finished edits; a freshly loaded page has none.
 - Notes from Day 2 M5:
   - The agent's steps are a fixed sequence chosen by our code. The AI only proposes the document and may ask for extra tool calls. A real LLM provider would plug into the same checks.
   - `search_memory` is a simple keyword search until the Day 3 memory search interface replaces it. No memory exists yet, so it returns nothing.
@@ -293,9 +337,10 @@ _Last updated: 2026-11-17 (Day 2, milestone M5)_
 - There are no automated frontend tests yet. The frontend is covered by lint, type-check, build and manual browser checks.
 
 ## Next steps
-1. **Human task completion and review:** status changes, completing a task, reviewer feedback (rating, comment, accept or send back for rework), for both human and agent work (demo-path step 6).
-2. **Day 3:** evidence-based evaluations with manager review (step 7), memory with search (step 8), audit log page, README and demo script, fresh-clone test, rehearsal.
-3. Only with explicit approval: real LLM integration, pushing to GitHub.
+1. **Evidence-based evaluations** (demo-path step 7): per accepted task, from review rating, timeliness, rework count and, for agents, tool-call results; "insufficient evidence" when there isn't enough; manager accepts, adjusts or dismisses.
+2. **Memory** (step 8): save a lesson when work is accepted, search interface (SQLite FTS5 with a portable fallback), memory page.
+3. Audit log page, README and demo script, fresh-clone test, full rehearsal.
+4. Only with explicit approval: real LLM integration, pushing to GitHub.
 
 ## How to run (current)
 Backend (terminal 1):
@@ -329,4 +374,5 @@ Open http://localhost:3000. Tests: `cd backend` then `.venv/Scripts/python -m py
 - `b04b473` feat: add keyword/template workforce planner and projects API (Day 2 M2)
 - `197ad46` feat: add deterministic, explainable allocation engine (Day 2 M3)
 - `f86a09c` feat: add manager approval and projects UI (Day 2 M4)
-- feat: add safe AI agent execution with permission-checked tools (Day 2 M5)
+- `c655951` feat: add safe AI agent execution with permission-checked tools (Day 2 M5)
+- feat: add task workflow, manager reviews and task board (Day 2 M6)

@@ -3,7 +3,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.modules.tasks.service import AgentRunOut, ArtifactOut
+from app.modules.tasks.service import AgentRunOut, ArtifactOut, ReviewOut
 
 
 class ProjectCreate(BaseModel):
@@ -45,8 +45,11 @@ class ProjectTaskOut(BaseModel):
     assignee_type: Optional[str]
     assignee_id: Optional[int]
     assignee_name: Optional[str]
+    rework_count: int = 0
+    completed_at: Optional[datetime] = None
     artifacts: list[ArtifactOut] = []  # saved documents, newest first
     agent_runs: list[AgentRunOut] = []  # AI-agent runs with their step log, newest first
+    reviews: list[ReviewOut] = []  # manager reviews, newest first (details private, see ReviewOut)
 
 
 class ProjectSummary(BaseModel):

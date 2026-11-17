@@ -162,14 +162,46 @@ export interface ProjectTask {
   assignee_type: "human" | "agent" | null;
   assignee_id: number | null;
   assignee_name: string | null;
+  rework_count: number;
+  completed_at: string | null;
   artifacts: Artifact[]; // saved documents, newest first
   agent_runs: AgentRun[]; // newest first
+  reviews: Review[]; // newest first
+}
+
+/** A manager's review. Rating and comment are null when the viewer may not see them. */
+export interface Review {
+  id: number;
+  outcome: "accepted" | "rework";
+  rating: number | null;
+  comment: string | null;
+  reviewer_name: string | null;
+  created_at: string;
+  details_visible: boolean;
+}
+
+/** One card on the task board. */
+export interface TaskBoardItem {
+  id: number;
+  title: string;
+  project_id: number;
+  project_title: string;
+  project_stage: string;
+  status: string;
+  priority: string;
+  estimated_hours: number;
+  due_date: string | null;
+  assignee_type: "human" | "agent" | null;
+  assignee_id: number | null;
+  assignee_name: string | null;
+  rework_count: number;
+  completed_at: string | null;
 }
 
 /** A text document saved on a task. It is only ever displayed, never executed. */
 export interface Artifact {
   id: number;
-  kind: "spec" | "test_plan" | "doc";
+  kind: "spec" | "test_plan" | "doc" | "note";
   title: string;
   content: string;
   produced_by_type: "human" | "agent";

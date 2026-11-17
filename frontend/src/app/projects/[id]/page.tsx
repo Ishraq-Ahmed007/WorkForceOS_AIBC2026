@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
 import { useSession } from "@/components/session-provider";
+import { TaskActions, type TaskActionHandlers } from "@/components/task-actions";
 import { TaskWork } from "@/components/task-work";
 import { Badge, Button, Card, ErrorState, LoadingState, PageHeader, ScoreBar, cx, pct, type Tone } from "@/components/ui";
 import { ApiError, apiPost } from "@/lib/api";
@@ -118,6 +119,20 @@ function ProjectContent() {
   const runAll = () => run(() => apiPost(`/api/projects/${id}/execute`, demoUser));
   const decideSensitive = (approvalId: number, decision: "approve" | "reject", reason?: string) =>
     run(() => apiPost(`/api/approvals/${approvalId}/decide`, demoUser, { decision, ...(reason ? { reason } : {}) }));
+
+  // People's work: start, submit for review, and a manager's review
+  const taskHandlers: TaskActionHandlers = {
+    onStart: (taskId) => run(() => apiPost(`/api/tasks/${taskId}/start`, demoUser)),
+    onSubmit: (taskId, note) => run(() => apiPost(`/api/tasks/${taskId}/submit`, demoUser, note ? { note } : {})),
+    onReview: (taskId, review) =>
+      run(() =>
+        apiPost(`/api/tasks/${taskId}/review`, demoUser, {
+          rating: review.rating,
+          outcome: review.outcome,
+          ...(review.comment ? { comment: review.comment } : {}),
+        }),
+      ),
+  };
 
   const stageBadge = stageInfo(p.pipeline_stage);
   const hasRecommendations = recs.data.method !== null;
@@ -272,6 +287,15 @@ function ProjectContent() {
                   task={taskById.get(t.task_id)!}
                   canManage={canManageWork}
                   busy={busy}
+                  actions={
+                    <TaskActions
+                      task={taskById.get(t.task_id)!}
+                      me={me}
+                      canWork={p.pipeline_stage === "execute"}
+                      busy={busy}
+                      handlers={taskHandlers}
+                    />
+                  }
                   onRunAgent={() => runAgent(t.task_id)}
                   onDecide={decideSensitive}
                 />

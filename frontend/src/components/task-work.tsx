@@ -36,6 +36,7 @@ export function TaskWork(props: {
   task: ProjectTask;
   canManage: boolean; // a manager, in a project whose assignments are approved
   busy: boolean;
+  actions?: React.ReactNode; // start / submit / review controls
   onRunAgent: () => void;
   onDecide: (approvalId: number, decision: "approve" | "reject", reason?: string) => void;
 }) {
@@ -52,13 +53,38 @@ export function TaskWork(props: {
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-medium uppercase tracking-wide text-slate-500">Work</span>
         <Badge tone={status.tone}>{status.label}</Badge>
+        {task.rework_count > 0 && <Badge tone="amber">Sent back {task.rework_count}×</Badge>}
         {canRun && (
           <Button onClick={props.onRunAgent} disabled={busy}>
-            {latest?.status === "failed" ? "Run AI agent again" : "Run AI agent"}
+            {latest?.status === "failed" || task.rework_count > 0 ? "Run AI agent again" : "Run AI agent"}
           </Button>
         )}
         {canRun && <span className="text-xs text-slate-500">The agent works through permission-checked tools. Its result goes to review.</span>}
       </div>
+
+      {props.actions}
+
+      {task.reviews.length > 0 && (
+        <ul className="space-y-1">
+          {task.reviews.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm">
+              <Badge tone={r.outcome === "accepted" ? "green" : "amber"}>
+                {r.outcome === "accepted" ? "Accepted" : "Sent back for rework"}
+              </Badge>
+              {r.details_visible ? (
+                <span className="text-slate-800">
+                  Rating {r.rating}/5{r.comment ? ` · “${r.comment}”` : ""}
+                </span>
+              ) : (
+                <span className="text-slate-500">Rating and comment are visible only to managers and the assignee.</span>
+              )}
+              <span className="text-xs text-slate-500">
+                by {r.reviewer_name ?? "a manager"} · {apiDate(r.created_at).toLocaleString()}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {latest && <RunView run={latest} canManage={canManage} busy={busy} onDecide={props.onDecide} />}
 

@@ -66,6 +66,12 @@ If a step fails, everything the run changed is rolled back: the saved document, 
 any approval request. The run is kept as **"Failed"** with the reason, and the task returns to "To do"
 so it can be run again. A task can't be started twice: only one start request can claim it.
 
+## Review of an agent's work
+
+A manager reviews the agent's document like anyone else's work (see [TASK_WORKFLOW.md](TASK_WORKFLOW.md)).
+If it is sent back, the task returns to "To do" and the agent can be run again. The reviewer's comment is
+passed to the next run and listed in the new document.
+
 ## Honest labelling
 
 In **Demo AI mode** (the default, used when no AI provider is configured) documents come from **fixed
