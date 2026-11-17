@@ -3,6 +3,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.modules.tasks.service import AgentRunOut, ArtifactOut
+
 
 class ProjectCreate(BaseModel):
     # extra="forbid": a client can't sneak in org_id, status, assignees, etc.
@@ -43,6 +45,8 @@ class ProjectTaskOut(BaseModel):
     assignee_type: Optional[str]
     assignee_id: Optional[int]
     assignee_name: Optional[str]
+    artifacts: list[ArtifactOut] = []  # saved documents, newest first
+    agent_runs: list[AgentRunOut] = []  # AI-agent runs with their step log, newest first
 
 
 class ProjectSummary(BaseModel):

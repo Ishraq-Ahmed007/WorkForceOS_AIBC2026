@@ -1,15 +1,19 @@
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.ai.agent_runner import AgentRunNotAllowed
 from app.ai.pipeline import PipelineState, ProjectPipeline
 from app.ai.planner import PlanValidationError
 from app.ai.service import AIService, AIUnavailable, get_ai_service
 from app.deps import RequestContext, get_current_context, get_db, require_manager
+from app.modules.agents.models import AgentRun
 from app.modules.allocation.service import AllocationNotAllowed, ProjectProposalsOut, get_project_proposals
 from app.modules.approvals import service as approvals
 from app.modules.approvals.service import ApprovalConflict, ApprovalInvalid, ApproveBody, RejectBody
 from app.modules.projects import service
 from app.modules.projects.schemas import ProjectCreate, ProjectDetail, ProjectSummary
+from app.modules.tasks.service import AgentRunOut, run_out
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -78,6 +82,28 @@ def reallocate(
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     pipeline.request_approval(state)
     return get_project_proposals(db, ctx, project_id)
+
+
+class ExecuteOut(BaseModel):
+    started: int
+    runs: list[AgentRunOut]
+
+
+@router.post("/{project_id}/execute", response_model=ExecuteOut)
+def execute_agent_tasks(
+    project_id: int,
+    ctx: RequestContext = Depends(require_manager),  # managers only
+    db: Session = Depends(get_db),
+    ai: AIService = Depends(provide_ai_service),
+):
+    """Run every AI-agent task of this project that is ready (assigned to an agent, status "todo")."""
+    service.get_project_detail(db, ctx, project_id)  # 404 for other orgs / unknown ids
+    try:
+        state = ProjectPipeline(db, ctx, ai).execute(PipelineState(project_id=project_id, stage="execute"))
+    except AgentRunNotAllowed as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    runs = [run_out(db, ctx, db.get(AgentRun, run_id)) for run_id in state.run_ids]
+    return ExecuteOut(started=len(runs), runs=runs)
 
 
 def _decide(db: Session, action) -> None:

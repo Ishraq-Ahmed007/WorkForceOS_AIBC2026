@@ -17,6 +17,7 @@ from app.modules.employees.models import Employee, Skill
 from app.modules.projects.models import Project
 from app.modules.projects.schemas import PlanProvenance, ProjectDetail, ProjectSummary, ProjectTaskOut
 from app.modules.tasks.models import Task
+from app.modules.tasks.service import work_by_task
 
 PLANNED_ACTION = "project.planned"
 
@@ -100,6 +101,7 @@ def get_project_detail(db: Session, ctx: RequestContext, project_id: int) -> Pro
         .order_by(AuditLog.id.desc())
     )
     plan = PlanProvenance(**planned.details["provenance"]) if planned else None
+    work = work_by_task(db, ctx, [t.id for t in tasks])
 
     return ProjectDetail(
         **_summary(project, counts),
@@ -109,6 +111,7 @@ def get_project_detail(db: Session, ctx: RequestContext, project_id: int) -> Pro
             estimated_hours=t.estimated_hours, priority=t.priority, status=t.status, due_date=t.due_date,
             assignee_type=t.assignee_type, assignee_id=t.assignee_id,
             assignee_name=names.get((t.assignee_type, t.assignee_id)) if t.assignee_type else None,
+            **work[t.id],
         ) for t in tasks],
         plan=plan,
         plan_summary=planned.details.get("summary") if planned else None,

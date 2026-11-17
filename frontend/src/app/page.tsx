@@ -62,12 +62,12 @@ export default function DashboardPage() {
             <ul className="divide-y divide-slate-100">
               {data.pending_approvals.map((a) => (
                 <li key={a.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                  {a.ref_type === "project" ? (
-                    <Link href={`/projects/${a.ref_id}`} className="min-w-0 truncate font-medium text-indigo-700 hover:underline">
-                      Review assignments: {a.title ?? `project #${a.ref_id}`}
+                  {a.project_id ? (
+                    <Link href={`/projects/${a.project_id}`} className="min-w-0 truncate font-medium text-indigo-700 hover:underline">
+                      {a.ref_type === "project" ? `Review assignments: ${a.title ?? `project #${a.ref_id}`}` : a.title}
                     </Link>
                   ) : (
-                    <span>{formatAction(a.kind)} · {a.ref_type} #{a.ref_id}</span>
+                    <span>{a.title ?? `${formatAction(a.kind)} · ${a.ref_type} #${a.ref_id}`}</span>
                   )}
                   <Badge tone="amber">pending</Badge>
                 </li>

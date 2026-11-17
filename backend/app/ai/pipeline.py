@@ -13,7 +13,7 @@ Rules:
     everything (including audit entries) succeeded, otherwise it rolls back.
 
 Implemented so far: plan (Day 2 M2), allocate (Day 2 M3), request_approval
-(Day 2 M4). The other stages come in later milestones.
+(Day 2 M4), execute (Day 2 M5). evaluate and remember come on Day 3.
 """
 from datetime import date
 from typing import Optional
@@ -21,11 +21,12 @@ from typing import Optional
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.ai import agent_runner
 from app.ai.planner import plan_project, resolve_title
 from app.ai.service import AIService
 from app.deps import RequestContext
 from app.industry.loader import load_industry_package
-from app.core.scoping import get_scoped_or_404
+from app.core.scoping import get_scoped_or_404, scoped_select
 from app.modules.allocation import service as allocation
 from app.modules.approvals import service as approvals
 from app.modules.audit import service as audit
@@ -33,6 +34,7 @@ from app.modules.orgs.models import Organization
 from app.modules.projects import service as projects
 from app.modules.projects.models import Project
 from app.modules.projects.service import PLANNED_ACTION
+from app.modules.tasks.models import Task
 
 STAGES = ("plan", "allocate", "request_approval", "awaiting_approval", "execute", "evaluate", "remember", "done")
 
@@ -41,6 +43,7 @@ class PipelineState(BaseModel):
     project_id: int
     stage: str  # the NEXT stage to run
     task_ids: list[int] = []
+    run_ids: list[int] = []  # agent runs started by the execute stage
 
 
 class ProjectPipeline:
@@ -109,10 +112,31 @@ class ProjectPipeline:
             raise
         return PipelineState(project_id=project.id, stage=project.pipeline_stage, task_ids=state.task_ids)
 
-    # Later milestones -----------------------------------------------------
-
     def execute(self, state: PipelineState) -> PipelineState:
-        raise NotImplementedError
+        """Stage 4: run every AI-agent task that is ready (assigned to an agent, status "todo").
+
+        Each task is one recorded AgentRun through permission-checked tools
+        (app/ai/agent_runner.py). Human tasks are untouched; people work on them
+        themselves. The project stays in "execute" until its tasks are reviewed.
+        """
+        db, ctx = self.db, self.ctx
+        project = get_scoped_or_404(db, Project, state.project_id, ctx)
+        if project.pipeline_stage != "execute":
+            raise agent_runner.AgentRunNotAllowed("Agents can only start after a manager has approved the assignments")
+        ready = [t.id for t in db.scalars(
+            scoped_select(Task, ctx)
+            .where(Task.project_id == project.id, Task.assignee_type == "agent", Task.status == "todo")
+            .order_by(Task.id))]
+        run_ids = []
+        for task_id in ready:
+            try:
+                run_ids.append(agent_runner.run_agent_task(db, ctx, self.ai, task_id).id)
+            except agent_runner.AgentRunNotAllowed:
+                continue  # e.g. the agent was paused, or someone else just started this task
+        return PipelineState(project_id=project.id, stage=project.pipeline_stage,
+                             task_ids=state.task_ids, run_ids=run_ids)
+
+    # Later milestones -----------------------------------------------------
 
     def evaluate(self, state: PipelineState) -> PipelineState:
         raise NotImplementedError

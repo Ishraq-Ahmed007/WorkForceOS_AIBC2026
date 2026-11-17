@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
 import { useSession } from "@/components/session-provider";
+import { TaskWork } from "@/components/task-work";
 import { Badge, Button, Card, ErrorState, LoadingState, PageHeader, ScoreBar, cx, pct, type Tone } from "@/components/ui";
 import { ApiError, apiPost } from "@/lib/api";
 import { apiDate } from "@/lib/dates";
@@ -108,6 +109,15 @@ function ProjectContent() {
   const reject = () =>
     run(() => apiPost(`/api/projects/${id}/reject`, demoUser, { approval_id: approval!.id, reason: rejectReason.trim() }));
   const rerun = () => run(() => apiPost(`/api/projects/${id}/allocate`, demoUser));
+
+  // AI agent work (only after the assignments were approved)
+  const canManageWork = isManager && p.pipeline_stage === "execute";
+  const agentTasks = p.tasks.filter((t) => t.assignee_type === "agent");
+  const readyAgentTasks = agentTasks.filter((t) => t.status === "todo");
+  const runAgent = (taskId: number) => run(() => apiPost(`/api/tasks/${taskId}/run-agent`, demoUser));
+  const runAll = () => run(() => apiPost(`/api/projects/${id}/execute`, demoUser));
+  const decideSensitive = (approvalId: number, decision: "approve" | "reject", reason?: string) =>
+    run(() => apiPost(`/api/approvals/${approvalId}/decide`, demoUser, { decision, ...(reason ? { reason } : {}) }));
 
   const stageBadge = stageInfo(p.pipeline_stage);
   const hasRecommendations = recs.data.method !== null;
@@ -220,12 +230,33 @@ function ProjectContent() {
               </Button>
             </div>
           )}
-          {actionError && (
-            <p role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
-              {actionError}
-            </p>
-          )}
         </section>
+      )}
+
+      {/* ------------------------------------------------------------------ AI agent work */}
+      {p.pipeline_stage === "execute" && agentTasks.length > 0 && (
+        <section className="mt-6 rounded-xl border border-violet-200 bg-violet-50 p-5 shadow-sm" aria-label="AI agent work">
+          <h2 className="text-sm font-semibold text-slate-900">AI agent work</h2>
+          <p className="mt-1 text-sm text-slate-700">
+            {agentTasks.length} task{agentTasks.length === 1 ? " is" : "s are"} assigned to AI agents. Agents act only through
+            permission-checked tools, save text documents, and hand their work to a human for review. Sensitive tools are never
+            executed without approval.
+          </p>
+          {canManageWork && readyAgentTasks.length > 0 && (
+            <div className="mt-3">
+              <Button onClick={runAll} disabled={busy}>
+                {busy ? "Working…" : `Run all ready AI agent tasks (${readyAgentTasks.length})`}
+              </Button>
+            </div>
+          )}
+          {!isManager && readyAgentTasks.length > 0 && <p className="mt-2 text-xs text-slate-600">Only managers can start AI agents.</p>}
+        </section>
+      )}
+
+      {actionError && (
+        <p role="alert" className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+          {actionError}
+        </p>
       )}
 
       {/* ------------------------------------------------------------------------ tasks */}
@@ -235,6 +266,17 @@ function ProjectContent() {
             key={t.task_id}
             rec={t}
             task={taskById.get(t.task_id)}
+            work={
+              taskById.get(t.task_id) && (
+                <TaskWork
+                  task={taskById.get(t.task_id)!}
+                  canManage={canManageWork}
+                  busy={busy}
+                  onRunAgent={() => runAgent(t.task_id)}
+                  onDecide={decideSensitive}
+                />
+              )
+            }
             decidable={canDecide && t.assignee_id === null}
             selected={selected(t)}
             reason={reasons[t.task_id] ?? ""}
@@ -253,6 +295,7 @@ function ProjectContent() {
 function TaskCard(props: {
   rec: TaskProposals;
   task: ProjectTask | undefined;
+  work: React.ReactNode; // status, agent run and saved documents
   decidable: boolean;
   selected: string;
   reason: string;
@@ -293,13 +336,26 @@ function TaskCard(props: {
         )}
       </div>
 
-      {rec.proposals.length > 0 && (
-        <ol className="mt-4 divide-y divide-slate-100 border-t border-slate-100">
-          {rec.proposals.map((p) => (
-            <ProposalRow key={p.id} proposal={p} />
-          ))}
-        </ol>
-      )}
+      {/* Once a task is assigned, the comparison is folded away so the work is easier to see. */}
+      {rec.proposals.length > 0 &&
+        (task?.assignee_id ? (
+          <details className="mt-4 rounded-lg border border-slate-200">
+            <summary className="cursor-pointer px-3 py-2 text-sm text-slate-700">
+              Why this assignment? ({rec.proposals.length} candidates compared)
+            </summary>
+            <ol className="divide-y divide-slate-100 border-t border-slate-200 px-3">
+              {rec.proposals.map((p) => (
+                <ProposalRow key={p.id} proposal={p} />
+              ))}
+            </ol>
+          </details>
+        ) : (
+          <ol className="mt-4 divide-y divide-slate-100 border-t border-slate-100">
+            {rec.proposals.map((p) => (
+              <ProposalRow key={p.id} proposal={p} />
+            ))}
+          </ol>
+        ))}
 
       {rec.needs_manual_assignment && (
         <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -313,6 +369,8 @@ function TaskCard(props: {
           {excluded.length > 0 && ` Excluded: ${excluded.map(([why, n]) => `${n} ${why}`).join(", ")}.`}
         </p>
       )}
+
+      {props.work}
 
       {decidable && (
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">

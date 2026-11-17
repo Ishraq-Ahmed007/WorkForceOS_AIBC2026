@@ -122,6 +122,7 @@ export interface Dashboard {
     ref_type: string;
     ref_id: number;
     title: string | null;
+    project_id: number | null;
     created_at: string;
   }[];
 }
@@ -161,6 +162,52 @@ export interface ProjectTask {
   assignee_type: "human" | "agent" | null;
   assignee_id: number | null;
   assignee_name: string | null;
+  artifacts: Artifact[]; // saved documents, newest first
+  agent_runs: AgentRun[]; // newest first
+}
+
+/** A text document saved on a task. It is only ever displayed, never executed. */
+export interface Artifact {
+  id: number;
+  kind: "spec" | "test_plan" | "doc";
+  title: string;
+  content: string;
+  produced_by_type: "human" | "agent";
+  produced_by_name: string | null;
+  created_at: string;
+}
+
+export interface RunStep {
+  seq: number;
+  type: "tool" | "ai" | "human";
+  tool: string;
+  status: "ok" | "denied" | "approval_required" | "error" | "approved" | "rejected";
+  detail: string;
+  undone?: boolean; // the run failed and this step was rolled back
+}
+
+export interface SensitiveRequest {
+  approval_id: number;
+  tool: string;
+  args: Record<string, unknown>;
+  status: "pending" | "approved" | "rejected";
+  reason: string | null;
+  note: string | null;
+  decided_by_name: string | null;
+}
+
+export interface AgentRun {
+  id: number;
+  task_id: number;
+  agent_id: number;
+  agent_name: string | null;
+  status: "running" | "succeeded" | "blocked" | "failed";
+  error: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  generated_by: string | null; // e.g. "Demo AI mode: fixed template (not a language model)"
+  steps: RunStep[];
+  sensitive_requests: SensitiveRequest[];
 }
 
 export interface ProjectDetail extends ProjectSummary {

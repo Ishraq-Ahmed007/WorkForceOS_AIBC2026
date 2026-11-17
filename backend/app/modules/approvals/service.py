@@ -16,12 +16,12 @@ from datetime import datetime, timezone
 from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.scoping import get_scoped_or_404, scoped_select
 from app.deps import RequestContext
-from app.modules.agents.models import AIAgent
+from app.modules.agents.models import AgentRun, AIAgent
 from app.modules.approvals.models import ApprovalRequest
 from app.modules.audit import service as audit
 from app.modules.employees.models import Employee
@@ -29,6 +29,11 @@ from app.modules.projects.models import Project
 from app.modules.tasks.models import AssignmentProposal, Task
 
 KIND = "assignment_batch"
+SENSITIVE_KIND = "sensitive_tool"
+
+
+class ApprovalNotFound(LookupError):
+    """404: no such approval request in the caller's organization."""
 
 
 class ApprovalConflict(RuntimeError):
@@ -221,3 +226,68 @@ def reject(db: Session, ctx: RequestContext, project_id: int, body: RejectBody) 
                  entity_type="project", entity_id=project.id,
                  details={"approval_id": request.id, "reason": body.reason.strip()})
     db.flush()
+
+
+# ------------------------------------------------- sensitive tool requests
+# An AI agent asked to use a sensitive tool (for example request_deployment).
+# The tool registry never executes it; it creates one of these requests instead.
+
+APPROVED_NOTE = ("Approved and recorded. WorkforceOS does not perform real deployments in this MVP, "
+                 "so nothing was executed.")
+REJECTED_NOTE = "Rejected. The tool was not executed."
+
+
+class DecideBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    decision: Literal["approve", "reject"]
+    reason: Optional[str] = Field(default=None, max_length=500)
+
+
+def decide_sensitive(db: Session, ctx: RequestContext, approval_id: int, body: DecideBody) -> ApprovalRequest:
+    """A manager approves or rejects an agent's sensitive-tool request. Same guarantees as above:
+    atomic claim (duplicates get a conflict), one transaction, audited."""
+    request = db.scalar(scoped_select(ApprovalRequest, ctx).where(
+        ApprovalRequest.id == approval_id, ApprovalRequest.kind == SENSITIVE_KIND))
+    if request is None:
+        raise ApprovalNotFound("Approval request not found")
+    reason = (body.reason or "").strip()
+    if body.decision == "reject" and len(reason) < 3:
+        raise ApprovalInvalid("A reason is required to reject")
+
+    new_status = "approved" if body.decision == "approve" else "rejected"
+    claimed = db.execute(
+        update(ApprovalRequest)
+        .where(ApprovalRequest.id == approval_id, ApprovalRequest.org_id == ctx.org_id,
+               ApprovalRequest.kind == SENSITIVE_KIND, ApprovalRequest.status == "pending")
+        .values(status=new_status, decided_by_user_id=ctx.user_id)
+        .execution_options(synchronize_session=False)
+    )
+    if claimed.rowcount != 1:
+        db.refresh(request)
+        raise ApprovalConflict(f"This request is already {request.status}. Reload the page to see the current state.")
+    db.refresh(request)
+
+    note = APPROVED_NOTE if new_status == "approved" else REJECTED_NOTE
+    decided_at = datetime.now(timezone.utc).isoformat()
+    request.payload = {**request.payload, "decided_at": decided_at, "reason": reason or None, "outcome_note": note}
+
+    run = db.scalar(scoped_select(AgentRun, ctx).where(AgentRun.id == request.ref_id))
+    if run is not None:
+        steps = list(run.tool_calls or [])
+        steps.append({"seq": len(steps) + 1, "type": "human", "tool": request.payload.get("tool", ""), "args": {},
+                      "status": new_status, "detail": note, "output": {"approval_id": request.id}, "at": decided_at})
+        run.tool_calls = steps
+        still_waiting = db.scalar(select(func.count()).select_from(ApprovalRequest).where(
+            ApprovalRequest.org_id == ctx.org_id, ApprovalRequest.kind == SENSITIVE_KIND,
+            ApprovalRequest.ref_type == "agent_run", ApprovalRequest.ref_id == run.id,
+            ApprovalRequest.status == "pending"))
+        if run.status == "blocked" and not still_waiting:
+            run.status = "succeeded"  # its work was done; only the human decision was outstanding
+
+    audit.record(db, org_id=ctx.org_id, actor_type="user", actor_id=ctx.user_id,
+                 action=f"sensitive_tool.{new_status}", entity_type="task", entity_id=request.payload.get("task_id"),
+                 details={"approval_id": request.id, "tool": request.payload.get("tool"), "run_id": request.ref_id,
+                          "agent_id": request.payload.get("agent_id"), "reason": reason or None})
+    db.flush()
+    return request

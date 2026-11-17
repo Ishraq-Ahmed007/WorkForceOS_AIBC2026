@@ -7,11 +7,13 @@ from app.ai.service import get_ai_status
 from app.config import get_settings
 from app.deps import RequestContext, get_current_context, get_db
 from app.modules.agents.router import router as agents_router
+from app.modules.approvals.router import router as approvals_router
 from app.modules.dashboard.router import router as dashboard_router
 from app.modules.employees.router import router as employees_router
 from app.modules.orgs.models import Organization, User
 from app.modules.orgs.router import router as orgs_router
 from app.modules.projects.router import router as projects_router
+from app.modules.tasks.router import router as tasks_router
 
 settings = get_settings()
 
@@ -23,7 +25,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for r in (dashboard_router, orgs_router, employees_router, agents_router, projects_router):
+for r in (dashboard_router, orgs_router, employees_router, agents_router, projects_router,
+          tasks_router, approvals_router):
     app.include_router(r)
 
 

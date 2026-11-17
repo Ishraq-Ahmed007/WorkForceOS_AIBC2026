@@ -52,7 +52,8 @@ class PendingApproval(BaseModel):
     kind: str
     ref_type: str
     ref_id: int
-    title: Optional[str]  # project title when ref_type is "project"
+    title: Optional[str]  # project title, or "<agent> requests <tool>: <task>" for sensitive tools
+    project_id: Optional[int]  # where a manager can review and decide
     created_at: datetime
 
 
@@ -63,6 +64,17 @@ class DashboardOut(BaseModel):
     recent_activity: list[ActivityItem]
     # Only managers see the approval list; employees see the count in kpis.
     pending_approvals: list[PendingApproval]
+
+
+def _pending(p: ApprovalRequest, project_titles: dict[int, str]) -> PendingApproval:
+    if p.ref_type == "project":
+        title, project_id = project_titles.get(p.ref_id), p.ref_id
+    else:  # an AI agent asked to use a sensitive tool
+        payload = p.payload or {}
+        title = f"{payload.get('agent_name', 'AI agent')} requests {payload.get('tool', 'a tool')}: {payload.get('task_title', '')}"
+        project_id = payload.get("project_id")
+    return PendingApproval(id=p.id, kind=p.kind, ref_type=p.ref_type, ref_id=p.ref_id, title=title,
+                           project_id=project_id, created_at=p.created_at)
 
 
 def _count(db: Session, query) -> int:
@@ -104,7 +116,5 @@ def dashboard(ctx: RequestContext = Depends(get_current_context), db: Session = 
         departments=departments,
         recent_activity=[ActivityItem(id=a.id, created_at=a.created_at, actor_type=a.actor_type, action=a.action,
                                       entity_type=a.entity_type, entity_id=a.entity_id) for a in activity],
-        pending_approvals=[PendingApproval(id=p.id, kind=p.kind, ref_type=p.ref_type, ref_id=p.ref_id,
-                                           title=project_titles.get(p.ref_id) if p.ref_type == "project" else None,
-                                           created_at=p.created_at) for p in approvals],
+        pending_approvals=[_pending(p, project_titles) for p in approvals],
     )

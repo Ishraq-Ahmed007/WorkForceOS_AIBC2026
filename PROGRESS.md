@@ -1,15 +1,16 @@
 # WorkforceOS: Progress Log
 
-_Last updated: 2026-11-17 (Day 2, milestone M4)_
+_Last updated: 2026-11-17 (Day 2, milestone M5)_
 
 ## Current status
-**Day 2, M4 (manager approval + projects UI) is complete. Demo-path steps 1–4 now work end to end in the browser. Next: AI agent execution and the task board (waits for approval).**
+**Day 2, M5 (AI agent execution) is complete. Demo-path steps 1–5 now work end to end in the browser. Next: human task completion with review, then evaluations and memory (waits for approval).**
 - Day 1 delivered the backend (foundation, schema, seed, safe reset, read APIs) and the first frontend pages.
 - M1 added a provider-independent AI layer that runs fully offline in Demo AI mode.
 - M2 turns a manager's goal into a saved project with **unassigned** tasks, using keyword/template matching that is clearly labelled as not a language model.
 - M3 recommends the top 3 people or AI agents per task, with a normalized, deterministic, documented score and a plain-language explanation. **Nothing is assigned until a manager approves.**
 - M4 adds the approval step (approve, override with a reason, or reject) as one transaction that is safe against duplicate submissions, plus the Projects pages in the frontend.
-- 105 backend tests pass. The frontend lint, TypeScript check and production build pass.
+- M5 lets an approved AI agent do its task through permission-checked tools: it saves a text document and hands the task to review. Sensitive tools are never executed; they wait for a manager's decision.
+- 124 backend tests pass. The frontend lint, TypeScript check and production build pass.
 
 | Area | Status |
 |---|---|
@@ -23,8 +24,8 @@ _Last updated: 2026-11-17 (Day 2, milestone M4)_
 | Day 2 M2: workforce planner (goal → tasks), projects API | ✅ Done |
 | Day 2 M3: allocation engine (explainable scoring) | ✅ Done |
 | Day 2 M4: manager approval + projects UI | ✅ Done |
-| AI agent execution (permission-checked tools, saved artifacts) | ⏳ Next (awaiting approval) |
-| Task board, human task completion and review | ⏳ Planned |
+| Day 2 M5: AI agent execution (permission-checked tools, saved artifacts, sensitive-tool approval) | ✅ Done |
+| Human task completion and review (task board) | ⏳ Next (awaiting approval) |
 | Evaluations, memory, audit page (Day 3) | ⏳ Planned |
 | Real LLM provider integration | 🔒 Needs explicit owner approval (no paid/external calls until then) |
 
@@ -132,11 +133,58 @@ _Last updated: 2026-11-17 (Day 2, milestone M4)_
     - employees see the same information without any controls
     - after the decision: who approved and when, and each proposal marked Approved, Overridden by manager or Not chosen
   - The dashboard's pending approvals link to the project.
+- **AI agent execution (Day 2 M5)**: plain-language explanation in **[docs/AGENT_SAFETY.md](docs/AGENT_SAFETY.md)**.
+  - **Tool registry** (`app/ai/tools/registry.py`): the only way an agent can act. Every call is checked in this order:
+    1. the tool exists (unknown names are denied)
+    2. it is on the agent's `allowed_tools` list (otherwise denied)
+    3. the agent, task and run belong to the caller's organization (otherwise denied)
+    4. sensitive tools are **never executed**: they create a pending approval request
+    - Every call (ok, denied, waiting for approval, refused) is appended to `AgentRun.tool_calls` and written to the audit log.
+  - **Tools** (`app/ai/tools/builtin.py`), each limited to the run's own task:
+    - `read_task_context`, `search_memory` (simple keyword search for now)
+    - `save_task_artifact`: text only (spec, test plan or doc, 20–20,000 characters); never executed
+    - `update_task_status`: only `in_progress` or `review`; marking a task done needs a human
+    - `request_deployment`: sensitive, never executed
+    - There is no tool for running code, shell commands or SQL.
+  - **Agent runner** (`app/ai/agent_runner.py`): one recorded run per task.
+    - A run can start only for a task assigned to an **active** agent of the caller's organization, in a project whose assignments were **approved**.
+    - Starting is an atomic claim (`UPDATE … WHERE status = 'todo'`), so a task can't be run twice.
+    - Steps: read context → search memory → the AI proposes a document → save it → any tool calls the AI asked for (checked like all others) → move the task to **review**.
+    - A run ends as `succeeded`, `blocked` (a sensitive request is waiting) or `failed`.
+    - **On failure everything is rolled back** (document, status change, approval requests). The run is kept as failed with the reason, and the task returns to `todo`.
+  - **Work products** (`app/ai/agent_work.py`): in Demo AI mode, documents come from **fixed templates** (test plan, technical specification, release checklist, working document) filled with the task and project details. The second line of every document says it is not written by a language model, and the run carries the label "Demo AI mode: fixed template (not a language model)". The label is derived from the provider actually used.
+  - **Sensitive-tool decisions** (`POST /api/approvals/{id}/decide`, managers only): approve or reject (a rejection needs a reason). The request can be decided only once (409 afterwards). The decision is added to the run's steps and audited. **No real deployment exists in this MVP; approving only records the decision.**
+  - **API:**
+    - `POST /api/tasks/{id}/run-agent` (managers only) runs one agent task and returns the recorded run.
+    - `POST /api/projects/{id}/execute` (managers only) runs every ready agent task (the pipeline's `execute` stage).
+    - `GET /api/projects/{id}` now returns each task's saved documents and agent runs (steps, label, sensitive requests).
+    - The dashboard's pending approvals include agents' sensitive requests ("Release Assistant Agent requests request_deployment: …").
+  - **UI** (project page):
+    - an "AI agent work" panel with "Run all ready AI agent tasks"
+    - per task: status badge, "Run AI agent" button (managers), the run result with its label, the step list, and the saved document shown as plain text
+    - a sensitive request shows "It was not executed" with Approve / Reject for managers; employees see "Only managers can decide"
+    - once a task is assigned, the candidate comparison folds into "Why this assignment?"
+  - **Seeded demo result:** for a goal mentioning deployment, the QA Planner Agent writes a test plan, the DocsWriter Agent a working document and the Release Assistant Agent a release checklist plus a deployment request that waits for approval.
 - **Browser-test database isolation:**
   - The preview backend (`.claude/launch.json`) runs with `uvicorn --env-file backend/browser-test.env`, which points it at `backend/workforceos.browser-test.db`, a copy of the real database.
   - Both files are git-ignored and never committed.
   - The copy carries a visible marker: Nova is named "Nova Software Inc. (browser-test copy)". This proved the server reads the copy while the original's hash stayed unchanged.
-- **Tests**: 105 backend tests passing, all on temporary databases.
+- **Tests**: 124 backend tests passing, all on temporary databases.
+  - `test_agent_execution.py` (19):
+    - a run saves a labelled document and moves the task to review (not done)
+    - the QA agent produces a test plan
+    - **a sensitive tool is not executed** and waits for a human; it shows on the manager's dashboard only
+    - approving is recorded once (duplicates get 409); rejecting needs a reason
+    - employee 403, missing user 401, other organization 404
+    - runs refused for human tasks, paused agents and projects not yet approved
+    - a task can't be run twice; a stale second start loses the atomic claim
+    - **tools requested by a (fake) model are permission-checked**: a deployment the agent isn't allowed, an unknown tool and "mark done" are all refused and logged
+    - invalid model output falls back to the demo template, with the reason recorded
+    - **a failed run is recorded, rolled back and can be retried**
+    - "run all" runs each ready agent task once and leaves human tasks alone
+    - agent actions are audited
+    - registry: tools outside the allow list and unknown tools denied, organization mismatch denied, tools only touch the run's own task, arguments validated, memory search stays inside the organization
+  - Browser check on the database copy: run one agent, run all, employee view without buttons, approve the deployment request, agent statistics.
   - A guard in `conftest.py` now applies to **every** test and fails any connection to a non-local address.
   - `test_approval.py` (17):
     - a new project waits for approval with all tasks unassigned
@@ -216,6 +264,12 @@ _Last updated: 2026-11-17 (Day 2, milestone M4)_
 - **shadcn/ui was replaced by small hand-written Tailwind components** (`frontend/src/components/ui.tsx`). Four pages didn't justify about five extra libraries and an interactive setup step. These components can be swapped for shadcn later if needed.
 
 ## Known issues / bugs
+- Notes from Day 2 M5:
+  - The agent's steps are a fixed sequence chosen by our code. The AI only proposes the document and may ask for extra tool calls. A real LLM provider would plug into the same checks.
+  - `search_memory` is a simple keyword search until the Day 3 memory search interface replaces it. No memory exists yet, so it returns nothing.
+  - On the Agents page, "Open tasks" counts tasks that aren't done, so a task in review still counts.
+  - Screenshots of the preview pane were sometimes cropped by the capture (display scale 125%). Measurements in the page and a fixed-size view showed the layout itself is fine.
+  - After a PC restart, start the `backend` and `frontend` entries of `.claude/launch.json` again. The backend entry always uses the browser-test database copy.
 - Fixed during Day 2 M4:
   - **Stuck form.** This Next.js version keeps visited pages hidden with their state (React `<Activity>`). Returning to "New project" showed the old text and a disabled "Planning…" button. The form now resets after a project is created.
   - **Wrong times.** The API returns UTC timestamps without a zone marker (SQLite), and the browser read them as local time. `frontend/src/lib/dates.ts` now treats them as UTC.
@@ -239,10 +293,9 @@ _Last updated: 2026-11-17 (Day 2, milestone M4)_
 - There are no automated frontend tests yet. The frontend is covered by lint, type-check, build and manual browser checks.
 
 ## Next steps
-1. **AI agent execution:** permission-checked tool registry, agent runner, saved text artifacts, sensitive tools that create an approval request (demo-path step 5).
-2. **Task board:** status changes, human task completion with reviewer feedback (step 6).
-3. **Day 3:** evidence-based evaluations with manager review (step 7), memory with search (step 8), audit log page, README and demo script, fresh-clone test, rehearsal.
-4. Only with explicit approval: real LLM integration, pushing to GitHub.
+1. **Human task completion and review:** status changes, completing a task, reviewer feedback (rating, comment, accept or send back for rework), for both human and agent work (demo-path step 6).
+2. **Day 3:** evidence-based evaluations with manager review (step 7), memory with search (step 8), audit log page, README and demo script, fresh-clone test, rehearsal.
+3. Only with explicit approval: real LLM integration, pushing to GitHub.
 
 ## How to run (current)
 Backend (terminal 1):
@@ -275,4 +328,5 @@ Open http://localhost:3000. Tests: `cd backend` then `.venv/Scripts/python -m py
 - `f316fe2` feat: add provider-independent AI layer with offline demo provider (Day 2 M1)
 - `b04b473` feat: add keyword/template workforce planner and projects API (Day 2 M2)
 - `197ad46` feat: add deterministic, explainable allocation engine (Day 2 M3)
-- feat: add manager approval and projects UI (Day 2 M4)
+- `f86a09c` feat: add manager approval and projects UI (Day 2 M4)
+- feat: add safe AI agent execution with permission-checked tools (Day 2 M5)
