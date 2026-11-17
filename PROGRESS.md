@@ -7,6 +7,8 @@ _Last updated: 2026-11-18 (Day 3, after M13 and the release-readiness review)_
 
 **Release-readiness review (2026-11-18):** ready for a presenter-led **prototype** demo once the presenter has done one timed rehearsal; **not production-ready**. The review found two critical documentation problems, both now fixed (documentation only): the demo's start/restart commands lacked `--env-file browser-test.env` (on this machine they started the backend on the un-migrated original, so the demo would fail at step 1), and this file told readers to copy the original over the test copy.
 
+**On GitHub since 2026-11-18:** <https://github.com/Ishraq-Ahmed007/WorkForceOS_AIBC2026> (`main`). The history was scanned for secrets before pushing; databases and `.env` files are not in the repository.
+
 > ⚠️ **The original `backend/workforceos.db` is still at revision `f0a4e7665e0b`** and has not been migrated (owner approval pending). The code now expects `9bad84e2455e`, so run the app against the browser-test copy until the original is migrated. See [docs/MIGRATIONS.md](docs/MIGRATIONS.md).
 - Day 1 delivered the backend (foundation, schema, seed, safe reset, read APIs) and the first frontend pages.
 - M1 added a provider-independent AI layer that runs fully offline in Demo AI mode.
@@ -478,6 +480,10 @@ _Last updated: 2026-11-18 (Day 3, after M13 and the release-readiness review)_
 - **Memory search uses a keyword ranker, not SQLite FTS5.** The plan named FTS5 with a LIKE fallback. M8 built `KeywordMemorySearch` behind the planned `MemorySearch` interface instead: portable to PostgreSQL, deterministic and explainable, and fast enough for demo-sized data. A full-text implementation can replace it later ([docs/MEMORY.md](docs/MEMORY.md)).
 
 ## Known issues / bugs
+- Notes from the first push to GitHub (2026-11-18, approved by the owner):
+  - The repository `Ishraq-Ahmed007/WorkForceOS_AIBC2026` was empty. All 18 commits up to `568f787` were pushed to `main`; local `main` now tracks `origin/main`, and GitHub's `main` matched the local commit exactly.
+  - **Before pushing, every version of every file in the history was scanned for secrets.** The only hits are intentional fakes in the tests (a fake `sk-test-…` key and the redaction-test strings) and a `SecretStr` type declaration. No `.env`, `browser-test.env` or database file was ever committed, and all commits use the GitHub no-reply email.
+  - Not checked: whether the repository is public or private (the GitHub CLI isn't installed), and a fresh clone from GitHub.
 - Notes from the release-readiness review (2026-11-18):
   - **Fixed (docs):**
     - Start and restart commands in docs/DEMO_SCRIPT.md, the README note and this file now use `--env-file browser-test.env` on the owner's machine. The command was verified on a spare port.
@@ -498,7 +504,7 @@ _Last updated: 2026-11-18 (Day 3, after M13 and the release-readiness review)_
   - The reset tool uses `backend/workforceos.db` unless `DATABASE_URL` says otherwise. On the owner's machine, a reset without the variable would target the original database, so the script requires reading the `Database:` line of the dry run first.
   - The fallback recording and screenshots don't exist yet; they are made during M13.
 - Notes from Day 3 M11:
-  - The fresh-clone test cloned the **local** repository, because nothing has been pushed to GitHub. The README's `git clone` URL itself was not tried.
+  - The fresh-clone test cloned the **local** repository, because nothing had been pushed to GitHub yet. The README's `git clone` URL itself was not tried. (The project was pushed on 2026-11-18; a clone from GitHub has still not been tested.)
   - `npm ci` prints a deprecation notice for eslint 9; it's a warning only (lint passes).
   - Part of the browser tour ran while the preview pane was hidden, so some fields were filled with form inputs and buttons were clicked by script instead of by mouse. The same screens were checked by reading the page and the API.
   - The preview tab's console still lists old errors from earlier hot-reloads during development (stack traces point to the main project's dev build, not the clone). A fresh tab on the clone showed none.
@@ -550,7 +556,7 @@ _Last updated: 2026-11-18 (Day 3, after M13 and the release-readiness review)_
 1. **Decide on migrating the original database** to `9bad84e2455e` (backup, rehearsal, apply; docs/MIGRATIONS.md).
 2. Presenter: record the fallback video and time a rehearsal against the 7-minute plan (docs/REHEARSAL.md, "Remaining for the presenter").
 3. Owner decision: when to delete `backend/workforceos.browser-test.before-rehearsal.db`.
-4. Only with explicit approval: real LLM integration, pushing to GitHub.
+4. Only with explicit approval: real LLM integration. (Pushing to GitHub was approved and done on 2026-11-18; future pushes still happen only when the owner asks.)
 5. Code hardening (needs a separate go-ahead): make `/api/health` and startup report a database at the wrong migration revision.
 
 ## How to run (current)
@@ -621,4 +627,5 @@ No database exists yet, so the README setup creates a new one: see the
 - `2e5c4a3` docs: add Windows setup README and AI provider guide, verified from a fresh clone (Day 3 M11)
 - `cf31167` docs: add timed demo script with reset and fallback instructions (Day 3 M12)
 - `c67d2f9` docs: record full browser rehearsal and fix demo script wording (Day 3 M13)
-- docs: fix demo startup to use browser-test.env and remove unsafe database copy (release review)
+- `568f787` docs: fix demo startup to use browser-test.env and remove unsafe database copy (release review), the first commit pushed to GitHub (2026-11-18)
+- docs: record the first push to GitHub
