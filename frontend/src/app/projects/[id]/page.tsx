@@ -296,6 +296,7 @@ function ProjectContent() {
                       handlers={taskHandlers}
                     />
                   }
+                  onEvaluate={isManager ? () => run(() => apiPost(`/api/tasks/${t.task_id}/evaluate`, demoUser)) : undefined}
                   onRunAgent={() => runAgent(t.task_id)}
                   onDecide={decideSensitive}
                 />

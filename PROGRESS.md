@@ -1,9 +1,9 @@
 # WorkforceOS: Progress Log
 
-_Last updated: 2026-11-17 (Day 2, milestone M6)_
+_Last updated: 2026-11-17 (Day 3, milestone M7)_
 
 ## Current status
-**Day 2, M6 (task workflow and review) is complete. Demo-path steps 1–6 now work end to end in the browser. Next (Day 3): evidence-based evaluations and memory (waits for approval).**
+**Day 3, M7 (evidence-based evaluations) is complete. Demo-path steps 1–7 now work end to end in the browser. Next: organizational memory (step 8), then the audit page, README and rehearsal (waits for approval).**
 - Day 1 delivered the backend (foundation, schema, seed, safe reset, read APIs) and the first frontend pages.
 - M1 added a provider-independent AI layer that runs fully offline in Demo AI mode.
 - M2 turns a manager's goal into a saved project with **unassigned** tasks, using keyword/template matching that is clearly labelled as not a language model.
@@ -11,7 +11,8 @@ _Last updated: 2026-11-17 (Day 2, milestone M6)_
 - M4 adds the approval step (approve, override with a reason, or reject) as one transaction that is safe against duplicate submissions, plus the Projects pages in the frontend.
 - M5 lets an approved AI agent do its task through permission-checked tools: it saves a text document and hands the task to review. Sensitive tools are never executed; they wait for a manager's decision.
 - M6 lets people start and submit their tasks, and lets managers review everyone's work (rating, comment, accept or send back). It adds a task board, and a project is marked completed when all its tasks are accepted.
-- 141 backend tests pass. The frontend lint, TypeScript check and production build pass.
+- M7 creates a task-specific, evidence-based evaluation whenever work is accepted. Each dimension cites its evidence or says "insufficient evidence"; a manager accepts, adjusts or dismisses it. Evaluations of people are private to managers and the person.
+- 153 backend tests pass. The frontend lint, TypeScript check and production build pass.
 
 | Area | Status |
 |---|---|
@@ -27,6 +28,8 @@ _Last updated: 2026-11-17 (Day 2, milestone M6)_
 | Day 2 M4: manager approval + projects UI | ✅ Done |
 | Day 2 M5: AI agent execution (permission-checked tools, saved artifacts, sensitive-tool approval) | ✅ Done |
 | Day 2 M6: task workflow, manager reviews, task board, project completion | ✅ Done |
+| Day 3 M7: evidence-based evaluations with manager review | ✅ Done |
+| Day 3: organizational memory, audit page, README, rehearsal | ⏳ Next (awaiting approval) |
 | Evaluations, memory, audit page (Day 3) | ⏳ Planned |
 | Real LLM provider integration | 🔒 Needs explicit owner approval (no paid/external calls until then) |
 
@@ -187,11 +190,42 @@ _Last updated: 2026-11-17 (Day 2, milestone M6)_
     - **Tasks page** (`/tasks`): a board with four columns (To do, In progress, In review, Done), an "All tasks / My tasks" switch (employees start on "My tasks"), and the workflow buttons on each card.
     - **Project page:** "Start work", "Submit for review" with a note, the review form (rating, comment, Accept / Send back), the review history, a "Sent back n×" badge and "Run AI agent again" after a rework.
     - Reviews show a note that they are evidence for evaluations, not employment decisions.
+- **Evidence-based evaluations (Day 3 M7)**: plain-language explanation in **[docs/EVALUATIONS.md](docs/EVALUATIONS.md)**.
+  - **Engine** (`app/modules/evaluations/engine.py`): pure functions with no database, no AI and no randomness. It takes one task's evidence and returns a score per dimension with the evidence it is based on.
+    - quality = accepted rating ÷ 5
+    - timeliness = 100% if on time, minus 20% per day late (needs a due date)
+    - rework = 0 → 100%, 1 → 70%, 2 → 40%, 3+ → 20%
+    - reliability (AI agents only) = share of the agent's runs on the task that didn't fail
+    - weights: people 50/25/25, agents 40/20/20/20; the overall is a weighted average of the dimensions **with evidence**
+    - a dimension without evidence is `insufficient_evidence`; with fewer than 2 scored dimensions there is **no overall score**
+    - never used: output length, speed, hours logged, personal attributes (the input type has no such fields; estimated hours and priority are context only and tested not to change the result)
+  - **Created automatically** when a manager accepts a task, in the same transaction (if it fails, the acceptance is rolled back too). One evaluation per task. `POST /api/tasks/{id}/evaluate` (managers) fills in a done task without one, for example tasks accepted before this feature or seeded as done. The pipeline's `evaluate` stage does the same for a whole project.
+  - **Stored inputs:** the evidence used is saved with the evaluation, so it can be reproduced.
+  - **Manager review** (`POST /api/evaluations/{id}/review`, managers only): accept, adjust (new overall score 0–1 **and** a reason) or dismiss (a reason). Adjusting is refused when there is no overall score. Never on one's own work. Decided once (409 afterwards). The system's score is kept beside an adjustment.
+  - **Privacy:** an evaluation of a person is visible to managers and that person only; others see on the project page that one exists and is private. Evaluations of AI agents are visible to everyone in the organization. `GET /api/evaluations` returns only what the caller may see. The employee profile shows them under the same rule (unchanged from Day 1).
+  - **Audit:** `evaluation.generated`, `evaluation.accepted`, `evaluation.adjusted`, `evaluation.dismissed`.
+  - **UI:**
+    - **Evaluations page** (`/evaluations`, new in the navigation): an "All / Pending review" switch, a notice that these are recommendations and not employment decisions, and per evaluation the overall score (or "Insufficient evidence: no overall score"), a table of dimensions with score, weight and evidence, the task's context, the method label and disclaimer, and Accept / Adjust score / Dismiss for managers.
+    - **Project page:** each done task shows its evaluation summary with a link, "visible only to managers and the assignee", or "Generate evaluation" for managers.
 - **Browser-test database isolation:**
   - The preview backend (`.claude/launch.json`) runs with `uvicorn --env-file backend/browser-test.env`, which points it at `backend/workforceos.browser-test.db`, a copy of the real database.
   - Both files are git-ignored and never committed.
   - The copy carries a visible marker: Nova is named "Nova Software Inc. (browser-test copy)". This proved the server reads the copy while the original's hash stayed unchanged.
-- **Tests**: 141 backend tests passing, all on temporary databases.
+- **Tests**: 153 backend tests passing, all on temporary databases.
+  - `test_evaluations.py` (12):
+    - scores follow the documented rules, and every score cites its evidence
+    - lateness and rework lower the score
+    - **missing evidence is reported, not invented**; too little evidence gives no overall score
+    - agents get a reliability dimension from their runs
+    - deterministic, always between 0 and 1, **no forbidden inputs**, context fields don't change the result
+    - accepting a task creates a pending evaluation with its inputs stored and audited
+    - rework and agent runs are reflected
+    - a done task without a review gets "insufficient evidence", is never duplicated, and can't be given an invented score
+    - **a failed evaluation rolls back the acceptance**
+    - **evaluations are private** to managers and the person evaluated (list, project page, profile)
+    - accept / adjust / dismiss with reasons; duplicates get 409; invalid decisions get 422
+    - only managers decide, never about their own work; other organizations get 404
+  - Browser check on the database copy: evaluations created for earlier accepted tasks, a new one created on accepting the agent's documentation, accept and adjust from the Evaluations page, Employee view (own and agent evaluations only, no buttons, Mei's marked private).
   - `test_task_workflow.py` (17):
     - the assignee starts and submits their own task (the note is saved; audited)
     - an employee can't update someone else's task (403)
@@ -303,6 +337,11 @@ _Last updated: 2026-11-17 (Day 2, milestone M6)_
 - **shadcn/ui was replaced by small hand-written Tailwind components** (`frontend/src/components/ui.tsx`). Four pages didn't justify about five extra libraries and an interactive setup step. These components can be swapped for shadcn later if needed.
 
 ## Known issues / bugs
+- Notes from Day 3 M7:
+  - Tasks created by the planner get a due date only if the project has a deadline. Without one, timeliness is "insufficient evidence" and the overall uses quality and rework only.
+  - Weights and rework steps are fixed design choices (documented), not learned from data.
+  - A hydration warning appeared once during development because the page was hot-reloaded mid-edit (the old sidebar said "Evaluations" under "Coming next"); a fresh page load shows no issues.
+  - The preview servers were stopped by the app during a usage-limit pause and were restarted from `.claude/launch.json` on the database copy.
 - Notes from Day 2 M6:
   - Fixed: on the narrow task-board cards, the note and comment inputs were squeezed to a sliver next to their buttons. They now take a full row.
   - The demo organization has one manager (Elena). A task assigned to her can't be reviewed by anyone, because nobody may review their own work. Avoid assigning tasks to her in the demo.
@@ -337,10 +376,9 @@ _Last updated: 2026-11-17 (Day 2, milestone M6)_
 - There are no automated frontend tests yet. The frontend is covered by lint, type-check, build and manual browser checks.
 
 ## Next steps
-1. **Evidence-based evaluations** (demo-path step 7): per accepted task, from review rating, timeliness, rework count and, for agents, tool-call results; "insufficient evidence" when there isn't enough; manager accepts, adjusts or dismisses.
-2. **Memory** (step 8): save a lesson when work is accepted, search interface (SQLite FTS5 with a portable fallback), memory page.
-3. Audit log page, README and demo script, fresh-clone test, full rehearsal.
-4. Only with explicit approval: real LLM integration, pushing to GitHub.
+1. **Memory** (step 8): save a lesson when work is accepted, search interface (SQLite FTS5 with a portable fallback), memory page; agents' `search_memory` uses it.
+2. Audit log page, README and demo script, fresh-clone test, full rehearsal.
+3. Only with explicit approval: real LLM integration, pushing to GitHub.
 
 ## How to run (current)
 Backend (terminal 1):
@@ -375,4 +413,5 @@ Open http://localhost:3000. Tests: `cd backend` then `.venv/Scripts/python -m py
 - `197ad46` feat: add deterministic, explainable allocation engine (Day 2 M3)
 - `f86a09c` feat: add manager approval and projects UI (Day 2 M4)
 - `c655951` feat: add safe AI agent execution with permission-checked tools (Day 2 M5)
-- feat: add task workflow, manager reviews and task board (Day 2 M6)
+- `19d14ee` feat: add task workflow, manager reviews and task board (Day 2 M6)
+- feat: add evidence-based task evaluations with manager review (Day 3 M7)

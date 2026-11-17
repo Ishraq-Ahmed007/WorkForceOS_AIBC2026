@@ -103,7 +103,7 @@ function EmployeeProfileContent() {
                   <span>Task #{ev.task_id}: {ev.summary}</span>
                   <span className="flex gap-2">
                     <Badge tone={ev.overall_status === "scored" ? "blue" : "amber"}>
-                      {ev.overall_status === "scored" ? `Score ${ev.overall}` : "Insufficient evidence"}
+                      {ev.overall_status === "scored" ? `Score ${Math.round((ev.overall ?? 0) * 100)}%` : "Insufficient evidence"}
                     </Badge>
                     <Badge tone={ev.review_status === "pending_review" ? "amber" : "green"}>{ev.review_status.replace("_", " ")}</Badge>
                   </span>

@@ -3,6 +3,7 @@
 // The work on one task: its status, the AI agent's run (steps and sensitive
 // requests) and the saved documents. Documents are shown as plain text only.
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { Badge, Button, type Tone } from "@/components/ui";
@@ -37,6 +38,7 @@ export function TaskWork(props: {
   canManage: boolean; // a manager, in a project whose assignments are approved
   busy: boolean;
   actions?: React.ReactNode; // start / submit / review controls
+  onEvaluate?: () => void; // managers: create the evaluation of a done task that has none
   onRunAgent: () => void;
   onDecide: (approvalId: number, decision: "approve" | "reject", reason?: string) => void;
 }) {
@@ -84,6 +86,28 @@ export function TaskWork(props: {
             </li>
           ))}
         </ul>
+      )}
+
+      {task.evaluation ? (
+        <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+          <strong>Evaluation:</strong>{" "}
+          {task.evaluation.overall_status === "scored" && task.evaluation.final_overall !== null
+            ? `${Math.round(task.evaluation.final_overall * 100)}% overall`
+            : "insufficient evidence, no overall score"}{" "}
+          · {task.evaluation.review_status.replace("_", " ")} ·{" "}
+          <Link href="/evaluations" className="text-indigo-700 hover:underline">
+            see the evidence
+          </Link>
+          <span className="block text-xs text-slate-500">Recommendation only, not an automated employment decision.</span>
+        </p>
+      ) : task.evaluation_hidden ? (
+        <p className="text-xs text-slate-500">An evaluation exists. It is visible only to managers and the assignee.</p>
+      ) : (
+        task.status === "done" && props.onEvaluate && (
+          <Button variant="secondary" onClick={props.onEvaluate} disabled={busy}>
+            Generate evaluation
+          </Button>
+        )
       )}
 
       {latest && <RunView run={latest} canManage={canManage} busy={busy} onDecide={props.onDecide} />}

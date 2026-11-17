@@ -10,6 +10,7 @@ from app.deps import RequestContext
 from app.modules.agents.models import AgentRun, AIAgent
 from app.modules.approvals.models import ApprovalRequest
 from app.modules.employees.models import Employee
+from app.modules.evaluations.service import EvaluationOut, by_task as evaluations_by_task  # noqa: F401
 from app.modules.orgs.models import User
 from app.modules.projects.models import Project
 from app.modules.tasks.models import Task, TaskArtifact, TaskReview
@@ -90,9 +91,12 @@ def artifact_title(kind: str, content: str) -> str:
 
 def work_by_task(db: Session, ctx: RequestContext, task_ids: list[int]) -> dict[int, dict[str, list]]:
     """Artifacts, agent runs and reviews (newest first) for the given tasks of the caller's organization."""
-    work: dict[int, dict[str, list]] = {tid: {"artifacts": [], "agent_runs": [], "reviews": []} for tid in task_ids}
+    work: dict[int, dict] = {tid: {"artifacts": [], "agent_runs": [], "reviews": [],
+                                   "evaluation": None, "evaluation_hidden": False} for tid in task_ids}
     if not task_ids:
         return work
+    for tid, (evaluation, hidden) in evaluations_by_task(db, ctx, task_ids).items():
+        work[tid]["evaluation"], work[tid]["evaluation_hidden"] = evaluation, hidden
     agents = {a.id: a.name for a in db.scalars(scoped_select(AIAgent, ctx))}
     employees = {e.id: e.name for e in db.scalars(scoped_select(Employee, ctx))}
     users = {u.id: u.name for u in db.scalars(scoped_select(User, ctx))}

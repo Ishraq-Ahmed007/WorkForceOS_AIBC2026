@@ -29,6 +29,7 @@ from app.core.scoping import get_scoped_or_404, scoped_select
 from app.deps import RequestContext
 from app.modules.audit import service as audit
 from app.modules.employees.models import Employee
+from app.modules.evaluations import service as evaluations
 from app.modules.orgs.models import User
 from app.modules.projects.models import Project
 from app.modules.tasks.models import Task, TaskArtifact, TaskReview
@@ -158,6 +159,9 @@ def review_task(db: Session, ctx: RequestContext, task_id: int, body: ReviewBody
                           "assignee_id": task.assignee_id})
 
     if accepted:
+        # The pipeline's "evaluate" step: a task-specific evaluation from the recorded evidence,
+        # created in this same transaction and left pending for a manager's review.
+        evaluations.generate_for_task(db, ctx, task)
         remaining = db.scalar(select(func.count()).select_from(Task).where(
             Task.org_id == ctx.org_id, Task.project_id == project.id, Task.status != "done"))
         if remaining == 0:

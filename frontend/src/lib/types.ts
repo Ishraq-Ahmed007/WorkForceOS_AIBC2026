@@ -167,6 +167,38 @@ export interface ProjectTask {
   artifacts: Artifact[]; // saved documents, newest first
   agent_runs: AgentRun[]; // newest first
   reviews: Review[]; // newest first
+  evaluation: Evaluation | null; // only if the viewer may see it
+  evaluation_hidden: boolean; // one exists, but it is private to managers and the assignee
+}
+
+export interface EvaluationDimension {
+  score: number | null; // 0..1, or null when there is no evidence
+  status: "scored" | "insufficient_evidence";
+  evidence: string[];
+  weight: number;
+}
+
+/** A task-specific, evidence-based evaluation. A recommendation for a manager to review. */
+export interface Evaluation {
+  id: number;
+  task_id: number;
+  task_title: string;
+  project_id: number | null;
+  subject_type: "human" | "agent";
+  subject_id: number;
+  subject_name: string | null;
+  dimensions: Record<string, EvaluationDimension>;
+  context: { estimated_hours: number | null; priority: string | null };
+  overall: number | null; // the system's score
+  final_overall: number | null; // the manager's adjusted score if any, else `overall`
+  overall_status: "scored" | "insufficient_evidence";
+  summary: string;
+  method_label: string;
+  disclaimer: string;
+  review_status: "pending_review" | "accepted" | "adjusted" | "dismissed";
+  manager_note: string | null;
+  reviewed_by_name: string | null;
+  created_at: string;
 }
 
 /** A manager's review. Rating and comment are null when the viewer may not see them. */

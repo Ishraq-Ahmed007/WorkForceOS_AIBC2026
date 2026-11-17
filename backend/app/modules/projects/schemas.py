@@ -3,6 +3,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.modules.evaluations.service import EvaluationOut
 from app.modules.tasks.service import AgentRunOut, ArtifactOut, ReviewOut
 
 
@@ -50,6 +51,8 @@ class ProjectTaskOut(BaseModel):
     artifacts: list[ArtifactOut] = []  # saved documents, newest first
     agent_runs: list[AgentRunOut] = []  # AI-agent runs with their step log, newest first
     reviews: list[ReviewOut] = []  # manager reviews, newest first (details private, see ReviewOut)
+    evaluation: Optional[EvaluationOut] = None  # only if the caller may see it
+    evaluation_hidden: bool = False  # an evaluation exists but is private to managers and the assignee
 
 
 class ProjectSummary(BaseModel):
