@@ -18,16 +18,16 @@ const NAV = [
   { href: "/agents", label: "AI Agents" },
 ];
 
-// Not built yet; shown greyed out so the roadmap is visible.
-const COMING = ["Audit log"];
+// Shown to managers only (the page itself also refuses everyone else).
+const MANAGER_NAV = [{ href: "/audit", label: "Audit log" }];
 
 function isActive(pathname: string | null, href: string) {
   if (pathname === null) return false;
   return href === "/" ? pathname === "/" : pathname.startsWith(href);
 }
 
-function NavLinks({ pathname }: { pathname: string | null }) {
-  return NAV.map((item) => (
+function NavLinks({ pathname, isManager }: { pathname: string | null; isManager: boolean }) {
+  return [...NAV, ...(isManager ? MANAGER_NAV : [])].map((item) => (
     <Link
       key={item.href}
       href={item.href}
@@ -43,12 +43,13 @@ function NavLinks({ pathname }: { pathname: string | null }) {
 
 // usePathname() reads the URL, which isn't known while prerendering dynamic
 // routes like /employees/[id]; Next.js requires a Suspense boundary for it.
-function ActiveNavLinks() {
-  return <NavLinks pathname={usePathname()} />;
+function ActiveNavLinks({ isManager }: { isManager: boolean }) {
+  return <NavLinks pathname={usePathname()} isManager={isManager} />;
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { demoUser, setDemoUser, me, error } = useSession();
+  const isManager = me?.user.role === "manager";
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
@@ -58,17 +59,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <p className="text-xs text-slate-400">Human + AI workforce</p>
         </div>
         <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:pb-0" aria-label="Main">
-          <Suspense fallback={<NavLinks pathname={null} />}>
-            <ActiveNavLinks />
+          <Suspense fallback={<NavLinks pathname={null} isManager={isManager} />}>
+            <ActiveNavLinks isManager={isManager} />
           </Suspense>
-          <div className="mt-4 hidden md:block">
-            <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Coming next</p>
-            {COMING.map((label) => (
-              <span key={label} className="block cursor-not-allowed px-3 py-1.5 text-sm text-slate-500">
-                {label}
-              </span>
-            ))}
-          </div>
         </nav>
       </aside>
 

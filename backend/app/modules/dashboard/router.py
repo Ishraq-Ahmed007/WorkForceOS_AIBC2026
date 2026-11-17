@@ -4,7 +4,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.ai.service import get_ai_status
@@ -13,6 +13,8 @@ from app.deps import RequestContext, get_current_context, get_db
 from app.modules.agents.models import AIAgent
 from app.modules.approvals.models import ApprovalRequest
 from app.modules.audit.models import AuditLog
+from app.modules.audit.service import AuditNames, describe
+from app.modules.audit.visibility import PRIVATE_PREFIXES
 from app.modules.employees.service import list_employees
 from app.modules.orgs.models import Department
 from app.modules.projects.models import Project
@@ -45,6 +47,8 @@ class ActivityItem(BaseModel):
     action: str
     entity_type: str
     entity_id: Optional[int]
+    description: str  # plain sentence, e.g. "Elena Petrova approved 9 assignments for 'Partner API Launch'"
+    link: Optional[str]
 
 
 class PendingApproval(BaseModel):
@@ -105,7 +109,13 @@ def dashboard(ctx: RequestContext = Depends(get_current_context), db: Session = 
             id=d.id, name=d.name, headcount=len(members),
             avg_workload=round(sum(e.workload_ratio for e in working) / len(working), 2) if working else 0.0))
 
-    activity = db.scalars(scoped_select(AuditLog, ctx).order_by(AuditLog.id.desc()).limit(10))
+    # Recent activity: individual agent tool calls are left out (too detailed for a dashboard; they are in
+    # the audit log). Employees never see private evaluation, review or lesson-archive activity.
+    feed = scoped_select(AuditLog, ctx).where(~AuditLog.action.startswith("agent.tool_"))
+    if not ctx.is_manager:
+        feed = feed.where(~or_(*[AuditLog.action.startswith(p) for p in PRIVATE_PREFIXES]))
+    activity = list(db.scalars(feed.order_by(AuditLog.id.desc()).limit(10)))
+    names = AuditNames(db, ctx.org_id) if activity else None
     approvals = list(db.scalars(pending_q.order_by(ApprovalRequest.id.desc()))) if ctx.is_manager else []
     project_titles = {p.id: p.title for p in db.scalars(scoped_select(Project, ctx).where(
         Project.id.in_([a.ref_id for a in approvals if a.ref_type == "project"])))} if approvals else {}
@@ -115,6 +125,7 @@ def dashboard(ctx: RequestContext = Depends(get_current_context), db: Session = 
         kpis=kpis,
         departments=departments,
         recent_activity=[ActivityItem(id=a.id, created_at=a.created_at, actor_type=a.actor_type, action=a.action,
-                                      entity_type=a.entity_type, entity_id=a.entity_id) for a in activity],
+                                      entity_type=a.entity_type, entity_id=a.entity_id,
+                                      description=describe(a, names), link=names.entity(a)[1]) for a in activity],
         pending_approvals=[_pending(p, project_titles) for p in approvals],
     )

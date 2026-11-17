@@ -76,17 +76,26 @@ export default function DashboardPage() {
           )}
         </Card>
 
-        <Card title="Recent activity" className="lg:col-span-2">
+        <Card
+          title="Recent activity"
+          className="lg:col-span-2"
+          action={isManager ? <Link href="/audit" className="text-xs text-indigo-700 hover:underline">Full audit log</Link> : undefined}
+        >
           {data.recent_activity.length === 0 ? (
             <EmptyState>No activity yet.</EmptyState>
           ) : (
             <ul className="divide-y divide-slate-100">
               {data.recent_activity.map((a) => (
                 <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                  <span className="flex items-center gap-2">
-                    <Badge tone={a.actor_type === "agent" ? "violet" : a.actor_type === "user" ? "blue" : "slate"}>{a.actor_type}</Badge>
-                    <span className="text-slate-800">{formatAction(a.action)}</span>
-                    <span className="text-slate-500">{a.entity_type}{a.entity_id ? ` #${a.entity_id}` : ""}</span>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Badge tone={a.actor_type === "agent" ? "violet" : a.actor_type === "user" ? "blue" : "slate"}>
+                      {a.actor_type === "agent" ? "AI agent" : a.actor_type === "user" ? "person" : "system"}
+                    </Badge>
+                    {a.link ? (
+                      <Link href={a.link} className="min-w-0 text-slate-800 hover:text-indigo-700 hover:underline">{a.description}</Link>
+                    ) : (
+                      <span className="min-w-0 text-slate-800">{a.description}</span>
+                    )}
                   </span>
                   <time className="text-xs tabular-nums text-slate-500" dateTime={a.created_at}>
                     {apiDate(a.created_at).toLocaleString()}

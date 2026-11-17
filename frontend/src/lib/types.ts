@@ -115,6 +115,8 @@ export interface Dashboard {
     action: string;
     entity_type: string;
     entity_id: number | null;
+    description: string;
+    link: string | null;
   }[];
   pending_approvals: {
     id: number;
@@ -171,6 +173,30 @@ export interface ProjectTask {
   evaluation_hidden: boolean; // one exists, but it is private to managers and the assignee
   lesson_id: number | null; // the organizational lesson created from this accepted task
   lesson_archived: boolean;
+}
+
+/** One audit log entry (managers only). */
+export interface AuditEntry {
+  id: number;
+  created_at: string;
+  area: string;
+  action: string;
+  actor_type: "user" | "agent" | "system";
+  actor_id: number | null;
+  actor_name: string;
+  entity_type: string;
+  entity_id: number | null;
+  entity_label: string | null;
+  link: string | null;
+  description: string;
+  details: Record<string, unknown>;
+}
+
+export interface AuditPage {
+  entries: AuditEntry[];
+  total: number;
+  limit: number;
+  offset: number;
 }
 
 /** A lesson in organizational memory (from accepted work; shared with the whole organization). */

@@ -8,6 +8,7 @@ from app.config import get_settings
 from app.deps import RequestContext, get_current_context, get_db
 from app.modules.agents.router import router as agents_router
 from app.modules.approvals.router import router as approvals_router
+from app.modules.audit.router import router as audit_router
 from app.modules.dashboard.router import router as dashboard_router
 from app.modules.employees.router import router as employees_router
 from app.modules.evaluations.router import router as evaluations_router
@@ -28,7 +29,7 @@ app.add_middleware(
 )
 
 for r in (dashboard_router, orgs_router, employees_router, agents_router, projects_router,
-          tasks_router, approvals_router, evaluations_router, memory_router):
+          tasks_router, approvals_router, evaluations_router, memory_router, audit_router):
     app.include_router(r)
 
 

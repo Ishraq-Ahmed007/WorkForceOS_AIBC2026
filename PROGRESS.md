@@ -1,9 +1,9 @@
 # WorkforceOS: Progress Log
 
-_Last updated: 2026-11-17 (Day 3, milestone M8)_
+_Last updated: 2026-11-17 (Day 3, milestone M9)_
 
 ## Current status
-**Day 3, M8 (organizational memory) is complete. All 8 demo-path steps now work end to end in the browser. Next: audit log page, README and demo script, fresh-clone test and rehearsal (waits for approval).**
+**Day 3, M9 (audit log page) is complete. All 8 demo-path steps work end to end in the browser. Next: M10 security review, M11 README + fresh-clone test, M12 demo script, M13 rehearsal.**
 
 > ⚠️ **The original `backend/workforceos.db` is still at revision `f0a4e7665e0b`** and has not been migrated (owner approval pending). The code now expects `9bad84e2455e`, so run the app against the browser-test copy until the original is migrated. See [docs/MIGRATIONS.md](docs/MIGRATIONS.md).
 - Day 1 delivered the backend (foundation, schema, seed, safe reset, read APIs) and the first frontend pages.
@@ -15,7 +15,8 @@ _Last updated: 2026-11-17 (Day 3, milestone M8)_
 - M6 lets people start and submit their tasks, and lets managers review everyone's work (rating, comment, accept or send back). It adds a task board, and a project is marked completed when all its tasks are accepted.
 - M7 creates a task-specific, evidence-based evaluation whenever work is accepted. Each dimension cites its evidence or says "insufficient evidence"; a manager accepts, adjusts or dismisses it. Evaluations of people are private to managers and the person.
 - M8 turns accepted work into organizational lessons (one per task, enforced by the database), searchable with filters, organization-scoped, and used by AI agents in later tasks.
-- 176 backend tests pass. The frontend lint, TypeScript check and production build pass.
+- M9 adds a managers-only, read-only audit log page with plain-language entries and filters, and keeps private evaluation and review activity out of employees' dashboard feed.
+- 185 backend tests pass. The frontend lint, TypeScript check and production build pass.
 
 | Area | Status |
 |---|---|
@@ -34,8 +35,9 @@ _Last updated: 2026-11-17 (Day 3, milestone M8)_
 | Day 3 M7: evidence-based evaluations with manager review | ✅ Done |
 | Day 3 M8: organizational memory (lessons, search, agents learn) + migration `9bad84e2455e` | ✅ Done |
 | Migrate the original `workforceos.db` to `9bad84e2455e` | 🔒 Needs the owner's separate approval |
-| Day 3: audit log page, README, demo script, fresh-clone test, rehearsal | ⏳ Next (awaiting approval) |
-| Evaluations, memory, audit page (Day 3) | ⏳ Planned |
+| Day 3 M9: audit log page (managers only) + private activity hidden from employees | ✅ Done |
+| Day 3 M10: security, isolation, permissions and error-handling review | ⏳ Next |
+| Day 3 M11–M13: README + fresh-clone test, demo script, full rehearsal | ⏳ Planned |
 | Real LLM provider integration | 🔒 Needs explicit owner approval (no paid/external calls until then) |
 
 ## Completed features
@@ -233,11 +235,32 @@ _Last updated: 2026-11-17 (Day 3, milestone M8)_
     - **Memory page** (`/memory`): search box, project / skill / date filters, "Show archived" for managers, result cards (title, source task and project links, date, skills, takeaways, matched words and relevance, full lesson), archive/restore with a reason, and `?lesson=<id>` highlighting.
     - **Review form:** an optional "Lesson learned" box with a warning that it is shared organization-wide.
     - **Project page:** "lesson saved from this work" link, or "Save lesson to memory" for managers.
+- **Audit log (Day 3 M9)**:
+  - **`GET /api/audit`** (**managers only**; employees 403, anonymous 401). Entries can contain ratings and evaluation scores. It is **read-only**: there is no endpoint to change or delete entries (405).
+  - Filters: area (projects, approvals, tasks, agents, evaluations, memory, system), who acted (person, AI agent, system), project, entity, date range, and text search over the description. Paged (25 per page in the UI, at most 200 per request), newest first. Invalid filter values get 422.
+  - **Organization isolation in the query itself.** Names used in descriptions are also looked up within the organization only.
+  - **Plain-language descriptions** for all 28 action types (unknown ones fall back to a readable form), for example *"Elena Petrova approved 9 assignments for 'Partner API Launch', 2 overridden"*, *"Elena Petrova sent back 'Write test plan and test cases' (rating 2/5)"*. Each has the actor's name and a link to the project, task or lesson; the raw details can be expanded.
+  - The text search runs over the built descriptions in Python after the database filters. That's fine at demo scale, but a large organization would need a database-side search.
+  - **Dashboard feed:**
+    - every entry is a plain sentence with a link
+    - individual agent tool calls are left out (too detailed; they're in the audit log)
+    - **employees never see `evaluation.*`, `task.reviewed` or lesson archive/restore activity** (rules in `app/modules/audit/visibility.py`)
+  - **UI:** an **Audit log** page (in the navigation for managers only; employees who open it get "managers only") with search, area / actor / project / date filters, a table (when, area, who, what happened, expandable details) and Newer/Older paging. The dashboard's "Recent activity" shows the descriptions and has a "Full audit log" link for managers.
 - **Browser-test database isolation:**
   - The preview backend (`.claude/launch.json`) runs with `uvicorn --env-file backend/browser-test.env`, which points it at `backend/workforceos.browser-test.db`, a copy of the real database.
   - Both files are git-ignored and never committed.
   - The copy carries a visible marker: Nova is named "Nova Software Inc. (browser-test copy)". This proved the server reads the copy while the original's hash stayed unchanged.
-- **Tests**: 176 backend tests passing, all on temporary databases.
+- **Tests**: 185 backend tests passing, all on temporary databases.
+  - `test_audit.py` (9):
+    - only managers can read; read-only (405 for writes)
+    - organizations only see their own entries
+    - readable descriptions with names and links, newest first
+    - filters by area, actor, project and entity, with invalid values refused
+    - text search and dates
+    - paging limits
+    - **employees never see private activity on the dashboard** (evaluations, reviews, archive reasons)
+    - the private-action rules themselves
+  - Browser check on the copy: 101 entries for Nova, paging (page 2 of 5), area filter, search, "no matches", clear; Employee view (no navigation entry, "managers only" page, private activity missing from the feed).
   - `test_memory.py` (23):
     - a lesson contains only shareable facts (no names, notes or private review comments); agent feedback is included
     - **redaction** of keys, passwords, emails and phones (dates kept)
@@ -432,7 +455,7 @@ _Last updated: 2026-11-17 (Day 3, milestone M8)_
 
 ## Next steps
 1. **Decide on migrating the original database** to `9bad84e2455e` (backup, rehearsal, apply; docs/MIGRATIONS.md).
-2. Audit log page, README and demo script, fresh-clone test, full rehearsal.
+2. M10 security review, M11 README and fresh-clone test, M12 demo script, M13 full rehearsal.
 3. Only with explicit approval: real LLM integration, pushing to GitHub.
 
 ## How to run (current)
@@ -470,4 +493,5 @@ Open http://localhost:3000. Tests: `cd backend` then `.venv/Scripts/python -m py
 - `c655951` feat: add safe AI agent execution with permission-checked tools (Day 2 M5)
 - `19d14ee` feat: add task workflow, manager reviews and task board (Day 2 M6)
 - `0eb8adf` feat: add evidence-based task evaluations with manager review (Day 3 M7)
-- feat: add organizational memory with lessons, search and agent learning (Day 3 M8)
+- `0a215c0` feat: add organizational memory with lessons, search and agent learning (Day 3 M8)
+- feat: add managers-only audit log page and private activity filtering (Day 3 M9)
