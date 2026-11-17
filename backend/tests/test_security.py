@@ -1,0 +1,251 @@
+"""Security sweep (temporary databases, no network).
+
+* Organization isolation: EVERY API route that takes an id is called by
+  another organization with real ids; all must answer 404 and change nothing.
+  Every list endpoint must leak none of the other organization's data.
+* Permissions: every data-changing route refuses anonymous callers (401),
+  unknown users (401) and, where managers-only, employees (403).
+* Error handling: unexpected errors give a generic message, never internals.
+* Hardening: security headers, CORS limited to the frontend, input limits.
+
+The route list comes from the API's own OpenAPI description, so a NEW route
+fails these tests until it is added to the tables below.
+"""
+import warnings
+from types import SimpleNamespace
+
+import pytest
+from sqlalchemy import func, select, text
+
+from app.main import app
+from app.modules.agents.models import AIAgent
+from app.modules.employees.models import Employee
+from tests.conftest import EMPLOYEE, MANAGER, ORBIT
+from tests.test_task_workflow import BACKEND, GOAL, REQUIREMENTS, TEST_PLAN, approve_project, lookup, to_review
+
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    from fastapi.testclient import TestClient
+
+DEPLOY = "Prepare deployment pipeline"
+PUBLIC_ROUTES = {("GET", "/api/health"), ("GET", "/api/ai/status")}
+
+# Valid bodies, so a refusal can only come from the access rules (never from validation).
+BODIES = {
+    "/api/projects": {"goal_text": GOAL},
+    "/api/projects/{project_id}/allocate": {},
+    "/api/projects/{project_id}/approve": {"approval_id": 1},
+    "/api/projects/{project_id}/reject": {"approval_id": 1, "reason": "Security sweep"},
+    "/api/projects/{project_id}/execute": {},
+    "/api/tasks/{task_id}/start": {},
+    "/api/tasks/{task_id}/submit": {},
+    "/api/tasks/{task_id}/review": {"rating": 4, "outcome": "accepted"},
+    "/api/tasks/{task_id}/run-agent": {},
+    "/api/tasks/{task_id}/evaluate": {},
+    "/api/tasks/{task_id}/lesson": {},
+    "/api/approvals/{approval_id}/decide": {"decision": "approve"},
+    "/api/evaluations/{evaluation_id}/review": {"decision": "accept"},
+    "/api/memory/{memory_id}/archive": {"reason": "Security sweep"},
+    "/api/memory/{memory_id}/restore": {"reason": "Security sweep"},
+}
+# Data-changing routes an employee may call (only for their OWN tasks).
+EMPLOYEE_ALLOWED = {"/api/tasks/{task_id}/start", "/api/tasks/{task_id}/submit"}
+MANAGER_ONLY_GETS = {"/api/audit"}
+
+
+def routes() -> list[tuple[str, str]]:
+    spec = TestClient(app).get("/openapi.json").json()
+    return sorted((m.upper(), p) for p, ops in spec["paths"].items() for m in ops)
+
+
+@pytest.fixture
+def world(client, session_factory):
+    """Nova data of every kind: projects, tasks, an evaluation, a lesson, a pending sensitive request."""
+    p = approve_project(client, session_factory, {
+        BACKEND: ("human", lookup(session_factory, Employee, "Aisha Okonkwo")),
+        TEST_PLAN: ("agent", lookup(session_factory, AIAgent, "QA Planner Agent")),
+    })
+    to_review(client, p.tasks[REQUIREMENTS])
+    client.post(f"/api/tasks/{p.tasks[REQUIREMENTS]}/review", headers=MANAGER, json={"rating": 4, "outcome": "accepted"})
+    deploy_run = client.post(f"/api/tasks/{p.tasks[DEPLOY]}/run-agent", headers=MANAGER).json()
+    evaluation_id = client.get("/api/evaluations", headers=MANAGER).json()[0]["id"]
+    memory_id = client.get("/api/memory", headers=MANAGER).json()["results"][0]["id"]
+    ids = {
+        "project_id": p.id, "task_id": p.tasks[REQUIREMENTS],
+        "employee_id": lookup(session_factory, Employee, "Priya Sharma"),
+        "agent_id": lookup(session_factory, AIAgent, "QA Planner Agent"),
+        "approval_id": deploy_run["sensitive_requests"][0]["approval_id"],
+        "evaluation_id": evaluation_id, "memory_id": memory_id,
+    }
+    return SimpleNamespace(project=p, ids=ids)
+
+
+def url(path: str, ids: dict) -> str:
+    return path.format(**ids)
+
+
+def call(client, method, path, ids, headers):
+    if method == "GET":
+        return client.get(url(path, ids), headers=headers)
+    return client.post(url(path, ids), headers=headers, json=BODIES[path])
+
+
+def snapshot(session_factory) -> dict:
+    """Row count of every table, plus every task status and project stage."""
+    with session_factory() as db:
+        tables = [r[0] for r in db.execute(text("SELECT name FROM sqlite_master WHERE type='table'"))]
+        counts = {t: db.execute(text(f'SELECT COUNT(*) FROM "{t}"')).scalar_one() for t in tables}
+        counts["task_states"] = db.execute(text("SELECT GROUP_CONCAT(id || ':' || status) FROM tasks")).scalar_one()
+        counts["stages"] = db.execute(text("SELECT GROUP_CONCAT(id || ':' || pipeline_stage) FROM projects")).scalar_one()
+        counts["approvals"] = db.execute(text("SELECT GROUP_CONCAT(id || ':' || status) FROM approval_requests")).scalar_one()
+        return counts
+
+
+# ------------------------------------------------------------ coverage guard
+def test_every_route_is_covered_by_this_sweep():
+    all_routes = routes()
+    assert len(all_routes) == 32, "A route was added or removed: update the security sweep tables."
+    for method, path in all_routes:
+        if method == "POST":
+            assert path in BODIES, f"Add a body for {path} to BODIES"
+        else:
+            assert method == "GET", f"Unexpected method {method} {path}: add it to the sweep"
+
+
+# ---------------------------------------------------------------- isolation
+def test_another_organization_gets_404_on_every_route_with_an_id(client, session_factory, world):
+    before = snapshot(session_factory)
+    checked = []
+    for method, path in routes():
+        if "{" not in path:
+            continue
+        res = call(client, method, path, world.ids, ORBIT)
+        assert res.status_code == 404, f"{method} {path} -> {res.status_code}: {res.text[:200]}"
+        checked.append(path)
+    assert len(checked) == 18  # 4 reads + 14 actions that take an id
+    assert snapshot(session_factory) == before  # nothing was read into or changed by the other org
+
+
+def test_list_endpoints_leak_nothing_to_another_organization(client, world):
+    nova_markers = ["Nova", "Priya", "Elena", "Aisha", "Partner API", "QA Planner", "DocsWriter", GOAL[:20]]
+    for method, path in routes():
+        if method != "GET" or "{" in path or (method, path) in PUBLIC_ROUTES:
+            continue
+        res = client.get(path, headers=ORBIT)
+        assert res.status_code == 200, f"{path} -> {res.status_code}"
+        for marker in nova_markers:
+            assert marker not in res.text, f"{path} leaked '{marker}' to another organization"
+
+
+def test_ids_are_never_trusted_from_the_client(client, world):
+    headers = {**MANAGER, "X-Org-Id": "2", "X-Organization": "2"}
+    assert client.get("/api/me", headers=headers).json()["organization"]["name"] == "Nova Software Inc."
+    res = client.post("/api/projects", headers=MANAGER, json={"goal_text": GOAL, "org_id": 2})
+    assert res.status_code == 422  # unknown fields are rejected, so an org can't be chosen
+
+
+# -------------------------------------------------------------- permissions
+def test_every_protected_route_rejects_anonymous_and_unknown_users(client, world):
+    for method, path in routes():
+        if (method, path) in PUBLIC_ROUTES:
+            continue
+        for headers in ({}, {"X-Demo-User": "nobody"}, {"X-Demo-User": "manager'--"}):
+            res = call(client, method, path, world.ids, headers)
+            assert res.status_code == 401, f"{method} {path} with {headers} -> {res.status_code}"
+
+
+def test_employees_are_refused_manager_only_actions(client, session_factory, world):
+    before = snapshot(session_factory)
+    for method, path in routes():
+        if (method, path) in PUBLIC_ROUTES:
+            continue
+        if method == "POST" or path in MANAGER_ONLY_GETS:
+            res = call(client, method, path, world.ids, EMPLOYEE)
+            # start/submit are allowed for the employee's OWN tasks; this task belongs to Mei.
+            assert res.status_code == 403, f"{method} {path} as employee -> {res.status_code}: {res.text[:200]}"
+    assert snapshot(session_factory) == before
+
+
+def test_employees_can_read_what_they_should(client, world):
+    for method, path in routes():
+        if method != "GET" or (method, path) in PUBLIC_ROUTES or path in MANAGER_ONLY_GETS:
+            continue
+        res = client.get(url(path, world.ids), headers=EMPLOYEE)
+        assert res.status_code == 200, f"{path} as employee -> {res.status_code}"
+
+
+def test_public_routes_reveal_no_secrets(client):
+    for _, path in PUBLIC_ROUTES:
+        body = client.get(path).text.lower()
+        assert all(word not in body for word in ("key", "secret", "password", "token", "sk-"))
+
+
+# ----------------------------------------------------------- error handling
+def test_unexpected_errors_never_show_internals(client, monkeypatch):
+    import app.modules.dashboard.router as dashboard
+
+    def explode(*args, **kwargs):
+        raise RuntimeError("internal detail: C:/secret/path.py line 42")
+
+    monkeypatch.setattr(dashboard, "list_employees", explode)
+    safe_client = TestClient(app, raise_server_exceptions=False)
+    res = safe_client.get("/api/dashboard", headers=MANAGER)
+    assert res.status_code == 500
+    assert res.json() == {"detail": "Something went wrong on the server. Nothing was saved; please try again."}
+    assert "secret" not in res.text and "Traceback" not in res.text and "RuntimeError" not in res.text
+    assert res.headers["X-Content-Type-Options"] == "nosniff"
+
+
+def test_clear_errors_for_bad_requests(client, session_factory, world):
+    assert client.get("/api/does-not-exist", headers=MANAGER).status_code == 404
+    assert client.delete("/api/projects", headers=MANAGER).status_code == 405
+    before = snapshot(session_factory)
+    bad_json = client.post("/api/projects", headers={**MANAGER, "Content-Type": "application/json"}, content=b"{not json")
+    assert bad_json.status_code == 422
+    assert client.post("/api/projects", headers=MANAGER, json={"goal_text": "x" * 2001}).status_code == 422
+    assert client.post("/api/projects", headers=MANAGER, json=["not", "an", "object"]).status_code == 422
+    assert snapshot(session_factory) == before
+
+
+@pytest.mark.parametrize("path, params", [
+    ("/api/memory", {"q": "x" * 301}),
+    ("/api/memory", {"skill": "x" * 101}),
+    ("/api/memory", {"kind": "secrets"}),
+    ("/api/evaluations", {"review_status": "everything"}),
+    ("/api/audit", {"entity_type": "user"}),
+    ("/api/audit", {"q": "x" * 201}),
+    ("/api/employees", {"department_id": "1 OR 1=1"}),
+    ("/api/tasks", {"mine": "maybe"}),
+])
+def test_input_limits(client, path, params):
+    assert client.get(path, headers=MANAGER, params=params).status_code == 422
+
+
+def test_search_input_is_treated_as_text(client, session_factory, world):
+    for q in ("' OR 1=1 --", "%", "_", "\"; DROP TABLE tasks; --", "<script>alert(1)</script>"):
+        assert client.get("/api/memory", headers=MANAGER, params={"q": q}).status_code == 200
+        assert client.get("/api/audit", headers=MANAGER, params={"q": q}).status_code == 200
+    with session_factory() as db:
+        assert db.scalar(select(func.count()).select_from(text("tasks"))) > 0  # still there
+
+
+# ---------------------------------------------------------------- hardening
+def test_security_headers_on_every_response(client):
+    for res in (client.get("/api/health"), client.get("/api/me", headers=MANAGER), client.get("/api/me")):
+        assert res.headers["X-Content-Type-Options"] == "nosniff"
+        assert res.headers["X-Frame-Options"] == "DENY"
+        assert res.headers["Cache-Control"] == "no-store"
+
+
+def test_cors_only_allows_the_frontend(client):
+    preflight = {"Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type,x-demo-user"}
+    ok = client.options("/api/projects", headers={"Origin": "http://localhost:3000", **preflight})
+    assert ok.status_code == 200 and ok.headers["access-control-allow-origin"] == "http://localhost:3000"
+    assert "access-control-allow-credentials" not in ok.headers
+    evil = client.options("/api/projects", headers={"Origin": "https://evil.example", **preflight})
+    assert "access-control-allow-origin" not in evil.headers
+    delete = client.options("/api/projects", headers={"Origin": "http://localhost:3000",
+                                                       "Access-Control-Request-Method": "DELETE"})
+    assert delete.status_code == 400
+    simple = client.get("/api/health", headers={"Origin": "https://evil.example"})
+    assert "access-control-allow-origin" not in simple.headers

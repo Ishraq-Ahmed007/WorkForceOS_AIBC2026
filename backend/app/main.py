@@ -1,5 +1,8 @@
-from fastapi import Depends, FastAPI
+import logging
+
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app import models  # noqa: F401  (registers all models)
@@ -19,14 +22,41 @@ from app.modules.projects.router import router as projects_router
 from app.modules.tasks.router import router as tasks_router
 
 settings = get_settings()
+logger = logging.getLogger("workforceos")
 
 app = FastAPI(title="WorkforceOS API", version="0.1.0")
+
+# Only the frontend's origin, only the methods and headers the frontend uses, no cookies.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[settings.frontend_origin],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "X-Demo-User"],
+    allow_credentials=False,
 )
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",  # browsers must not guess content types
+    "X-Frame-Options": "DENY",  # the API is never embedded in a frame
+    "Referrer-Policy": "no-referrer",
+    "Cache-Control": "no-store",  # responses can contain private data: never cache them
+}
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    return response
+
+
+@app.exception_handler(Exception)
+async def unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+    """Never show internals to the client: full details go to the server log only."""
+    logger.exception("Unexpected error on %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=500, headers=SECURITY_HEADERS,
+                        content={"detail": "Something went wrong on the server. Nothing was saved; please try again."})
 
 for r in (dashboard_router, orgs_router, employees_router, agents_router, projects_router,
           tasks_router, approvals_router, evaluations_router, memory_router, audit_router):

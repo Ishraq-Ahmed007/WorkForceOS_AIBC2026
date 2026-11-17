@@ -1,7 +1,7 @@
 from datetime import date, datetime, time
-from typing import Optional
+from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.scoping import get_scoped_or_404
@@ -23,10 +23,10 @@ def _one(db: Session, ctx: RequestContext, memory_id: int) -> LessonOut:
 
 @router.get("/memory", response_model=SearchOut)
 def search_memory(
-    q: Optional[str] = None,
+    q: Optional[str] = Query(default=None, max_length=300),
     project_id: Optional[int] = None,
-    skill: Optional[str] = None,
-    kind: Optional[str] = None,
+    skill: Optional[str] = Query(default=None, max_length=100),
+    kind: Optional[Literal["lesson", "project_summary"]] = None,
     created_from: Optional[date] = None,
     created_to: Optional[date] = None,
     include_archived: bool = False,

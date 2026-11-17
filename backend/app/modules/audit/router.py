@@ -15,7 +15,7 @@ def audit_log(
     area: Optional[Literal["projects", "approvals", "tasks", "agents", "evaluations", "memory", "system"]] = None,
     actor_type: Optional[Literal["user", "agent", "system"]] = None,
     project_id: Optional[int] = None,
-    entity_type: Optional[str] = None,
+    entity_type: Optional[Literal["project", "task", "memory", "organization"]] = None,
     entity_id: Optional[int] = None,
     created_from: Optional[date] = None,
     created_to: Optional[date] = None,

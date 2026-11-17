@@ -1,9 +1,9 @@
 # WorkforceOS: Progress Log
 
-_Last updated: 2026-11-17 (Day 3, milestone M9)_
+_Last updated: 2026-11-17 (Day 3, milestone M10)_
 
 ## Current status
-**Day 3, M9 (audit log page) is complete. All 8 demo-path steps work end to end in the browser. Next: M10 security review, M11 README + fresh-clone test, M12 demo script, M13 rehearsal.**
+**Day 3, M10 (security review) is complete. All 8 demo-path steps work end to end in the browser. Next: M11 README + fresh-clone test, M12 demo script, M13 rehearsal.**
 
 > ⚠️ **The original `backend/workforceos.db` is still at revision `f0a4e7665e0b`** and has not been migrated (owner approval pending). The code now expects `9bad84e2455e`, so run the app against the browser-test copy until the original is migrated. See [docs/MIGRATIONS.md](docs/MIGRATIONS.md).
 - Day 1 delivered the backend (foundation, schema, seed, safe reset, read APIs) and the first frontend pages.
@@ -16,7 +16,8 @@ _Last updated: 2026-11-17 (Day 3, milestone M9)_
 - M7 creates a task-specific, evidence-based evaluation whenever work is accepted. Each dimension cites its evidence or says "insufficient evidence"; a manager accepts, adjusts or dismisses it. Evaluations of people are private to managers and the person.
 - M8 turns accepted work into organizational lessons (one per task, enforced by the database), searchable with filters, organization-scoped, and used by AI agents in later tasks.
 - M9 adds a managers-only, read-only audit log page with plain-language entries and filters, and keeps private evaluation and review activity out of employees' dashboard feed.
-- 185 backend tests pass. The frontend lint, TypeScript check and production build pass.
+- M10 sweeps every API route for organization isolation and permissions, hardens CORS, headers, error handling and input limits, and finds no vulnerable dependencies ([docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md)).
+- 206 backend tests pass. The frontend lint, TypeScript check and production build pass.
 
 | Area | Status |
 |---|---|
@@ -36,7 +37,7 @@ _Last updated: 2026-11-17 (Day 3, milestone M9)_
 | Day 3 M8: organizational memory (lessons, search, agents learn) + migration `9bad84e2455e` | ✅ Done |
 | Migrate the original `workforceos.db` to `9bad84e2455e` | 🔒 Needs the owner's separate approval |
 | Day 3 M9: audit log page (managers only) + private activity hidden from employees | ✅ Done |
-| Day 3 M10: security, isolation, permissions and error-handling review | ⏳ Next |
+| Day 3 M10: security, isolation, permissions and error-handling review | ✅ Done |
 | Day 3 M11–M13: README + fresh-clone test, demo script, full rehearsal | ⏳ Planned |
 | Real LLM provider integration | 🔒 Needs explicit owner approval (no paid/external calls until then) |
 
@@ -246,11 +247,41 @@ _Last updated: 2026-11-17 (Day 3, milestone M9)_
     - individual agent tool calls are left out (too detailed; they're in the audit log)
     - **employees never see `evaluation.*`, `task.reviewed` or lesson archive/restore activity** (rules in `app/modules/audit/visibility.py`)
   - **UI:** an **Audit log** page (in the navigation for managers only; employees who open it get "managers only") with search, area / actor / project / date filters, a table (when, area, who, what happened, expandable details) and Newer/Older paging. The dashboard's "Recent activity" shows the descriptions and has a "Full audit log" link for managers.
+- **Security review (Day 3 M10)**: full report in **[docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md)**.
+  - **Dependency scans** (authorized by the owner; package names and versions only were sent): `npm audit` found 0 vulnerabilities in 432 packages, and `pip-audit` found none in 34 backend packages.
+  - **Automated sweeps** driven by the API's own route list (new routes fail the tests until covered):
+    - **all 18 routes that take an id answer 404 to another organization, with every table unchanged**
+    - list endpoints leak nothing to another organization
+    - every protected route answers 401 to anonymous and unknown users
+    - every managers-only action answers 403 to employees
+  - **Fixed:**
+    - search and filter parameters now have limits and allowed values
+    - CORS is narrowed to GET/POST, the two headers used, and no credentials
+    - security headers on the API (`nosniff`, `DENY`, `no-referrer`, `no-store`) and the frontend (`nosniff`, `DENY`, referrer policy, permissions policy)
+    - a JSON 500 handler with a generic message (details logged on the server only)
+    - the frontend only follows internal links
+  - **Known limits** (documented): demo login isn't authentication; no Content-Security-Policy yet; no rate limiting; public `/docs`; pattern-based redaction; SQLite; the original database isn't migrated.
 - **Browser-test database isolation:**
   - The preview backend (`.claude/launch.json`) runs with `uvicorn --env-file backend/browser-test.env`, which points it at `backend/workforceos.browser-test.db`, a copy of the real database.
   - Both files are git-ignored and never committed.
   - The copy carries a visible marker: Nova is named "Nova Software Inc. (browser-test copy)". This proved the server reads the copy while the original's hash stayed unchanged.
-- **Tests**: 185 backend tests passing, all on temporary databases.
+- **Tests**: 206 backend tests passing, all on temporary databases.
+  - `test_security.py` (21):
+    - the route-coverage guard
+    - the isolation sweep over 18 id routes, with a full database snapshot
+    - the leak check on list endpoints
+    - client-supplied org ids ignored
+    - 401 on every protected route for 3 kinds of bad user
+    - 403 on every managers-only action for employees, with nothing changed
+    - employees can read what they should
+    - public routes reveal no secrets
+    - a forced crash shows no internals
+    - clear 404/405/422s with nothing saved
+    - 8 input-limit cases
+    - injection-style search input treated as text
+    - security headers
+    - CORS limited to the frontend
+  - Live check on the copy: the dashboard loads, a cross-origin POST from the frontend passes CORS, and the frontend headers are present.
   - `test_audit.py` (9):
     - only managers can read; read-only (405 for writes)
     - organizations only see their own entries
@@ -455,7 +486,7 @@ _Last updated: 2026-11-17 (Day 3, milestone M9)_
 
 ## Next steps
 1. **Decide on migrating the original database** to `9bad84e2455e` (backup, rehearsal, apply; docs/MIGRATIONS.md).
-2. M10 security review, M11 README and fresh-clone test, M12 demo script, M13 full rehearsal.
+2. M11 README and fresh-clone test, M12 demo script, M13 full rehearsal.
 3. Only with explicit approval: real LLM integration, pushing to GitHub.
 
 ## How to run (current)
@@ -494,4 +525,5 @@ Open http://localhost:3000. Tests: `cd backend` then `.venv/Scripts/python -m py
 - `19d14ee` feat: add task workflow, manager reviews and task board (Day 2 M6)
 - `0eb8adf` feat: add evidence-based task evaluations with manager review (Day 3 M7)
 - `0a215c0` feat: add organizational memory with lessons, search and agent learning (Day 3 M8)
-- feat: add managers-only audit log page and private activity filtering (Day 3 M9)
+- `df3c5e9` feat: add managers-only audit log page and private activity filtering (Day 3 M9)
+- fix: security review: isolation and permission sweeps, hardening (Day 3 M10)

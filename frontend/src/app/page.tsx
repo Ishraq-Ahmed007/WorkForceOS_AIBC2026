@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSession } from "@/components/session-provider";
 import { Badge, Card, EmptyState, ErrorState, LoadingState, PageHeader, StatTile, WorkloadBar, pct } from "@/components/ui";
 import { apiDate } from "@/lib/dates";
+import { internalHref } from "@/lib/links";
 import type { Dashboard } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
 
@@ -91,8 +92,8 @@ export default function DashboardPage() {
                     <Badge tone={a.actor_type === "agent" ? "violet" : a.actor_type === "user" ? "blue" : "slate"}>
                       {a.actor_type === "agent" ? "AI agent" : a.actor_type === "user" ? "person" : "system"}
                     </Badge>
-                    {a.link ? (
-                      <Link href={a.link} className="min-w-0 text-slate-800 hover:text-indigo-700 hover:underline">{a.description}</Link>
+                    {internalHref(a.link) ? (
+                      <Link href={internalHref(a.link)!} className="min-w-0 text-slate-800 hover:text-indigo-700 hover:underline">{a.description}</Link>
                     ) : (
                       <span className="min-w-0 text-slate-800">{a.description}</span>
                     )}

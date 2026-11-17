@@ -9,6 +9,7 @@ import { useMemo, useState } from "react";
 import { useSession } from "@/components/session-provider";
 import { Badge, Button, Card, EmptyState, ErrorState, LoadingState, PageHeader, cx, type Tone } from "@/components/ui";
 import { apiDate } from "@/lib/dates";
+import { internalHref } from "@/lib/links";
 import type { AuditPage, ProjectSummary } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
 
@@ -182,8 +183,8 @@ export default function AuditPageView() {
                         {e.actor_type === "agent" && <span className="ml-1"><Badge tone="violet">AI agent</Badge></span>}
                       </td>
                       <td className="px-4 py-3">
-                        {e.link ? (
-                          <Link href={e.link} className="text-slate-900 hover:text-indigo-700 hover:underline">{e.description}</Link>
+                        {internalHref(e.link) ? (
+                          <Link href={internalHref(e.link)!} className="text-slate-900 hover:text-indigo-700 hover:underline">{e.description}</Link>
                         ) : (
                           <span className="text-slate-900">{e.description}</span>
                         )}

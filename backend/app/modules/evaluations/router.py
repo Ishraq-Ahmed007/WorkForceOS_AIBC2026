@@ -1,4 +1,4 @@
-from typing import Callable, Optional
+from typing import Callable, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
@@ -36,7 +36,8 @@ def _apply(db: Session, action: Callable[[], EvaluationOut]) -> EvaluationOut:
 
 
 @router.get("/evaluations", response_model=list[EvaluationOut])
-def list_evaluations(review_status: Optional[str] = None, ctx: RequestContext = Depends(get_current_context),
+def list_evaluations(review_status: Optional[Literal["pending_review", "accepted", "adjusted", "dismissed"]] = None,
+                     ctx: RequestContext = Depends(get_current_context),
                      db: Session = Depends(get_db)):
     """Evaluations the caller may see: managers all; employees their own and those of AI agents."""
     return service.list_evaluations(db, ctx, review_status)
