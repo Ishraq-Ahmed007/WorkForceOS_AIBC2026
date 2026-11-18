@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+
+import { ProjectWorkflow } from "@/components/project-workflow";
 
 import { useSession } from "@/components/session-provider";
 import { TaskActions, reviewBody, type TaskActionHandlers } from "@/components/task-actions";
@@ -64,6 +66,13 @@ function ProjectContent() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
+
+  const loaded = !!project.data && !!recs.data;
+  useEffect(() => {
+    if (!loaded) return;
+    const anchor = window.location.hash.slice(1);
+    if (anchor) document.getElementById(anchor)?.scrollIntoView({ block: "start" });
+  }, [id, loaded]);
 
   if (project.error) return <ErrorState error={project.error} />;
   if (recs.error) return <ErrorState error={recs.error} />;
@@ -132,6 +141,10 @@ function ProjectContent() {
 
   const stageBadge = stageInfo(p.pipeline_stage);
   const hasRecommendations = recs.data.method !== null;
+  const pendingRequests = p.tasks.reduce((count, task) => count + task.agent_runs.reduce(
+    (subtotal, agentRun) => subtotal + agentRun.sensitive_requests.filter((request) => request.status === "pending").length,
+    0,
+  ), 0);
 
   return (
     <>
@@ -144,7 +157,15 @@ function ProjectContent() {
         </PageHeader>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <ProjectWorkflow
+        key={p.id}
+        project={p}
+        hasAssignments={hasRecommendations || canRerun}
+        hasAgents={p.pipeline_stage === "execute" && agentTasks.length > 0}
+        pendingRequests={pendingRequests}
+      />
+
+      <div id="project-goal" className="grid gap-6 lg:grid-cols-3">
         <Card title="Goal" className="lg:col-span-2">
           <p className="text-sm text-slate-800">{p.goal_text}</p>
           {p.plan && (
@@ -173,12 +194,14 @@ function ProjectContent() {
       {/* ---------------------------------------------------------------- approval panel */}
       {(hasRecommendations || canRerun) && (
         <section
+          id="assignment-approval"
           className={cx(
-            "mt-6 rounded-xl border p-5 shadow-sm",
+            "project-approval mt-6 rounded-xl border p-5 shadow-sm",
             awaiting ? "border-amber-300 bg-amber-50" : approval?.status === "approved" ? "border-emerald-200 bg-emerald-50" : "border-slate-200 bg-white",
           )}
           aria-label="Approval"
         >
+          {approval && <span id={`approval-${approval.id}`} />}
           {awaiting ? (
             <>
               <h2 className="text-sm font-semibold text-slate-900">Waiting for manager approval</h2>
@@ -246,7 +269,7 @@ function ProjectContent() {
 
       {/* ------------------------------------------------------------------ AI agent work */}
       {p.pipeline_stage === "execute" && agentTasks.length > 0 && (
-        <section className="mt-6 rounded-xl border border-violet-200 bg-violet-50 p-5 shadow-sm" aria-label="AI agent work">
+        <section id="agent-work" className="mt-6 rounded-xl border border-violet-200 bg-violet-50 p-5 shadow-sm" aria-label="AI agent work">
           <h2 className="text-sm font-semibold text-slate-900">AI agent work</h2>
           <p className="mt-1 text-sm text-slate-700">
             {agentTasks.length} task{agentTasks.length === 1 ? " is" : "s are"} assigned to AI agents. Agents act only through
@@ -271,7 +294,8 @@ function ProjectContent() {
       )}
 
       {/* ------------------------------------------------------------------------ tasks */}
-      <div className="mt-6 space-y-4">
+      <section id="project-tasks" className="mt-6 space-y-4" aria-labelledby="project-tasks-title">
+        <h2 id="project-tasks-title" className="text-lg font-semibold tracking-tight text-slate-900">Project tasks</h2>
         {recs.data.tasks.map((t) => (
           <TaskCard
             key={t.task_id}
@@ -281,7 +305,8 @@ function ProjectContent() {
               taskById.get(t.task_id) && (
                 <TaskWork
                   task={taskById.get(t.task_id)!}
-                  canManage={canManageWork}
+                  canRunAgent={canManageWork}
+                  canDecide={!!isManager}
                   busy={busy}
                   actions={
                     <TaskActions
@@ -309,7 +334,7 @@ function ProjectContent() {
             onReason={(value) => setReasons((r) => ({ ...r, [t.task_id]: value }))}
           />
         ))}
-      </div>
+      </section>
     </>
   );
 }
@@ -335,7 +360,7 @@ function TaskCard(props: {
   const selectId = `assign-${rec.task_id}`;
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+    <section id={`task-${rec.task_id}`} className="project-task surface-panel rounded-xl border border-slate-200 bg-white p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="font-semibold text-slate-900">{rec.title}</h3>
@@ -465,9 +490,11 @@ function ProposalRow({ proposal: p }: { proposal: Proposal }) {
         <ScoreBar score={p.score} />
       </div>
       <p className="mt-1 text-sm text-slate-600">{p.explanation}</p>
-      <p className="mt-1 text-xs tabular-nums text-slate-500">
-        Skill match {pct(b.skill_match)} · Capacity left {pct(b.capacity_after)} · Availability {pct(b.availability)}
-      </p>
+      <div className="proposal-metrics">
+        <span>Skill match <strong>{pct(b.skill_match)}</strong></span>
+        <span>Capacity left <strong>{pct(b.capacity_after)}</strong></span>
+        <span>Availability <strong>{pct(b.availability)}</strong></span>
+      </div>
     </li>
   );
 }

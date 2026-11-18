@@ -64,7 +64,7 @@ export default function EvaluationsPage() {
               type="button"
               onClick={() => setPendingOnly(o.value)}
               aria-pressed={pendingOnly === o.value}
-              className={cx("px-3 py-1.5 font-medium", pendingOnly === o.value ? "bg-slate-900 text-white" : "bg-white text-slate-700 hover:bg-slate-50")}
+              className={cx("px-3 py-1.5 font-medium", pendingOnly === o.value ? "bg-indigo-600 text-white" : "bg-white text-slate-700 hover:bg-slate-50")}
             >
               {o.label}
             </button>

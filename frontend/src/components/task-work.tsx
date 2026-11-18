@@ -35,7 +35,8 @@ const STEP_STATUS: Record<RunStep["status"], { label: string; tone: Tone }> = {
 
 export function TaskWork(props: {
   task: ProjectTask;
-  canManage: boolean; // a manager, in a project whose assignments are approved
+  canRunAgent: boolean;
+  canDecide: boolean;
   busy: boolean;
   actions?: React.ReactNode; // start / submit / review controls
   onEvaluate?: () => void; // managers: create the evaluation of a done task that has none
@@ -43,13 +44,16 @@ export function TaskWork(props: {
   onRunAgent: () => void;
   onDecide: (approvalId: number, decision: "approve" | "reject", reason?: string) => void;
 }) {
-  const { task, canManage, busy } = props;
+  const { task, canRunAgent, canDecide, busy } = props;
   if (!task.assignee_type) return null;
 
   const status = TASK_STATUS[task.status] ?? { label: task.status, tone: "slate" as Tone };
   const isAgentTask = task.assignee_type === "agent";
   const latest = task.agent_runs[0];
-  const canRun = isAgentTask && canManage && task.status === "todo";
+  const canRun = isAgentTask && canRunAgent && task.status === "todo";
+  const visibleRuns = task.agent_runs.filter(
+    (run, index) => index === 0 || run.sensitive_requests.some((request) => request.status === "pending"),
+  );
 
   return (
     <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
@@ -127,7 +131,9 @@ export function TaskWork(props: {
         )
       )}
 
-      {latest && <RunView run={latest} canManage={canManage} busy={busy} onDecide={props.onDecide} />}
+      {visibleRuns.map((run) => (
+        <RunView key={run.id} run={run} canManage={canDecide} busy={busy} onDecide={props.onDecide} />
+      ))}
 
       {task.artifacts.map((a) => (
         <details key={a.id} className="rounded-lg border border-slate-200 bg-slate-50">
@@ -169,14 +175,13 @@ function RunView({ run, canManage, busy, onDecide }: {
         <SensitiveRequestView key={r.approval_id} request={r} agentName={run.agent_name} canManage={canManage} busy={busy} onDecide={onDecide} />
       ))}
 
-      <details className="rounded-lg border border-slate-200">
+      <details className="agent-timeline rounded-lg border border-slate-200">
         <summary className="cursor-pointer px-3 py-2 text-sm text-slate-700">Steps ({run.steps.length})</summary>
-        <ol className="divide-y divide-slate-100 border-t border-slate-200 text-xs">
+        <ol className="agent-event-steps border-t border-slate-200 text-xs">
           {run.steps.map((s) => {
             const st = STEP_STATUS[s.status] ?? { label: s.status, tone: "slate" as Tone };
             return (
-              <li key={s.seq} className="flex flex-wrap items-center gap-2 px-3 py-2">
-                <span className="w-5 tabular-nums text-slate-400">{s.seq}.</span>
+              <li key={s.seq} data-state={s.status}>
                 <code className="font-mono text-slate-800">{s.tool}</code>
                 {s.type === "ai" && <Badge tone="violet">AI step</Badge>}
                 <Badge tone={st.tone}>{st.label}</Badge>
@@ -206,14 +211,14 @@ function SensitiveRequestView({ request: r, agentName, canManage, busy, onDecide
 
   if (r.status !== "pending") {
     return (
-      <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+      <p id={`approval-${r.approval_id}`} className="project-approval rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
         Sensitive tool <code className="font-mono">{r.tool}</code>: <strong>{r.status}</strong> by {r.decided_by_name ?? "a manager"}.
         {r.reason ? ` Reason: “${r.reason}”.` : ""} {r.note}
       </p>
     );
   }
   return (
-    <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-amber-950">
+    <div id={`approval-${r.approval_id}`} className="project-approval rounded-lg border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-amber-950">
       <p>
         <strong>{agentName ?? "The agent"}</strong> asked to use the sensitive tool <code className="font-mono">{r.tool}</code>.{" "}
         <strong>It was not executed.</strong> Sensitive tools always need a human decision.

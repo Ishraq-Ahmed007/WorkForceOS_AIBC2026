@@ -1,16 +1,16 @@
 "use client";
 
-// Task board: every task of the organization in four columns, with the
-// workflow buttons the current user may use.
-
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
+import { Icon } from "@/components/icon";
 import { useSession } from "@/components/session-provider";
 import { TaskActions, reviewBody, type TaskActionHandlers } from "@/components/task-actions";
+import { TaskWork } from "@/components/task-work";
 import { Badge, EmptyState, ErrorState, LoadingState, PageHeader, cx } from "@/components/ui";
 import { ApiError, apiPost } from "@/lib/api";
-import type { TaskBoardItem } from "@/lib/types";
+import { apiDate } from "@/lib/dates";
+import type { ProjectDetail, TaskBoardItem } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
 
 const COLUMNS = [
@@ -23,15 +23,31 @@ const COLUMNS = [
 export default function TasksPage() {
   const { me, demoUser } = useSession();
   const isManager = me?.user.role === "manager";
-  // Employees start on their own tasks, managers on everything. null = not chosen yet.
+  // Employees start on their own tasks, managers on everything.
   const [mineChoice, setMineChoice] = useState<boolean | null>(null);
   const mine = mineChoice ?? (me ? !isManager : false);
   const tasks = useApi<TaskBoardItem[]>(me ? `/api/tasks${mine ? "?mine=true" : ""}` : null);
+  const [projectFilter, setProjectFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [ownerFilter, setOwnerFilter] = useState("");
+  const [selected, setSelected] = useState<TaskBoardItem | null>(null);
+  const project = useApi<ProjectDetail>(selected ? `/api/projects/${selected.project_id}` : null);
+  const dialog = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  const projects = new Map(tasks.data?.map((task) => [task.project_id, task.project_title]));
+  const visibleTasks = tasks.data?.filter((task) =>
+    (!projectFilter || task.project_id === Number(projectFilter)) &&
+    (!statusFilter || task.status === statusFilter) &&
+    (!ownerFilter || (task.assignee_type ?? "unassigned") === ownerFilter),
+  );
+  const columns = statusFilter ? COLUMNS.filter((column) => column.status === statusFilter) : COLUMNS;
+  const selection = project.data?.tasks.find((task) => task.id === selected?.id);
+  const projectExecuting = project.data?.pipeline_stage === "execute";
+
   async function run(action: () => Promise<unknown>) {
-    if (busy) return; // guards against double clicks; the backend also rejects duplicates
+    if (busy) return;
     setBusy(true);
     setActionError(null);
     try {
@@ -41,21 +57,29 @@ export default function TasksPage() {
     } finally {
       setBusy(false);
       tasks.reload();
+      if (selected) project.reload();
     }
+  }
+
+  function showTask(task: TaskBoardItem) {
+    setActionError(null);
+    setSelected(task);
+    dialog.current?.showModal();
   }
 
   const handlers: TaskActionHandlers = {
     onStart: (taskId) => run(() => apiPost(`/api/tasks/${taskId}/start`, demoUser)),
     onSubmit: (taskId, note) => run(() => apiPost(`/api/tasks/${taskId}/submit`, demoUser, note ? { note } : {})),
-    onReview: (taskId, review) =>
-      run(() =>
-        apiPost(`/api/tasks/${taskId}/review`, demoUser, reviewBody(review)),
-      ),
+    onReview: (taskId, review) => run(() => apiPost(`/api/tasks/${taskId}/review`, demoUser, reviewBody(review))),
   };
+
+  const actionAlert = actionError && (
+    <p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{actionError}</p>
+  );
 
   return (
     <>
-      <PageHeader title="Tasks" subtitle="Follow work from To do to Done. Finished work is reviewed by a manager.">
+      <PageHeader title="Task board" subtitle="Track assignments, submissions, and reviews.">
         <div className="inline-flex overflow-hidden rounded-lg border border-slate-300 text-sm" role="group" aria-label="Which tasks to show">
           {[
             { value: false, label: "All tasks" },
@@ -64,9 +88,13 @@ export default function TasksPage() {
             <button
               key={option.label}
               type="button"
-              onClick={() => setMineChoice(option.value)}
+              onClick={() => {
+                setMineChoice(option.value);
+                setProjectFilter("");
+                setOwnerFilter("");
+              }}
               aria-pressed={mine === option.value}
-              className={cx("px-3 py-1.5 font-medium", mine === option.value ? "bg-slate-900 text-white" : "bg-white text-slate-700 hover:bg-slate-50")}
+              className={cx("px-3 py-1.5 font-medium", mine === option.value ? "bg-indigo-600 text-white" : "bg-white text-slate-700 hover:bg-slate-50")}
             >
               {option.label}
             </button>
@@ -74,12 +102,7 @@ export default function TasksPage() {
         </div>
       </PageHeader>
 
-      {actionError && (
-        <p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
-          {actionError}
-        </p>
-      )}
-
+      {!selected && actionAlert}
       {tasks.error ? (
         <ErrorState error={tasks.error} />
       ) : !tasks.data ? (
@@ -87,63 +110,134 @@ export default function TasksPage() {
       ) : tasks.data.length === 0 ? (
         <EmptyState>{mine ? "No tasks are assigned to you." : "No tasks yet."}</EmptyState>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {COLUMNS.map((column) => {
-            const items = tasks.data!.filter((t) => t.status === column.status);
-            return (
-              <section key={column.status} className="rounded-xl border border-slate-200 bg-slate-100/60 p-3" aria-label={column.label}>
-                <h2 className="flex items-center justify-between px-1 pb-2 text-sm font-semibold text-slate-700">
-                  {column.label}
-                  <span className="rounded-full bg-white px-2 py-0.5 text-xs tabular-nums text-slate-600 ring-1 ring-slate-200">
-                    {items.length}
-                  </span>
-                </h2>
-                <div className="space-y-3">
-                  {items.length === 0 && <p className="px-1 py-4 text-center text-xs text-slate-400">Nothing here</p>}
-                  {items.map((t) => (
-                    <TaskCard key={t.id} task={t} me={me} isManager={!!isManager} busy={busy} handlers={handlers} />
-                  ))}
-                </div>
-              </section>
-            );
-          })}
-        </div>
+        <>
+          <div className="task-filters" aria-label="Task filters">
+            <label>
+              Project
+              <select value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)}>
+                <option value="">All projects</option>
+                {Array.from(projects, ([id, title]) => <option key={id} value={id}>{title}</option>)}
+              </select>
+            </label>
+            <label>
+              Status
+              <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+                <option value="">All statuses</option>
+                {COLUMNS.map(({ status, label }) => <option value={status} key={status}>{label}</option>)}
+              </select>
+            </label>
+            <label>
+              Owner
+              <select value={ownerFilter} onChange={(event) => setOwnerFilter(event.target.value)}>
+                <option value="">All owners</option>
+                <option value="human">Employee</option>
+                <option value="agent">AI agent</option>
+                <option value="unassigned">Unassigned</option>
+              </select>
+            </label>
+          </div>
+          {!visibleTasks?.length ? <EmptyState>No tasks match these filters.</EmptyState> : (
+            <div className={cx("grid gap-4", !statusFilter && "md:grid-cols-2 xl:grid-cols-4")}>
+              {columns.map((column) => {
+                const items = visibleTasks.filter((task) => task.status === column.status);
+                return (
+                  <section key={column.status} data-state={column.status} className="board-column rounded-xl border border-slate-200 bg-slate-100/60 p-3" aria-label={column.label}>
+                    <h2 className="flex items-center justify-between px-1 pb-2 text-sm font-semibold text-slate-700">
+                      {column.label}
+                      <span className="rounded-full bg-white px-2 py-0.5 text-xs tabular-nums text-slate-600 ring-1 ring-slate-200">
+                        {items.length}
+                      </span>
+                    </h2>
+                    <div className="space-y-3">
+                      {items.length === 0 && <p className="px-1 py-4 text-center text-xs text-slate-500">No tasks</p>}
+                      {items.map((task) => (
+                        <TaskCard key={task.id} task={task} me={me} busy={busy} handlers={handlers} onOpen={() => showTask(task)} />
+                      ))}
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
+
+      <dialog
+        ref={dialog}
+        className="task-drawer"
+        aria-label="Task details"
+        onClose={() => setSelected(null)}
+      >
+        <header>
+          <h2>Task details</h2>
+          <button type="button" className="shell-icon-button" aria-label="Close task details" onClick={() => dialog.current?.close()}>
+            <Icon name="close" />
+          </button>
+        </header>
+        {selected && (
+          <div className="task-drawer-content">
+            {actionAlert}
+            <h3 className="text-lg font-semibold text-slate-900">{selected.title}</h3>
+            <Link href={`/projects/${selected.project_id}#task-${selected.id}`} className="text-sm text-indigo-700 hover:underline">
+              {selected.project_title}
+            </Link>
+            {project.error ? <ErrorState error={project.error} /> : !project.data ? <LoadingState /> : selection ? (
+              <>
+                {selection.description && <p className="mt-3 text-sm text-slate-600">{selection.description}</p>}
+                {selection.assignee_type ? (
+                  <TaskWork
+                    task={selection}
+                    canRunAgent={!!isManager && projectExecuting}
+                    canDecide={!!isManager}
+                    busy={busy}
+                    actions={<TaskActions task={selection} me={me} canWork={projectExecuting} busy={busy} handlers={handlers} />}
+                    onRunAgent={() => run(() => apiPost(`/api/tasks/${selection.id}/run-agent`, demoUser))}
+                    onDecide={(approvalId, decision, reason) => run(() => apiPost(
+                      `/api/approvals/${approvalId}/decide`,
+                      demoUser,
+                      { decision, ...(reason ? { reason } : {}) },
+                    ))}
+                  />
+                ) : <p className="mt-3 text-sm text-slate-600">Awaiting assignment.</p>}
+              </>
+            ) : <EmptyState>This task is no longer in the project.</EmptyState>}
+          </div>
+        )}
+      </dialog>
     </>
   );
 }
 
-function TaskCard({ task: t, me, isManager, busy, handlers }: {
+function TaskCard({ task, me, busy, handlers, onOpen }: {
   task: TaskBoardItem;
   me: ReturnType<typeof useSession>["me"];
-  isManager: boolean;
   busy: boolean;
   handlers: TaskActionHandlers;
+  onOpen: () => void;
 }) {
-  const isAgent = t.assignee_type === "agent";
-  const canWork = t.project_stage === "execute";
+  const isAgent = task.assignee_type === "agent";
   return (
-    <article className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
-      <Link href={`/projects/${t.project_id}`} className="text-sm font-medium text-indigo-700 hover:underline">
-        {t.title}
-      </Link>
-      <p className="mt-0.5 truncate text-xs text-slate-500">{t.project_title}</p>
+    <article className="board-item rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
+      <button type="button" className="board-item-title text-sm font-semibold text-indigo-700" onClick={onOpen} aria-haspopup="dialog">
+        {task.title}
+      </button>
+      <p className="mt-0.5 truncate text-xs text-slate-500">{task.project_title}</p>
+      {task.due_date && (
+        <p className="mt-1 text-xs text-slate-500">
+          Due <time dateTime={task.due_date}>{apiDate(task.due_date).toLocaleDateString(undefined, { timeZone: "UTC" })}</time>
+        </p>
+      )}
       <div className="mt-2 flex flex-wrap gap-1">
-        <Badge tone={isAgent ? "violet" : t.assignee_name ? "slate" : "amber"}>
-          {t.assignee_name ?? "Unassigned"}
+        <Badge tone={isAgent ? "violet" : task.assignee_name ? "slate" : "amber"}>
+          {task.assignee_name ?? "Unassigned"}
           {isAgent ? " (AI agent)" : ""}
         </Badge>
-        <Badge tone={t.priority === "high" ? "red" : "slate"}>{t.priority}</Badge>
-        <Badge>{t.estimated_hours} h</Badge>
-        {t.rework_count > 0 && <Badge tone="amber">Sent back {t.rework_count}×</Badge>}
+        <Badge tone={task.priority === "high" ? "red" : "slate"}>{task.priority}</Badge>
+        <Badge>{task.estimated_hours} h</Badge>
+        {task.rework_count > 0 && <Badge tone="amber">Sent back {task.rework_count}×</Badge>}
       </div>
       <div className="mt-3 empty:hidden">
-        <TaskActions task={t} me={me} canWork={canWork} busy={busy} handlers={handlers} />
-        {isAgent && isManager && canWork && t.status === "todo" && (
-          <Link href={`/projects/${t.project_id}`} className="text-xs text-indigo-700 hover:underline">
-            Run the AI agent from the project page
-          </Link>
-        )}
+        <TaskActions task={task} me={me} canWork={task.project_stage === "execute"} busy={busy} handlers={handlers} />
       </div>
     </article>
   );

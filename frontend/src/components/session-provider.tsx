@@ -30,8 +30,8 @@ function readStoredUser(): DemoUserKey {
 
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [demoUser, setDemoUserState] = useState<DemoUserKey>("manager");
-  const [me, setMe] = useState<Me | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [session, setSession] = useState<{ user: DemoUserKey; me: Me | null; error: string | null } | null>(null);
+  const resolved = session?.user === demoUser ? session : null;
 
   // Restore the remembered user after the first render (localStorage is browser-only).
   useEffect(() => {
@@ -43,13 +43,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     const controller = new AbortController();
     apiGet<Me>("/api/me", demoUser, controller.signal)
       .then((data) => {
-        setMe(data);
-        setError(null);
+        if (!controller.signal.aborted) setSession({ user: demoUser, me: data, error: null });
       })
       .catch((err) => {
-        if (err.name === "AbortError") return;
-        setMe(null);
-        setError(err instanceof ApiError ? err.message : String(err));
+        if (controller.signal.aborted) return;
+        setSession({ user: demoUser, me: null, error: err instanceof ApiError ? err.message : String(err) });
       });
     return () => controller.abort();
   }, [demoUser]);
@@ -64,7 +62,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <SessionContext.Provider value={{ demoUser, setDemoUser, me, error }}>{children}</SessionContext.Provider>
+    <SessionContext.Provider value={{ demoUser, setDemoUser, me: resolved?.me ?? null, error: resolved?.error ?? null }}>{children}</SessionContext.Provider>
   );
 }
 
