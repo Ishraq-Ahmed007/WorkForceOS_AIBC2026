@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { Icon, type IconName } from "@/components/icon";
+import { WorkspaceMap } from "@/components/workspace-map";
 import { useSession } from "@/components/session-provider";
 import { Badge, EmptyState, ErrorState, LoadingState, cx, pct } from "@/components/ui";
 import { apiDate } from "@/lib/dates";
@@ -26,7 +27,7 @@ function MetricCard({ metric }: { metric: Metric }) {
       <span className="metric-icon" aria-hidden="true"><Icon name={metric.icon} /></span>
       <span className="metric-arrow"><Icon name="arrow" size={15} /></span>
       <span className="metric-label">{metric.label}</span>
-      <strong>{metric.value}</strong>
+      <strong className="metric-number"><span key={metric.value}>{metric.value}</span></strong>
       <small>{metric.hint}</small>
     </>
   );
@@ -51,16 +52,7 @@ function Overview({ data, manager }: { data: Dashboard | null; manager: boolean 
           <Link href="/projects" className="app-button overview-secondary">View projects <Icon name="arrow" size={15} /></Link>
         </div>
       </div>
-      <div className="overview-graphic">
-        <div className="orbit orbit-outer" aria-hidden="true"><i /></div>
-        <div className="orbit orbit-inner" aria-hidden="true"><i /></div>
-        <span className="orbit-connector" aria-hidden="true" />
-        <Link href="/tasks" className="orbit-core" aria-label="Open task board">
-          <Icon name="tasks" size={33} />
-        </Link>
-        <Link href="/employees" className="orbit-label orbit-people"><Icon name="people" size={17} /> Employees</Link>
-        <Link href="/agents" className="orbit-label orbit-agents"><Icon name="agent" size={17} /> AI agents</Link>
-      </div>
+      <WorkspaceMap />
     </section>
   );
 }
@@ -98,7 +90,7 @@ function DepartmentWorkload({ departments, average }: { departments: Dashboard["
             ))}
           </ul>
           {current && (
-            <p className="workload-detail">
+            <p key={current.id} className="workload-detail">
               <strong>{current.name}</strong><span>{current.headcount} team members · {pct(current.avg_workload)} average workload</span>
             </p>
           )}

@@ -8,6 +8,7 @@ import { Icon, type IconName } from "@/components/icon";
 import { useSession } from "@/components/session-provider";
 import { ThemeControl } from "@/components/theme-control";
 import { Badge } from "@/components/ui";
+import { setMotionPaused, useMotionMode } from "@/lib/motion";
 import type { DemoUserKey } from "@/lib/types";
 
 type NavItem = { href: string; label: string; icon: IconName };
@@ -70,6 +71,18 @@ function Brand({ onNavigate }: { onNavigate: () => void }) {
   );
 }
 
+function MotionControl() {
+  const mode = useMotionMode();
+  const label = mode === "reduced" ? "Animations reduced by device settings"
+    : mode === "paused" ? "Resume animations" : "Pause animations";
+  return (
+    <button type="button" className="shell-icon-button motion-control" title={label}
+      aria-label={label} disabled={mode === "reduced"} onClick={() => setMotionPaused(mode === "full")}>
+      <Icon name={mode === "full" ? "pause" : "play"} size={15} />
+    </button>
+  );
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { demoUser, setDemoUser, me, error } = useSession();
   const isManager = me?.user.role === "manager";
@@ -117,6 +130,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {me?.demo_ai_mode && <Badge tone="violet" title={me.ai?.reason ?? "Template-based demo"}>Demo AI</Badge>}
           </div>
           <div className="shell-controls">
+            <MotionControl />
             <ThemeControl />
             <label className="shell-select shell-role">
               <Icon name="people" size={16} />

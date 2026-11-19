@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { Icon, type IconName } from "@/components/icon";
-import type { ProjectDetail } from "@/lib/types";
+import type { ProjectDetail, SensitiveRequest } from "@/lib/types";
 
 const stages: { label: string; icon: IconName }[] = [
   { label: "Plan", icon: "projects" },
@@ -25,9 +25,9 @@ export function ProjectWorkflow({ project, hasAssignments, hasAgents, pendingReq
   project: ProjectDetail;
   hasAssignments: boolean;
   hasAgents: boolean;
-  pendingRequests: number;
+  pendingRequests: SensitiveRequest[];
 }) {
-  const [selection, setSelection] = useState<number | null>(null);
+  const [selection, setSelection] = useState<{ stage: number; index: number } | null>(null);
   const open = project.tasks.filter((task) => task.status === "todo" || task.status === "in_progress");
   const inReview = project.tasks.filter((task) => task.status === "review");
   const finished = project.tasks.filter((task) => task.status === "done");
@@ -38,7 +38,7 @@ export function ProjectWorkflow({ project, hasAssignments, hasAgents, pendingReq
   if (["evaluate", "remember"].includes(project.pipeline_stage)) active = 3;
   if (project.pipeline_stage === "done") active = 4;
 
-  const selected = selection ?? active;
+  const selected = selection?.stage === active ? selection.index : active;
   const messages = [
     project.plan_summary ?? emptyStageLabels[0],
     project.unassigned_task_count ? `${project.unassigned_task_count} tasks awaiting assignment.` : "All project tasks have an assignee.",
@@ -58,7 +58,13 @@ export function ProjectWorkflow({ project, hasAssignments, hasAgents, pendingReq
     <section className="workflow-panel" aria-labelledby="workflow-title">
       <header>
         <h2 id="workflow-title">Project workflow</h2>
-        {pendingRequests > 0 && <span>{pendingRequests} agent {pendingRequests === 1 ? "request" : "requests"} awaiting approval</span>}
+        {pendingRequests.length > 0 && (
+          <a className="workflow-pending" href={`#approval-${pendingRequests[0].approval_id}`}>
+            <Icon name="approval" size={14} />
+            {pendingRequests.length} agent {pendingRequests.length === 1 ? "request" : "requests"} awaiting approval
+            <Icon name="arrow" size={13} />
+          </a>
+        )}
       </header>
       <ol className="workflow-stages">
         {stages.map(({ label, icon }, index) => {
@@ -71,7 +77,7 @@ export function ProjectWorkflow({ project, hasAssignments, hasAgents, pendingReq
                 aria-current={index === active && project.pipeline_stage !== "done" ? "step" : undefined}
                 aria-pressed={index === selected}
                 aria-controls="workflow-detail"
-                onClick={() => setSelection(index)}
+                onClick={() => setSelection({ stage: active, index })}
               >
                 <span className="workflow-node"><Icon name={state === "complete" ? "check" : icon} size={18} /></span>
                 <span>{label}</span>
@@ -82,7 +88,7 @@ export function ProjectWorkflow({ project, hasAssignments, hasAgents, pendingReq
         })}
       </ol>
       <div id="workflow-detail" className="workflow-detail" aria-live="polite">
-        <p>{messages[selected]}</p>
+        <p className="workflow-caption" key={`${selected}-${messages[selected]}`}>{messages[selected]}</p>
         <a href={panelLinks[selected].href}>{panelLinks[selected].label} <Icon name="arrow" size={14} /></a>
       </div>
     </section>

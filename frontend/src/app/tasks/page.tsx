@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { Icon } from "@/components/icon";
 import { useSession } from "@/components/session-provider";
@@ -10,6 +10,7 @@ import { TaskWork } from "@/components/task-work";
 import { Badge, EmptyState, ErrorState, LoadingState, PageHeader, cx } from "@/components/ui";
 import { ApiError, apiPost } from "@/lib/api";
 import { apiDate } from "@/lib/dates";
+import { useMotionMode } from "@/lib/motion";
 import type { ProjectDetail, TaskBoardItem } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
 
@@ -46,13 +47,61 @@ export default function TasksPage() {
   const selection = project.data?.tasks.find((task) => task.id === selected?.id);
   const projectExecuting = project.data?.pipeline_stage === "execute";
 
-  async function run(action: () => Promise<unknown>) {
+  const board = useRef<HTMLDivElement>(null);
+  const motion = useMotionMode();
+  const scope = [demoUser, mine, projectFilter, statusFilter, ownerFilter].join("/");
+  const previousCard = useRef<{
+    id: number; status: string | undefined; left: number; top: number; width: number;
+    data: TaskBoardItem[] | null; scope: string; hadFocus: boolean;
+  } | null>(null);
+
+  // A successful action moves the same task into its new column. Both positions
+  // are relative to the board so scrolling during the request adds no motion.
+  useLayoutEffect(() => {
+    const previous = previousCard.current;
+    if (!previous) return;
+    if (previous.scope !== scope || motion !== "full") {
+      previousCard.current = null;
+      return;
+    }
+    if (tasks.data === previous.data) return;
+    previousCard.current = null;
+    const root = board.current;
+    const card = root?.querySelector<HTMLElement>(`[data-task-id="${previous.id}"]`);
+    if (!root || !card || card.dataset.status === previous.status) return;
+    if (previous.hadFocus && document.activeElement === document.body) {
+      card.querySelector<HTMLButtonElement>(".board-item-title")?.focus({ preventScroll: true });
+    }
+    const bounds = root.getBoundingClientRect();
+    if (Math.abs(bounds.width - previous.width) > 1 || !card.animate) return;
+    const rect = card.getBoundingClientRect();
+    const dx = previous.left - (rect.left - bounds.left);
+    const dy = previous.top - (rect.top - bounds.top);
+    const move = card.animate([
+      { transform: `translate(${dx}px, ${dy}px)`, zIndex: "2" },
+      { transform: "translate(0, 0)", zIndex: "2" },
+    ], { duration: 460, easing: "cubic-bezier(.2,.76,.24,1)" });
+    return () => move.cancel();
+  }, [tasks.data, scope, motion]);
+
+  async function run(action: () => Promise<unknown>, taskId?: number) {
     if (busy) return;
+    const root = board.current;
+    const card = taskId && root?.querySelector<HTMLElement>(`[data-task-id="${taskId}"]`);
+    if (motion === "full" && root && card) {
+      const bounds = root.getBoundingClientRect();
+      const rect = card.getBoundingClientRect();
+      previousCard.current = {
+        id: taskId, status: card.dataset.status, left: rect.left - bounds.left, top: rect.top - bounds.top,
+        width: bounds.width, data: tasks.data, scope, hadFocus: card.contains(document.activeElement),
+      };
+    }
     setBusy(true);
     setActionError(null);
     try {
       await action();
     } catch (err) {
+      previousCard.current = null;
       setActionError(err instanceof ApiError ? err.message : String(err));
     } finally {
       setBusy(false);
@@ -68,9 +117,9 @@ export default function TasksPage() {
   }
 
   const handlers: TaskActionHandlers = {
-    onStart: (taskId) => run(() => apiPost(`/api/tasks/${taskId}/start`, demoUser)),
-    onSubmit: (taskId, note) => run(() => apiPost(`/api/tasks/${taskId}/submit`, demoUser, note ? { note } : {})),
-    onReview: (taskId, review) => run(() => apiPost(`/api/tasks/${taskId}/review`, demoUser, reviewBody(review))),
+    onStart: (taskId) => run(() => apiPost(`/api/tasks/${taskId}/start`, demoUser), taskId),
+    onSubmit: (taskId, note) => run(() => apiPost(`/api/tasks/${taskId}/submit`, demoUser, note ? { note } : {}), taskId),
+    onReview: (taskId, review) => run(() => apiPost(`/api/tasks/${taskId}/review`, demoUser, reviewBody(review)), taskId),
   };
 
   const actionAlert = actionError && (
@@ -137,7 +186,7 @@ export default function TasksPage() {
             </label>
           </div>
           {!visibleTasks?.length ? <EmptyState>No tasks match these filters.</EmptyState> : (
-            <div className={cx("grid gap-4", !statusFilter && "md:grid-cols-2 xl:grid-cols-4")}>
+            <div ref={board} className={cx("grid gap-4", !statusFilter && "md:grid-cols-2 xl:grid-cols-4")}>
               {columns.map((column) => {
                 const items = visibleTasks.filter((task) => task.status === column.status);
                 return (
@@ -191,7 +240,7 @@ export default function TasksPage() {
                     canDecide={!!isManager}
                     busy={busy}
                     actions={<TaskActions task={selection} me={me} canWork={projectExecuting} busy={busy} handlers={handlers} />}
-                    onRunAgent={() => run(() => apiPost(`/api/tasks/${selection.id}/run-agent`, demoUser))}
+                    onRunAgent={() => run(() => apiPost(`/api/tasks/${selection.id}/run-agent`, demoUser), selection.id)}
                     onDecide={(approvalId, decision, reason) => run(() => apiPost(
                       `/api/approvals/${approvalId}/decide`,
                       demoUser,
@@ -217,7 +266,7 @@ function TaskCard({ task, me, busy, handlers, onOpen }: {
 }) {
   const isAgent = task.assignee_type === "agent";
   return (
-    <article className="board-item rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
+    <article data-task-id={task.id} data-status={task.status} className="board-item rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
       <button type="button" className="board-item-title text-sm font-semibold text-indigo-700" onClick={onOpen} aria-haspopup="dialog">
         {task.title}
       </button>

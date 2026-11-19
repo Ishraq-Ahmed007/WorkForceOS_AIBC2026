@@ -318,15 +318,45 @@ body {
   .shell-context { flex: 1; }
   .shell-context > span { display: none; }
   .shell-context, .shell-controls { gap: 5px; }
+  .theme-control { width: 35px; }
+  .theme-control svg:first-child { left: 9px; }
+  .theme-control svg:last-child { display: none; }
+  .theme-control select { width: 100%; min-height: 34px; padding: 0; color: transparent; }
+  .theme-control option { color: var(--ink); }
   .shell-role svg:first-child { display: none; }
   .shell-role select { padding-left: 9px; }
 }
 
+/* Keep information and focus targets visible while panels, values and records settle. */
+.page-heading, .task-filters, .lesson-card { animation: appear .34s cubic-bezier(.22,.72,.24,1) backwards; }
+.surface-panel, .board-column, .board-item, .feed-row { animation: surface-arrive .32s ease-out backwards; }
+.feed-row:nth-child(2), .board-column:nth-child(2) { animation-delay: 45ms; }
+.feed-row:nth-child(3), .board-column:nth-child(3) { animation-delay: 85ms; }
+.feed-row:nth-child(4), .board-column:nth-child(4) { animation-delay: 120ms; }
+@keyframes surface-arrive { from { opacity: .56; } to { opacity: 1; } }
+.meter-fill { transform-origin: left; animation: fill-track .55s ease-out backwards; }
+.workspace-main details[open] > pre { animation: appear .24s ease-out backwards; }
+.shell-brand:is(:hover,:focus-visible) .brand-mark i { animation: brand-lift .6s ease-in-out; }
+.shell-brand:is(:hover,:focus-visible) .brand-mark i:nth-child(2) { animation-delay: .08s; }
+.shell-brand:is(:hover,:focus-visible) .brand-mark i:nth-child(3) { animation-delay: .16s; }
+@keyframes brand-lift { 50% { transform: skewX(-16deg) scaleY(.5); } }
+.nav-group a[aria-current="page"] svg { animation: nav-enter .23s ease-out; }
+@keyframes nav-enter { from { opacity: .45; translate: -3px 0; } }
+.motion-control { border-color: var(--line-strong); color: var(--muted); }
+.motion-control:not(:disabled):hover { color: var(--accent-ink); background: var(--accent-soft); }
+.motion-control:disabled { cursor: default; }
+.app-button:active:not(:disabled) { transform: translateY(0) scale(.98); }
+:root[data-motion="paused"] *,
+:root[data-motion="paused"] *::before,
+:root[data-motion="paused"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
-    animation-duration: .01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: .01ms !important;
+    animation: none !important;
+    transition: none !important;
     scroll-behavior: auto !important;
   }
 }

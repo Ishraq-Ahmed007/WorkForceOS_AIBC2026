@@ -20,6 +20,11 @@ const paths = {
   moon: <path d="M20.8 15.3A9 9 0 0 1 8.7 3.2 9 9 0 1 0 20.8 15.3Z" />,
   system: <><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8m-4-4v4" /></>,
   check: <path d="m5 12 4 4L19 6" />,
+  play: <path d="m8 5 11 7-11 7Z" />,
+  pause: <><path d="M8 5v14M16 5v14" strokeWidth="3" /></>,
+  next: <><path d="m5 6 9 6-9 6ZM18 6v12" /></>,
+  file: <><path d="M6 3h8l5 5v13H6ZM14 3v6h5M9 13h7m-7 4h5" /></>,
+  save: <><path d="M4 4h13l3 3v13H4ZM8 4v5h8V4M8 20v-7h8v7" /></>,
   search: <><circle cx="11" cy="11" r="6" /><path d="m16 16 4 4" /></>,
 } satisfies Record<string, ReactNode>;
 

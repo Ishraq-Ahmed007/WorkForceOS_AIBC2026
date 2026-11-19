@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
+import { Icon } from "@/components/icon";
 import { ProjectWorkflow } from "@/components/project-workflow";
 
 import { useSession } from "@/components/session-provider";
@@ -141,10 +142,9 @@ function ProjectContent() {
 
   const stageBadge = stageInfo(p.pipeline_stage);
   const hasRecommendations = recs.data.method !== null;
-  const pendingRequests = p.tasks.reduce((count, task) => count + task.agent_runs.reduce(
-    (subtotal, agentRun) => subtotal + agentRun.sensitive_requests.filter((request) => request.status === "pending").length,
-    0,
-  ), 0);
+  const pendingRequests = p.tasks.flatMap((task) => task.agent_runs.flatMap(
+    (agentRun) => agentRun.sensitive_requests.filter((request) => request.status === "pending"),
+  ));
 
   return (
     <>
@@ -178,9 +178,7 @@ function ProjectContent() {
         <Card title="How recommendations are scored">
           {hasRecommendations ? (
             <div className="space-y-2 text-xs text-slate-600">
-              <p className="font-mono text-[11px] text-slate-800">
-                score = 0.55 × skill match + 0.25 × capacity left after the task + 0.20 × availability
-              </p>
+              <ScoreWeights weights={recs.data.weights} />
               <p>Every score is between 0 and 1. Same inputs always give the same result.</p>
               <p>Explanations: {recs.data.explanation_source}.</p>
               <p>Past evaluations and personal attributes are never used.</p>
@@ -199,6 +197,7 @@ function ProjectContent() {
             "project-approval mt-6 rounded-xl border p-5 shadow-sm",
             awaiting ? "border-amber-300 bg-amber-50" : approval?.status === "approved" ? "border-emerald-200 bg-emerald-50" : "border-slate-200 bg-white",
           )}
+          data-decision={approval?.status}
           aria-label="Approval"
         >
           {approval && <span id={`approval-${approval.id}`} />}
@@ -210,8 +209,8 @@ function ProjectContent() {
               </p>
             </>
           ) : approval?.status === "approved" ? (
-            <p className="text-sm text-emerald-900">
-              <strong>Approved</strong> by {approval.decided_by_name ?? "a manager"}
+            <p className="decision-receipt text-sm text-emerald-900">
+              <Icon name="check" size={17} /> <strong>Approved</strong> by {approval.decided_by_name ?? "a manager"}
               {approval.decided_at ? ` on ${apiDate(approval.decided_at).toLocaleString()}` : ""}. The tasks are assigned.
             </p>
           ) : approval?.status === "rejected" ? (
@@ -276,6 +275,23 @@ function ProjectContent() {
             permission-checked tools, save text documents, and hand their work to a human for review. Sensitive tools are never
             executed without approval.
           </p>
+          <ul className="agent-shortcuts">
+            {agentTasks.map((task) => {
+              const latestRun = task.agent_runs[0];
+              const waiting = task.agent_runs.flatMap((agentRun) => agentRun.sensitive_requests)
+                .find((request) => request.status === "pending");
+              const href = waiting ? `#approval-${waiting.approval_id}` : latestRun ? `#agent-run-${latestRun.id}` : `#task-${task.id}`;
+              return (
+                <li key={task.id}>
+                  <a href={href} className="agent-shortcut" data-pending={!!waiting}>
+                    <span className="agent-shortcut-icon"><Icon name={waiting ? "approval" : "agent"} /></span>
+                    <span><strong>{task.assignee_name ?? "AI agent"}</strong><small>{task.title}</small></span>
+                    <b>{waiting ? "View request" : latestRun ? "View run" : "View task"} <Icon name="arrow" size={13} /></b>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
           {canManageWork && readyAgentTasks.length > 0 && (
             <div className="mt-3">
               <Button onClick={runAll} disabled={busy}>
@@ -399,7 +415,7 @@ function TaskCard(props: {
         ) : (
           <ol className="mt-4 divide-y divide-slate-100 border-t border-slate-100">
             {rec.proposals.map((p) => (
-              <ProposalRow key={p.id} proposal={p} />
+              <ProposalRow key={p.id} proposal={p} chosen={decidable && props.selected === keyOf(p.candidate_type, p.candidate_id)} />
             ))}
           </ol>
         ))}
@@ -472,17 +488,42 @@ function TaskCard(props: {
   );
 }
 
-function ProposalRow({ proposal: p }: { proposal: Proposal }) {
+const SCORE_FACTORS = [
+  { key: "skill_match", label: "Skill match" },
+  { key: "capacity_after", label: "Capacity left" },
+  { key: "availability", label: "Availability" },
+] as const;
+
+function ScoreWeights({ weights }: { weights: ProjectProposals["weights"] }) {
+  if (!weights || !SCORE_FACTORS.every(({ key }) => Number.isFinite(weights[key]))) {
+    return <p>Recommendations consider skill match, remaining capacity and availability.</p>;
+  }
+  return (
+    <div className="score-weights" aria-label="Recommendation score weights">
+      <div className="weight-track" aria-hidden="true">
+        {SCORE_FACTORS.map(({ key }) => <i key={key} data-factor={key} style={{ width: pct(weights[key]) }} />)}
+      </div>
+      <ul className="weight-legend">
+        {SCORE_FACTORS.map(({ key, label }) => (
+          <li key={key} data-factor={key}><b>{pct(weights[key])}</b> {label}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ProposalRow({ proposal: p, chosen = false }: { proposal: Proposal; chosen?: boolean }) {
   const status = PROPOSAL_STATUS[p.status];
   const b = p.breakdown;
   return (
-    <li className="py-3">
+    <li className="candidate-row py-3" data-chosen={chosen}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <span className={cx("text-xs font-semibold uppercase tracking-wide", p.rank === 1 ? "text-indigo-700" : "text-slate-500")}>
             {p.rank === 1 ? "Recommended" : `Alternative #${p.rank}`}
           </span>
           <span className="text-sm font-medium text-slate-900">{p.candidate_name}</span>
+          {chosen && <span className="chosen-label"><Icon name="check" size={12} /> Selected</span>}
           {p.candidate_type === "agent" && <Badge tone="violet">AI agent</Badge>}
           {b.over_capacity && <Badge tone="red">Over capacity</Badge>}
           {status && <Badge tone={status.tone}>{status.label}</Badge>}
@@ -491,9 +532,12 @@ function ProposalRow({ proposal: p }: { proposal: Proposal }) {
       </div>
       <p className="mt-1 text-sm text-slate-600">{p.explanation}</p>
       <div className="proposal-metrics">
-        <span>Skill match <strong>{pct(b.skill_match)}</strong></span>
-        <span>Capacity left <strong>{pct(b.capacity_after)}</strong></span>
-        <span>Availability <strong>{pct(b.availability)}</strong></span>
+        {SCORE_FACTORS.map(({ key, label }) => (
+          <div key={key} data-factor={key}>
+            <span>{label} <strong>{pct(b[key])}</strong></span>
+            <i aria-hidden="true"><b style={{ width: pct(b[key]) }} /></i>
+          </div>
+        ))}
       </div>
     </li>
   );

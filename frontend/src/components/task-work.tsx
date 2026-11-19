@@ -6,6 +6,8 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { Icon } from "@/components/icon";
+import { RunReplay } from "@/components/run-replay";
 import { Badge, Button, type Tone } from "@/components/ui";
 import { apiDate } from "@/lib/dates";
 import type { AgentRun, ProjectTask, RunStep, SensitiveRequest } from "@/lib/types";
@@ -161,7 +163,7 @@ function RunView({ run, canManage, busy, onDecide }: {
 }) {
   const status = RUN_STATUS[run.status];
   return (
-    <div className="space-y-2">
+    <div id={`agent-run-${run.id}`} className="agent-run space-y-2">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="text-slate-700">
           {run.agent_name ?? "AI agent"} · run #{run.id}
@@ -170,6 +172,8 @@ function RunView({ run, canManage, busy, onDecide }: {
         {run.generated_by && <Badge tone="violet">{run.generated_by}</Badge>}
       </div>
       {run.error && <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">{run.error}</p>}
+
+      <RunReplay key={`${run.id}-${run.steps.length}-${run.status}`} run={run} />
 
       {run.sensitive_requests.map((r) => (
         <SensitiveRequestView key={r.approval_id} request={r} agentName={run.agent_name} canManage={canManage} busy={busy} onDecide={onDecide} />
@@ -211,14 +215,15 @@ function SensitiveRequestView({ request: r, agentName, canManage, busy, onDecide
 
   if (r.status !== "pending") {
     return (
-      <p id={`approval-${r.approval_id}`} className="project-approval rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
-        Sensitive tool <code className="font-mono">{r.tool}</code>: <strong>{r.status}</strong> by {r.decided_by_name ?? "a manager"}.
+      <p id={`approval-${r.approval_id}`} data-decision={r.status} className="request-receipt project-approval rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+        <Icon name={r.status === "approved" ? "check" : "close"} size={15} /> Sensitive tool <code className="font-mono">{r.tool}</code>: <strong>{r.status}</strong> by {r.decided_by_name ?? "a manager"}.
         {r.reason ? ` Reason: “${r.reason}”.` : ""} {r.note}
       </p>
     );
   }
   return (
-    <div id={`approval-${r.approval_id}`} className="project-approval rounded-lg border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-amber-950">
+    <div id={`approval-${r.approval_id}`} className="request-gate project-approval rounded-lg border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-amber-950">
+      <div className="gate-heading"><span className="gate-icon"><Icon name="pause" size={13} /></span>Waiting for a manager</div>
       <p>
         <strong>{agentName ?? "The agent"}</strong> asked to use the sensitive tool <code className="font-mono">{r.tool}</code>.{" "}
         <strong>It was not executed.</strong> Sensitive tools always need a human decision.

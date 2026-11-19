@@ -204,7 +204,7 @@ function LessonCard({ lesson: l, highlighted, canArchive, busy, onArchive }: {
   return (
     <article
       id={`lesson-${l.id}`}
-      className={cx("rounded-xl border bg-white p-5 shadow-sm", highlighted ? "border-indigo-400 ring-2 ring-indigo-200" : "border-slate-200", l.archived && "opacity-70")}
+      className={cx("lesson-card rounded-xl border bg-white p-5 shadow-sm", highlighted ? "border-indigo-400 ring-2 ring-indigo-200" : "border-slate-200", l.archived && "opacity-70")}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
@@ -237,7 +237,11 @@ function LessonCard({ lesson: l, highlighted, canArchive, busy, onArchive }: {
         </ul>
       )}
       {l.matched_terms.length > 0 && (
-        <p className="mt-2 text-xs text-slate-500">Matched: {l.matched_terms.join(", ")} · relevance {l.score}</p>
+        <div className="lesson-matches">
+          <span>Matched terms</span>
+          {l.matched_terms.map((term) => <mark key={term}>{term}</mark>)}
+          <span>Relevance {l.score}</span>
+        </div>
       )}
 
       <details className="mt-3 rounded-lg border border-slate-200">
