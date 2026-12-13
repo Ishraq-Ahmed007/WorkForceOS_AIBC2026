@@ -1,8 +1,31 @@
-# WorkforceOS: Progress Log
+# WorkforceOS → AgentAxis AI: Progress Log
 
-_Last updated: 2026-11-18 (Day 3, after M13 and the release-readiness review)_
+_Last updated: 2026-12-13 (AgentAxis P4: accounts and workspace screens)_
 
 ## Current status
+**The project is now AgentAxis AI, a real product (not a demo)**: Slack/Discord-style workspaces with real accounts,
+invite keys, roles and plans, with Handover AI coming next. Plan and decisions: [docs/AGENTAXIS_ROADMAP.md](docs/AGENTAXIS_ROADMAP.md).
+
+| AgentAxis milestone | Status |
+|---|---|
+| P1/P2 backend: accounts, sessions, workspaces, invite keys, roles and permissions, plans, licence codes (`8bcfc96`) | ✅ Done |
+| P4 frontend: log in, sign up, welcome (join or create), account, Settings (workspace, members and invites, roles, plan), workspace switcher, permission-based pages | ✅ Done, browser-tested |
+| P3 Data section (what is stored, who can see it, export) | ⏳ Next |
+| P5–P7 leave, task steps, files, Handover AI engine and screens | ⏳ Planned |
+| P8–P10 Ollama (local, free) + RAG, assistant chat, MCP server and API tokens | ⏳ Planned |
+| P11 hardening and docs (README and demo docs still describe the old demo) | ⏳ Planned |
+
+- 239 backend tests pass; frontend lint, TypeScript check and production build pass.
+- P4 was tested in real Chrome (headless, scripted) against a throwaway database: 26 checks covering sign-up, creating a
+  workspace, a one-time invite key, joining with it (also typed in lower case), a used key being refused, role limits
+  (a Manager can't grant Admin), renaming a role on Free, applying a licence code (and refusing it a second time),
+  a custom role on Pro, giving it to a member, a wrong password, returning to the page asked for after logging in, and
+  the audit log entries. No browser errors and no server errors.
+- **The app now uses a new database, `backend/agentaxis.db`** (created 2026-12-13, empty, at revision `10ba21cede44`).
+  The old `workforceos.db` (`f0a4e7665e0b`) and `workforceos.browser-test.db` (`9bad84e2455e`) were not touched and
+  **won't work with the current code** (they predate accounts). See "How to run" below.
+
+### Earlier: the WorkforceOS demo (Day 1–3)
 **Day 3, M13 (full rehearsal) is complete. All 9 demo-script steps and the extra Manager, Employee and AI-agent checks passed in the browser on a freshly reset browser-test copy; no application bugs were found. Six script wording problems were fixed and re-tested ([docs/REHEARSAL.md](docs/REHEARSAL.md)). The browser-test copy is freshly reset and ready; its pre-rehearsal backup is kept.**
 
 **Release-readiness review (2026-11-18):** ready for a presenter-led **prototype** demo once the presenter has done one timed rehearsal; **not production-ready**. The review found two critical documentation problems, both now fixed (documentation only): the demo's start/restart commands lacked `--env-file browser-test.env` (on this machine they started the backend on the un-migrated original, so the demo would fail at step 1), and this file told readers to copy the original over the test copy.
@@ -480,6 +503,16 @@ _Last updated: 2026-11-18 (Day 3, after M13 and the release-readiness review)_
 - **Memory search uses a keyword ranker, not SQLite FTS5.** The plan named FTS5 with a LIKE fallback. M8 built `KeywordMemorySearch` behind the planned `MemorySearch` interface instead: portable to PostgreSQL, deterministic and explainable, and fast enough for demo-sized data. A full-text implementation can replace it later ([docs/MEMORY.md](docs/MEMORY.md)).
 
 ## Known issues / bugs
+- Notes from AgentAxis P4 (2026-12-13):
+  - **Fixed:** after logging in from `/login?next=/tasks` the app went to Home, because the page gate redirected a
+    signed-in user away from /login before the form could. The gate now does that redirect itself and honours `next`.
+  - **Changed:** deleting a role now needs a paid plan (it couldn't be recreated on Free). Renaming stays free.
+  - Next.js "instant navigation" validation is limited to pages that opt in (`next.config.ts`): every page waits for
+    the browser-side login check, so none can be instant by design.
+  - This Next.js keeps pages you leave mounted but hidden (React `<Activity>`), so the same form can be in the page
+    twice; browser tests must target visible elements.
+  - Not yet built: email verification and password reset (no email service is wired in), and a payment gateway
+    (plans are switched on with licence codes).
 - Notes from the first push to GitHub (2026-11-18, approved by the owner):
   - The repository `Ishraq-Ahmed007/WorkForceOS_AIBC2026` was empty. All 18 commits up to `568f787` were pushed to `main`; local `main` now tracks `origin/main`, and GitHub's `main` matched the local commit exactly.
   - **Before pushing, every version of every file in the history was scanned for secrets.** The only hits are intentional fakes in the tests (a fake `sk-test-…` key and the redaction-test strings) and a `SecretStr` type declaration. No `.env`, `browser-test.env` or database file was ever committed, and all commits use the GitHub no-reply email.
@@ -553,6 +586,10 @@ _Last updated: 2026-11-18 (Day 3, after M13 and the release-readiness review)_
 - There are no automated frontend tests yet. The frontend is covered by lint, type-check, build and manual browser checks.
 
 ## Next steps
+AgentAxis (see [docs/AGENTAXIS_ROADMAP.md](docs/AGENTAXIS_ROADMAP.md)): P3 Data section, then P5–P7 Handover AI.
+Installing Ollama and its models (P8) will be confirmed with the owner first.
+
+Older items from the demo phase:
 1. **Decide on migrating the original database** to `9bad84e2455e` (backup, rehearsal, apply; docs/MIGRATIONS.md).
 2. Presenter: record the fallback video and time a rehearsal against the 7-minute plan (docs/REHEARSAL.md, "Remaining for the presenter").
 3. Owner decision: when to delete `backend/workforceos.browser-test.before-rehearsal.db`.
@@ -561,7 +598,27 @@ _Last updated: 2026-11-18 (Day 3, after M13 and the release-readiness review)_
 
 ## How to run (current)
 
-### On the owner's machine (this one)
+### AgentAxis (from 2026-12-13)
+The backend's default database is the new `backend/agentaxis.db` (no `--env-file` needed). `.claude/launch.json`
+starts it the same way.
+```powershell
+cd backend
+.venv\Scripts\python -m alembic upgrade head          # only needed after pulling new migrations
+.venv\Scripts\python -m uvicorn app.main:app --port 8000   # terminal 1
+```
+```powershell
+cd frontend
+npm run dev                                           # terminal 2, then open http://localhost:3000
+```
+Open the app, **create an account**, then create a workspace. To add the two sample workspaces (Nova Software with
+`elena@nova-software.example` and `aisha@nova-software.example`, Orbit with `orbit@orbit-fintech.example`), run
+`.venv\Scripts\python -m app.seed --sample-password <a password you choose>` in `backend`.
+Licence codes for paid plans: `.venv\Scripts\python -m app.modules.plans.licences issue --plan pro --months 1`.
+
+The instructions below are from the demo phase. They start the old browser-test database, which the current code
+can't use.
+
+### On the owner's machine (demo phase)
 The original `backend\workforceos.db` is **not migrated** (owner approval pending). **Never run `alembic upgrade head`
 or `app.seed --reset` here without first setting `DATABASE_URL` to the browser-test copy**, and always start the
 backend with `--env-file browser-test.env`:
@@ -629,3 +686,5 @@ No database exists yet, so the README setup creates a new one: see the
 - `c67d2f9` docs: record full browser rehearsal and fix demo script wording (Day 3 M13)
 - `568f787` docs: fix demo startup to use browser-test.env and remove unsafe database copy (release review), the first commit pushed to GitHub (2026-11-18)
 - docs: record the first push to GitHub
+- `8bcfc96` feat: real accounts, workspaces, invite keys, roles and plans (AgentAxis P1/P2 backend)
+- feat: accounts and workspace screens: log in, sign up, invites, roles, plan (AgentAxis P4)

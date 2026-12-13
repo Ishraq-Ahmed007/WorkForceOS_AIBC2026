@@ -43,11 +43,11 @@ const PROPOSAL_STATUS: Record<string, { label: string; tone: Tone } | undefined>
 
 function ProjectContent() {
   const { id } = useParams<{ id: string }>();
-  const { me, demoUser } = useSession();
+  const { me, can } = useSession();
   const project = useApi<ProjectDetail>(`/api/projects/${id}`);
   const recs = useApi<ProjectProposals>(`/api/projects/${id}/proposals`);
 
-  const isManager = me?.user.role === "manager";
+  const isManager = can("projects.manage");
   const stage = recs.data?.pipeline_stage ?? "";
   const approval = recs.data?.approval ?? null;
   const awaiting = stage === "awaiting_approval" && approval?.status === "pending";
@@ -99,7 +99,7 @@ function ProjectContent() {
 
   const approve = () =>
     run(() =>
-      apiPost(`/api/projects/${id}/approve`, demoUser, {
+      apiPost(`/api/projects/${id}/approve`, {
         approval_id: approval!.id,
         overrides: open.filter(isOverride).map((t) => {
           const [candidate_type, candidate_id] = selected(t).split(":");
@@ -108,25 +108,25 @@ function ProjectContent() {
       }),
     );
   const reject = () =>
-    run(() => apiPost(`/api/projects/${id}/reject`, demoUser, { approval_id: approval!.id, reason: rejectReason.trim() }));
-  const rerun = () => run(() => apiPost(`/api/projects/${id}/allocate`, demoUser));
+    run(() => apiPost(`/api/projects/${id}/reject`, { approval_id: approval!.id, reason: rejectReason.trim() }));
+  const rerun = () => run(() => apiPost(`/api/projects/${id}/allocate`));
 
   // AI agent work (only after the assignments were approved)
   const canManageWork = isManager && p.pipeline_stage === "execute";
   const agentTasks = p.tasks.filter((t) => t.assignee_type === "agent");
   const readyAgentTasks = agentTasks.filter((t) => t.status === "todo");
-  const runAgent = (taskId: number) => run(() => apiPost(`/api/tasks/${taskId}/run-agent`, demoUser));
-  const runAll = () => run(() => apiPost(`/api/projects/${id}/execute`, demoUser));
+  const runAgent = (taskId: number) => run(() => apiPost(`/api/tasks/${taskId}/run-agent`));
+  const runAll = () => run(() => apiPost(`/api/projects/${id}/execute`));
   const decideSensitive = (approvalId: number, decision: "approve" | "reject", reason?: string) =>
-    run(() => apiPost(`/api/approvals/${approvalId}/decide`, demoUser, { decision, ...(reason ? { reason } : {}) }));
+    run(() => apiPost(`/api/approvals/${approvalId}/decide`, { decision, ...(reason ? { reason } : {}) }));
 
   // People's work: start, submit for review, and a manager's review
   const taskHandlers: TaskActionHandlers = {
-    onStart: (taskId) => run(() => apiPost(`/api/tasks/${taskId}/start`, demoUser)),
-    onSubmit: (taskId, note) => run(() => apiPost(`/api/tasks/${taskId}/submit`, demoUser, note ? { note } : {})),
+    onStart: (taskId) => run(() => apiPost(`/api/tasks/${taskId}/start`)),
+    onSubmit: (taskId, note) => run(() => apiPost(`/api/tasks/${taskId}/submit`, note ? { note } : {})),
     onReview: (taskId, review) =>
       run(() =>
-        apiPost(`/api/tasks/${taskId}/review`, demoUser, reviewBody(review)),
+        apiPost(`/api/tasks/${taskId}/review`, reviewBody(review)),
       ),
   };
 
@@ -233,7 +233,7 @@ function ProjectContent() {
               )}
             </div>
           )}
-          {!isManager && awaiting && <p className="mt-2 text-xs text-slate-600">Only managers can approve or reject.</p>}
+          {!isManager && awaiting && <p className="mt-2 text-xs text-slate-600">Only people who manage projects can approve or reject.</p>}
           {canRerun && (
             <div className="mt-3">
               <Button variant="secondary" onClick={rerun} disabled={busy}>
@@ -260,7 +260,7 @@ function ProjectContent() {
               </Button>
             </div>
           )}
-          {!isManager && readyAgentTasks.length > 0 && <p className="mt-2 text-xs text-slate-600">Only managers can start AI agents.</p>}
+          {!isManager && readyAgentTasks.length > 0 && <p className="mt-2 text-xs text-slate-600">Only people who manage projects can start AI agents.</p>}
         </section>
       )}
 
@@ -292,8 +292,8 @@ function ProjectContent() {
                       handlers={taskHandlers}
                     />
                   }
-                  onEvaluate={isManager ? () => run(() => apiPost(`/api/tasks/${t.task_id}/evaluate`, demoUser)) : undefined}
-                  onCreateLesson={isManager ? () => run(() => apiPost(`/api/tasks/${t.task_id}/lesson`, demoUser)) : undefined}
+                  onEvaluate={can("evaluations.manage") ? () => run(() => apiPost(`/api/tasks/${t.task_id}/evaluate`)) : undefined}
+                  onCreateLesson={can("memory.manage") ? () => run(() => apiPost(`/api/tasks/${t.task_id}/lesson`)) : undefined}
                   onRunAgent={() => runAgent(t.task_id)}
                   onDecide={decideSensitive}
                 />

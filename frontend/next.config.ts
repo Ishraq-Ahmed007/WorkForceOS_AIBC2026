@@ -4,6 +4,12 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    // Every page waits for the login check (done in the browser by the app shell)
+    // before it shows, so no page can be "instant" by design. Validate only pages
+    // that opt in with `export const instant = true`.
+    instantInsights: { validationLevel: "manual-warning" },
+  },
   turbopack: {
     rules: {
       "*.css": {
@@ -11,6 +17,12 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  // The browser talks to the API through this app (same origin), so the login
+  // cookie never has to cross sites. API_URL is where the FastAPI server runs.
+  rewrites() {
+    const api = (process.env.API_URL ?? "http://localhost:8000").replace(/\/$/, "");
+    return [{ source: "/api/:path*", destination: `${api}/api/:path*` }];
   },
   // Basic security headers for every page. (A strict Content-Security-Policy is
   // not set yet: Next.js needs inline scripts; see docs/SECURITY_REVIEW.md.)

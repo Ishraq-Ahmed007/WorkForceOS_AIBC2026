@@ -1,71 +1,111 @@
 "use client";
 
-// Holds the current demo user (Manager / Employee) and their /api/me data.
-// The choice is remembered in localStorage only as a convenience.
+// The logged-in account, its workspaces and the active workspace's /api/me.
+//
+// status:
+//   loading       first check still running
+//   anonymous     not logged in (the shell sends people to /login)
+//   no-workspace  logged in, but no workspace chosen yet (the shell sends people to /welcome)
+//   ready         logged in, inside a workspace
+//   offline       the server can't be reached
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
-import { ApiError, apiGet } from "@/lib/api";
-import type { DemoUserKey, Me } from "@/lib/types";
+import { ApiError, UNAUTHORIZED_EVENT, apiGet, apiPost } from "@/lib/api";
+import type { Me, SessionInfo } from "@/lib/types";
 
-const STORAGE_KEY = "workforceos.demoUser";
+export type SessionStatus = "loading" | "anonymous" | "no-workspace" | "ready" | "offline";
 
 interface Session {
-  demoUser: DemoUserKey;
-  setDemoUser: (key: DemoUserKey) => void;
+  status: SessionStatus;
+  session: SessionInfo | null;
   me: Me | null;
+  /** The active workspace's id, or null. Data hooks reload when it changes. */
+  workspaceId: number | null;
   error: string | null;
+  /** True if the member holds this permission in the active workspace (owners hold all). */
+  can: (permission: string) => boolean;
+  /** Re-read the session (after logging in, joining or creating a workspace). */
+  refresh: () => Promise<void>;
+  switchWorkspace: (id: number) => Promise<void>;
+  logout: () => Promise<void>;
 }
 
 const SessionContext = createContext<Session | null>(null);
 
-function readStoredUser(): DemoUserKey {
-  try {
-    const value = window.localStorage.getItem(STORAGE_KEY);
-    return value === "employee" ? "employee" : "manager";
-  } catch {
-    return "manager";
-  }
-}
-
 export function SessionProvider({ children }: { children: React.ReactNode }) {
-  const [demoUser, setDemoUserState] = useState<DemoUserKey>("manager");
+  const [status, setStatus] = useState<SessionStatus>("loading");
+  const [session, setSession] = useState<SessionInfo | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Restore the remembered user after the first render (localStorage is browser-only).
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDemoUserState(readStoredUser());
-  }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    apiGet<Me>("/api/me", demoUser, controller.signal)
-      .then((data) => {
-        setMe(data);
-        setError(null);
-      })
-      .catch((err) => {
-        if (err.name === "AbortError") return;
-        setMe(null);
-        setError(err instanceof ApiError ? err.message : String(err));
-      });
-    return () => controller.abort();
-  }, [demoUser]);
-
-  const setDemoUser = useCallback((key: DemoUserKey) => {
-    setDemoUserState(key);
+  const refresh = useCallback(async () => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, key);
-    } catch {
-      /* storage unavailable: the choice just won't be remembered */
+      const s = await apiGet<SessionInfo>("/api/auth/me");
+      setSession(s);
+      setError(null);
+      if (s.active_workspace_id === null) {
+        setMe(null);
+        setStatus("no-workspace");
+        return;
+      }
+      const m = await apiGet<Me>("/api/me");
+      setMe(m);
+      setStatus("ready");
+    } catch (err) {
+      const e = err instanceof ApiError ? err : new ApiError(String(err), 0);
+      if (e.status === 401) {
+        setSession(null);
+        setMe(null);
+        setStatus("anonymous");
+      } else if (e.status === 403) {
+        setMe(null);
+        setStatus("no-workspace");
+      } else {
+        setError(e.message);
+        setStatus("offline");
+      }
     }
   }, []);
 
-  return (
-    <SessionContext.Provider value={{ demoUser, setDemoUser, me, error }}>{children}</SessionContext.Provider>
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void refresh();
+    const onUnauthorized = () => {
+      setSession(null);
+      setMe(null);
+      setStatus("anonymous");
+    };
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+  }, [refresh]);
+
+  const switchWorkspace = useCallback(async (id: number) => {
+    await apiPost(`/api/workspaces/${id}/switch`);
+    await refresh();
+  }, [refresh]);
+
+  const logout = useCallback(async () => {
+    try {
+      await apiPost("/api/auth/logout");
+    } finally {
+      setSession(null);
+      setMe(null);
+      setStatus("anonymous");
+    }
+  }, []);
+
+  const can = useCallback(
+    (permission: string) => !!me && (me.user.is_owner || me.user.permissions.includes(permission)),
+    [me],
   );
+
+  const value = useMemo<Session>(() => ({
+    status, session, me, error, can, refresh, switchWorkspace, logout,
+    workspaceId: status === "ready" ? (me?.organization.id ?? null) : null,
+  }), [status, session, me, error, can, refresh, switchWorkspace, logout]);
+
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 
 export function useSession(): Session {

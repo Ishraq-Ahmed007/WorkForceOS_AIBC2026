@@ -25,6 +25,8 @@ Ollama (local) ◄── chat + embeddings
 ## Milestones
 Each milestone is finished only when its tests pass, and it is committed locally.
 
+**Progress (2026-12-13):** P1, P2 and P4 are done. The Data page arrives with P3 and the AI settings tab with P8.
+
 | # | Milestone | What you get |
 |---|---|---|
 | P1 | **Accounts and workspaces** | Sign up / log in with email and password (hashed), sessions, create a workspace, switch workspaces, join with a manager's unique invite key, Discord-style roles with permissions, member management. The demo user switcher is removed. |
@@ -39,7 +41,7 @@ Each milestone is finished only when its tests pass, and it is committed locally
 | P10 | **MCP server and API tokens** | The same tools over MCP (stdio and HTTP), personal API tokens tied to the member's permissions (paid plans). |
 | P11 | **Hardening and docs** | Security review, browser test of the whole flow, README rewrite. |
 
-## Default plans (placeholders, easy to change in `backend/app/plans/catalog.py`)
+## Default plans (placeholders, easy to change in `backend/app/modules/plans/catalog.py`)
 | | Free | Pro (BDT 3,000/month) | Business |
 |---|---|---|---|
 | Members | 5 | 15 | 50 |

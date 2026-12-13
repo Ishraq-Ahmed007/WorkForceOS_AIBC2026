@@ -1,12 +1,118 @@
 // Response shapes of the FastAPI backend (see backend/app/modules/*).
 
-export type DemoUserKey = "manager" | "employee";
+// ------------------------------------------------------------ accounts & workspaces
+export interface AccountInfo {
+  id: number;
+  email: string;
+  name: string;
+}
 
+export interface WorkspaceSummary {
+  id: number;
+  name: string;
+  slug: string | null;
+  is_owner: boolean;
+  member_id: number;
+  plan: string;
+}
+
+/** GET /api/auth/me: the logged-in account and its workspaces. */
+export interface SessionInfo {
+  account: AccountInfo;
+  workspaces: WorkspaceSummary[];
+  active_workspace_id: number | null;
+}
+
+/** GET /api/me: the caller inside the active workspace. */
 export interface Me {
-  user: { id: number; name: string; role: "manager" | "employee"; employee_id: number | null };
-  organization: { id: number; name: string; industry_package: string };
+  user: {
+    id: number;
+    name: string;
+    email: string | null;
+    employee_id: number | null;
+    is_owner: boolean;
+    permissions: string[];
+  };
+  organization: { id: number; name: string; slug: string | null; industry_package: string };
+  plan: { key: string; name: string; features: Record<string, boolean> };
   demo_ai_mode: boolean;
   ai: AIStatus;
+}
+
+export interface WorkspaceInfo {
+  id: number;
+  name: string;
+  slug: string | null;
+  created_at: string;
+  owner_name: string;
+  member_count: number;
+  you: { member_id: number; is_owner: boolean; permissions: string[] };
+}
+
+export interface PermissionInfo {
+  name: string;
+  description: string;
+}
+
+export interface RoleInfo {
+  id: number;
+  name: string;
+  color: string;
+  permissions: string[];
+  position: number;
+  is_default: boolean;
+  member_count: number;
+}
+
+export interface MemberInfo {
+  id: number;
+  name: string;
+  email: string | null;
+  title: string | null;
+  department: string | null;
+  employee_id: number | null;
+  is_owner: boolean;
+  status: "active" | "removed";
+  joined_at: string;
+  roles: RoleInfo[];
+}
+
+export interface InviteInfo {
+  id: number;
+  hint: string;
+  note: string;
+  roles: string[];
+  employee_id: number | null;
+  employee_name: string | null;
+  title: string | null;
+  department_id: number | null;
+  max_uses: number;
+  uses: number;
+  expires_at: string;
+  created_at: string;
+  created_by: string;
+  state: "active" | "used" | "expired" | "revoked";
+  code?: string; // only right after creating it
+}
+
+export interface PlanInfo {
+  key: string;
+  name: string;
+  price_bdt_month: number;
+  summary: string;
+  limits: Record<string, number | null>;
+  features: Record<string, boolean>;
+}
+
+export interface PlanStatus {
+  plan: PlanInfo;
+  subscribed_plan: string;
+  period_end: string | null;
+  expired: boolean;
+  usage: { key: string; label: string; used: number; limit: number | null }[];
+  catalog: PlanInfo[];
+  limit_labels: Record<string, string>;
+  feature_labels: Record<string, string>;
 }
 
 export interface AIStatus {

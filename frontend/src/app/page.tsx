@@ -14,14 +14,14 @@ function formatAction(action: string) {
 }
 
 export default function DashboardPage() {
-  const { me } = useSession();
+  const { me, can } = useSession();
   const { data, error, loading } = useApi<Dashboard>("/api/dashboard");
 
   if (error) return <ErrorState error={error} />;
   if (loading || !data) return <LoadingState />;
 
   const k = data.kpis;
-  const isManager = me?.user.role === "manager";
+  const isManager = can("projects.manage");
 
   return (
     <>

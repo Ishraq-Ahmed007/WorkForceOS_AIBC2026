@@ -293,6 +293,8 @@ def test_custom_roles_need_a_paid_plan_and_follow_the_rules(browser, session_fac
     owner = make_workspace(browser)
     res = owner.post("/api/roles", json={"name": "Editors", "permissions": ["tasks.review"]})
     assert res.status_code == 402 and "Free plan" in res.json()["detail"]
+    manager_role = next(r for r in owner.get("/api/roles").json() if r["name"] == "Manager")
+    assert owner.delete(f"/api/roles/{manager_role['id']}").status_code == 402  # couldn't be recreated on Free
     owner.post("/api/plan/redeem", json={"code": licence(session_factory)})
     role = owner.post("/api/roles", json={"name": "Editors", "color": "#0f766e", "permissions": ["tasks.review"]})
     assert role.status_code == 201

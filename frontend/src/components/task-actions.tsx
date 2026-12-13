@@ -52,7 +52,7 @@ export function TaskActions({ task, me, canWork, busy, handlers }: {
   const [note, setNote] = useState("");
   if (!me || !canWork || !task.assignee_type) return null;
 
-  const isManager = me.user.role === "manager";
+  const isManager = me.user.is_owner || me.user.permissions.includes("tasks.review");
   const isAssignee = task.assignee_type === "human" && me.user.employee_id === task.assignee_id;
   const mayWork = task.assignee_type === "human" && (isAssignee || isManager);
   const behalf = mayWork && !isAssignee ? ` on behalf of ${task.assignee_name ?? "the assignee"}` : "";
@@ -98,7 +98,7 @@ export function TaskActions({ task, me, canWork, busy, handlers }: {
     if (isManager && !isAssignee) return <ReviewForm task={task} busy={busy} onReview={handlers.onReview} />;
     return (
       <p className="text-xs text-slate-500">
-        {isManager ? "You can't review your own work. Another manager has to review it." : "Waiting for a manager's review."}
+        {isManager ? "You can't review your own work. Someone else has to review it." : "Waiting for a review."}
       </p>
     );
   }

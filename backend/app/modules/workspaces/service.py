@@ -398,6 +398,10 @@ def delete_role(db: Session, ctx: RequestContext, role_id: int) -> None:
     if role.is_default:
         raise _err(409, "The default role (given to people who join) can't be deleted.")
     _check_can_grant(ctx, set(role.permissions))
+    # a deleted role can only be recreated with custom roles, so deleting needs them too
+    from app.modules.plans import service as plans
+
+    plans.require_feature(db, ctx.org_id, "custom_roles")
     members = db.scalar(select(func.count()).select_from(MemberRole).where(MemberRole.role_id == role.id)) or 0
     db.execute(delete(MemberRole).where(MemberRole.role_id == role.id))
     for invite in db.scalars(select(Invite).where(Invite.org_id == ctx.org_id)):

@@ -13,19 +13,19 @@ export interface ApiState<T> {
   reload: () => void;
 }
 
-/** Fetch `path` as the current demo user. Re-fetches when the path or user changes. Pass null to skip. */
+/** Fetch `path` in the active workspace. Re-fetches when the path or workspace changes. Pass null to skip. */
 export function useApi<T>(path: string | null): ApiState<T> {
-  const { demoUser } = useSession();
+  const { workspaceId } = useSession();
   const [state, setState] = useState<Omit<ApiState<T>, "reload">>({ data: null, error: null, loading: true });
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick((t) => t + 1), []);
 
   useEffect(() => {
-    if (!path) return;
+    if (!path || workspaceId === null) return;
     const controller = new AbortController();
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setState((s) => ({ ...s, loading: true, error: null }));
-    apiGet<T>(path, demoUser, controller.signal)
+    apiGet<T>(path, controller.signal)
       .then((data) => setState({ data, error: null, loading: false }))
       .catch((err) => {
         if (err.name === "AbortError") return;
@@ -33,7 +33,7 @@ export function useApi<T>(path: string | null): ApiState<T> {
         setState({ data: null, error, loading: false });
       });
     return () => controller.abort();
-  }, [path, demoUser, tick]);
+  }, [path, workspaceId, tick]);
 
   return { ...state, reload };
 }

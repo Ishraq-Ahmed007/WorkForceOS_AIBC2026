@@ -27,19 +27,19 @@ const DIMENSION_LABELS: Record<string, string> = {
 };
 
 export default function EvaluationsPage() {
-  const { me, demoUser } = useSession();
+  const { me, can } = useSession();
   const [pendingOnly, setPendingOnly] = useState(false);
   const evaluations = useApi<Evaluation[]>(me ? `/api/evaluations${pendingOnly ? "?review_status=pending_review" : ""}` : null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const isManager = me?.user.role === "manager";
+  const isManager = can("evaluations.manage");
 
   async function decide(id: number, body: Record<string, unknown>) {
     if (busy) return;
     setBusy(true);
     setActionError(null);
     try {
-      await apiPost(`/api/evaluations/${id}/review`, demoUser, body);
+      await apiPost(`/api/evaluations/${id}/review`, body);
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : String(err));
     } finally {
@@ -75,7 +75,7 @@ export default function EvaluationsPage() {
       <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
         <strong>Recommendations only, not automated employment decisions.</strong> Each evaluation covers one task. It never
         uses output length, speed or personal attributes, and it says “insufficient evidence” instead of guessing.{" "}
-        {isManager ? "A manager must review every evaluation." : "You see evaluations of your own work and of AI agents."}
+        {isManager ? "Someone who manages evaluations must review every one." : "You see evaluations of your own work and of AI agents."}
       </p>
 
       {actionError && (

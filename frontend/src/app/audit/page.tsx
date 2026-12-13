@@ -37,8 +37,8 @@ interface Filters {
 const EMPTY: Filters = { area: "", actor: "", project: "", from: "", to: "", q: "" };
 
 export default function AuditPageView() {
-  const { me } = useSession();
-  const isManager = me?.user.role === "manager";
+  const { me, can } = useSession();
+  const isManager = can("audit.view");
   const [filters, setFilters] = useState<Filters>(EMPTY);
   const [draft, setDraft] = useState("");
   const [page, setPage] = useState(0);

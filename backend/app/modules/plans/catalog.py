@@ -22,7 +22,7 @@ LIMIT_LABELS = {
     "active_projects": "Active projects",
     "ai_actions_per_month": "AI actions per month",
     "handovers_per_month": "Handovers per month",
-    "storage_mb": "File storage (MB)",
+    "storage_mb": "File storage",
 }
 FEATURE_LABELS = {
     "custom_roles": "Custom roles and permissions",

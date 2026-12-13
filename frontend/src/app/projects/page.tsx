@@ -10,9 +10,9 @@ import type { ProjectSummary } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
 
 export default function ProjectsPage() {
-  const { me } = useSession();
+  const { me, can } = useSession();
   const { data, error, loading } = useApi<ProjectSummary[]>("/api/projects");
-  const isManager = me?.user.role === "manager";
+  const isManager = can("projects.manage");
 
   return (
     <>

@@ -3,6 +3,10 @@
 import type { ApiError } from "@/lib/api";
 import type { AvailabilityLabel } from "@/lib/types";
 
+/** Text inputs, selects and text areas share this look. */
+export const inputClass =
+  "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200";
+
 export function cx(...classes: (string | false | null | undefined)[]) {
   return classes.filter(Boolean).join(" ");
 }

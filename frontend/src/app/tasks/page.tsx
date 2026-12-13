@@ -21,8 +21,8 @@ const COLUMNS = [
 ];
 
 export default function TasksPage() {
-  const { me, demoUser } = useSession();
-  const isManager = me?.user.role === "manager";
+  const { me, can } = useSession();
+  const isManager = can("tasks.review");
   // Employees start on their own tasks, managers on everything. null = not chosen yet.
   const [mineChoice, setMineChoice] = useState<boolean | null>(null);
   const mine = mineChoice ?? (me ? !isManager : false);
@@ -45,11 +45,11 @@ export default function TasksPage() {
   }
 
   const handlers: TaskActionHandlers = {
-    onStart: (taskId) => run(() => apiPost(`/api/tasks/${taskId}/start`, demoUser)),
-    onSubmit: (taskId, note) => run(() => apiPost(`/api/tasks/${taskId}/submit`, demoUser, note ? { note } : {})),
+    onStart: (taskId) => run(() => apiPost(`/api/tasks/${taskId}/start`)),
+    onSubmit: (taskId, note) => run(() => apiPost(`/api/tasks/${taskId}/submit`, note ? { note } : {})),
     onReview: (taskId, review) =>
       run(() =>
-        apiPost(`/api/tasks/${taskId}/review`, demoUser, reviewBody(review)),
+        apiPost(`/api/tasks/${taskId}/review`, reviewBody(review)),
       ),
   };
 
@@ -101,7 +101,7 @@ export default function TasksPage() {
                 <div className="space-y-3">
                   {items.length === 0 && <p className="px-1 py-4 text-center text-xs text-slate-400">Nothing here</p>}
                   {items.map((t) => (
-                    <TaskCard key={t.id} task={t} me={me} isManager={!!isManager} busy={busy} handlers={handlers} />
+                    <TaskCard key={t.id} task={t} me={me} canRunAgents={can("projects.manage")} busy={busy} handlers={handlers} />
                   ))}
                 </div>
               </section>
@@ -113,10 +113,10 @@ export default function TasksPage() {
   );
 }
 
-function TaskCard({ task: t, me, isManager, busy, handlers }: {
+function TaskCard({ task: t, me, canRunAgents, busy, handlers }: {
   task: TaskBoardItem;
   me: ReturnType<typeof useSession>["me"];
-  isManager: boolean;
+  canRunAgents: boolean;
   busy: boolean;
   handlers: TaskActionHandlers;
 }) {
@@ -139,7 +139,7 @@ function TaskCard({ task: t, me, isManager, busy, handlers }: {
       </div>
       <div className="mt-3 empty:hidden">
         <TaskActions task={t} me={me} canWork={canWork} busy={busy} handlers={handlers} />
-        {isAgent && isManager && canWork && t.status === "todo" && (
+        {isAgent && canRunAgents && canWork && t.status === "todo" && (
           <Link href={`/projects/${t.project_id}`} className="text-xs text-indigo-700 hover:underline">
             Run the AI agent from the project page
           </Link>

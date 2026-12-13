@@ -35,8 +35,8 @@ interface Filters {
 const EMPTY: Filters = { q: "", project: "", skill: "", from: "", to: "", archived: false };
 
 function MemoryContent() {
-  const { me, demoUser } = useSession();
-  const isManager = me?.user.role === "manager";
+  const { me, can } = useSession();
+  const isManager = can("memory.manage");
   const highlight = Number(useSearchParams().get("lesson")) || null;
   const [draft, setDraft] = useState("");
   const [filters, setFilters] = useState<Filters>(EMPTY);
@@ -75,7 +75,7 @@ function MemoryContent() {
     setBusy(true);
     setActionError(null);
     try {
-      await apiPost(`/api/memory/${id}/${archived ? "restore" : "archive"}`, demoUser, { reason });
+      await apiPost(`/api/memory/${id}/${archived ? "restore" : "archive"}`, { reason });
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : String(err));
     } finally {

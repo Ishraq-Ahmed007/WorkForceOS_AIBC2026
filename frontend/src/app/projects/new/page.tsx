@@ -13,14 +13,14 @@ const EXAMPLE = "Build a customer feedback portal with login and analytics by Fr
 
 export default function NewProjectPage() {
   const router = useRouter();
-  const { me, demoUser } = useSession();
+  const { me, can } = useSession();
   const [goal, setGoal] = useState("");
   const [title, setTitle] = useState("");
   const [deadline, setDeadline] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const isManager = me?.user.role === "manager";
+  const isManager = can("projects.manage");
   const tooShort = goal.trim().length < 10;
 
   async function submit(e: React.FormEvent) {
@@ -29,7 +29,7 @@ export default function NewProjectPage() {
     setBusy(true);
     setError(null);
     try {
-      const project = await apiPost<ProjectDetail>("/api/projects", demoUser, {
+      const project = await apiPost<ProjectDetail>("/api/projects", {
         goal_text: goal.trim(),
         ...(title.trim() ? { title: title.trim() } : {}),
         ...(deadline ? { deadline } : {}),
