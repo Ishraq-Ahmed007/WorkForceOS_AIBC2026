@@ -761,4 +761,4 @@ No database exists yet, so the README setup creates a new one: see the
 - `8bcfc96` feat: real accounts, workspaces, invite keys, roles and plans (AgentAxis P1/P2 backend)
 - `143d5a2` feat: accounts and workspace screens: log in, sign up, invites, roles, plan (AgentAxis P4)
 - `ebb0111` refactor: clean up to the proposal's idea: remove AI agents, approvals, evaluations and the planner (AgentAxis R1)
-- refactor: remove every remaining trace of AI agents (AgentAxis R1 follow-up)
+- `a3768af` refactor: remove every remaining trace of AI agents (AgentAxis R1 follow-up)
