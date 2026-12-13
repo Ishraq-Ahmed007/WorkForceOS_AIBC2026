@@ -14,7 +14,7 @@ in **[docs/AgentAxis_AI_Structure.pdf](docs/AgentAxis_AI_Structure.pdf)** (sourc
 |---|---|
 | P1/P2 backend: accounts, sessions, workspaces, invite keys, roles and permissions, plans, licence codes (`8bcfc96`) | ✅ Done |
 | P4 frontend: log in, sign up, welcome (join or create), account, Settings (workspace, members and invites, roles, plan), workspace switcher, permission-based pages (`143d5a2`) | ✅ Done, browser-tested |
-| R1 clean-up: remove the WorkforceOS parts that don't fit the proposal; projects take tasks added by hand until PromiseDesk lands | ✅ Done, browser-tested |
+| R1 clean-up: remove the WorkforceOS parts that don't fit the proposal; projects take tasks added by hand until PromiseDesk lands (`ebb0111`) | ✅ Done, browser-tested |
 | R2 frontend redesign: design system, motion and page transitions, command palette, dark mode, toasts | ⏳ Next |
 | R3 onward (PromiseDesk, ChangeRelay, Handover AI, Data section, local Ollama + RAG, assistant chat): see the structure PDF | ⏳ Planned |
 
@@ -742,4 +742,4 @@ No database exists yet, so the README setup creates a new one: see the
 - docs: record the first push to GitHub
 - `8bcfc96` feat: real accounts, workspaces, invite keys, roles and plans (AgentAxis P1/P2 backend)
 - `143d5a2` feat: accounts and workspace screens: log in, sign up, invites, roles, plan (AgentAxis P4)
-- refactor: clean up to the proposal's idea: remove AI agents, approvals, evaluations and the planner (AgentAxis R1)
+- `ebb0111` refactor: clean up to the proposal's idea: remove AI agents, approvals, evaluations and the planner (AgentAxis R1)
