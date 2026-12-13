@@ -27,8 +27,7 @@ def resolve_sqlite_url(url: str) -> str:
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", extra="ignore")
 
-    # A NEW database file for the AgentAxis product. The old demo databases
-    # (workforceos*.db) are left untouched.
+    # The AgentAxis product database (relative paths resolve to backend/).
     database_url: str = "sqlite:///./agentaxis.db"
 
     # "demo" = the built-in rules (no language model). A free, local Ollama

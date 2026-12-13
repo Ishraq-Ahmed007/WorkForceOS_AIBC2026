@@ -103,7 +103,7 @@ The owner asked why `localhost:3000` opened straight into their workspace instea
   the audit log entries. No browser errors and no server errors.
 - **The app uses a new database, `backend/agentaxis.db`** (created 2026-12-13, at revision `10ba21cede44`).
   The old `workforceos.db` (`f0a4e7665e0b`) and `workforceos.browser-test.db` (`9bad84e2455e`) were not touched and
-  **won't work with the current code** (they predate accounts). Deleting them is the owner's decision.
+  **won't work with the current code** (they predate accounts). They and their backups were deleted on 2026-12-13 with the owner's approval.
 
 ### Earlier: the WorkforceOS demo (Day 1–3)
 > This section and the ones below are the history of the old demo. Some of what they describe (AI agents, approvals,
@@ -116,7 +116,9 @@ The owner asked why `localhost:3000` opened straight into their workspace instea
 
 **On GitHub since 2026-11-18:** <https://github.com/Ishraq-Ahmed007/WorkForceOS_AIBC2026> (`main`). The history was scanned for secrets before pushing; databases and `.env` files are not in the repository.
 
-> ⚠️ **The original `backend/workforceos.db` is still at revision `f0a4e7665e0b`** and has not been migrated (owner approval pending). The code now expects `9bad84e2455e`, so run the app against the browser-test copy until the original is migrated. See [docs/MIGRATIONS.md](docs/MIGRATIONS.md).
+> _History: the old databases mentioned in this section were deleted on 2026-12-13 with the owner's approval._
+>
+> ⚠️ **The original `backend/workforceos.db` was still at revision `f0a4e7665e0b`** and has not been migrated (owner approval pending). The code now expects `9bad84e2455e`, so run the app against the browser-test copy until the original is migrated. See [docs/MIGRATIONS.md](docs/MIGRATIONS.md).
 - Day 1 delivered the backend (foundation, schema, seed, safe reset, read APIs) and the first frontend pages.
 - M1 added a provider-independent AI layer that runs fully offline in Demo AI mode.
 - M2 turns a manager's goal into a saved project with **unassigned** tasks, using keyword/template matching that is clearly labelled as not a language model.
@@ -149,14 +151,14 @@ The owner asked why `localhost:3000` opened straight into their workspace instea
 | Day 2 M6: task workflow, manager reviews, task board, project completion | ✅ Done |
 | Day 3 M7: evidence-based evaluations with manager review | ✅ Done |
 | Day 3 M8: organizational memory (lessons, search, agents learn) + migration `9bad84e2455e` | ✅ Done |
-| Migrate the original `workforceos.db` to `9bad84e2455e` | 🔒 Needs the owner's separate approval |
+| Migrate the original `workforceos.db` to `9bad84e2455e` | 🗑️ Not needed: the old database was deleted (2026-12-13, owner approved) |
 | Day 3 M9: audit log page (managers only) + private activity hidden from employees | ✅ Done |
 | Day 3 M10: security, isolation, permissions and error-handling review | ✅ Done |
 | Day 3 M11: README (Windows setup), AI providers doc, link check, fresh-clone test | ✅ Done |
 | Day 3 M12: demo script (verified on a fresh throwaway database) | ✅ Done |
 | Day 3 M13: full browser rehearsal, script fixes, screenshots | ✅ Done |
 | Fallback screen recording + timed human rehearsal | ⏳ Presenter (can't be done by the assistant) |
-| Delete `workforceos.browser-test.before-rehearsal.db` | 🔒 Kept until the owner approves |
+| Delete `workforceos.browser-test.before-rehearsal.db` | ✅ Deleted 2026-12-13 with the other old databases (owner approved) |
 | Real LLM provider integration | 🔒 Needs explicit owner approval (no paid/external calls until then) |
 
 ## Completed features
@@ -666,7 +668,7 @@ The owner asked why `localhost:3000` opened straight into their workspace instea
 - Fixed during Day 2 M3: the first version recommended Priya for "Implement backend services" at **120%** of Priya's capacity, because Priya's score was 0.010 higher than Diego's (60%). Over-capacity candidates are now ranked after everyone with room.
 - Windows PowerShell 5.1's `Invoke-RestMethod` garbles accented names (e.g. "TomÃ¡s") because the JSON response doesn't state a charset. The API sends correct UTF-8 (verified), and browsers read JSON as UTF-8. This is a display issue only.
 - SQLite may reuse the ids of deleted rows. Re-allocation therefore checks for duplicates by (task, rank), not by id.
-- `.claude/launch.json` (committed) loads `backend/browser-test.env` (git-ignored, local only). On a fresh clone, create that file and the test database with the verified recipe in "Browser testing" below (never by copying `workforceos.db`). The normal `uvicorn` command is unaffected.
+- `.claude/launch.json` (committed) starts the backend with its default database, `backend/agentaxis.db`. (In the demo phase it loaded `backend/browser-test.env`; that file now points at a database that was deleted and is no longer used.)
 - Fixed in Day 2 M1: "Demo AI mode" misreported when `LLM_PROVIDER` named a real provider without a key.
 - Found in Day 2 M1: the backend preview left from Day 1 was reading the real database. It had served only read requests (hash and row counts unchanged). It was stopped and replaced by the browser-test setup.
 - Fixed on Day 1:
@@ -683,9 +685,8 @@ The owner asked why `localhost:3000` opened straight into their workspace instea
 1. **R2 frontend redesign, the rest** (next): carry the landing page's look into the app — design system, motion and
    page transitions, command palette, dark mode, toasts. Only free libraries.
 2. R3 onward in the order of [docs/AgentAxis_AI_Structure.pdf](docs/AgentAxis_AI_Structure.pdf).
-3. Owner decisions waiting:
-   - delete the old `workforceos.db`, `workforceos.browser-test.db` and `workforceos.browser-test.before-rehearsal.db`;
-   - installing Ollama and its models (asked before it happens).
+3. Owner decision waiting: installing Ollama and its models (asked before it happens). (The old `workforceos*.db`
+   databases were deleted on 2026-12-13 with the owner's approval.)
 4. Code hardening (needs a separate go-ahead): make `/api/health` and startup report a database at the wrong
    migration revision.
 
@@ -710,56 +711,17 @@ Open the app, **create an account**, then create a workspace. To add the two sam
 `.venv\Scripts\python -m app.seed --sample-password <a password you choose>` in `backend`.
 Licence codes for paid plans: `.venv\Scripts\python -m app.modules.plans.licences issue --plan pro --months 1`.
 
-The instructions below are from the demo phase. They start the old browser-test database, which the current code
-can't use.
+### Browser testing (throwaway database, never `agentaxis.db`)
+Browser checks run on spare ports against a new database that is thrown away afterwards:
+1. In `backend`, with `$env:DATABASE_URL = "sqlite:///<a scratch folder>/e2e.db"`: run
+   `.venv\Scripts\python -m alembic upgrade head`, then `.venv\Scripts\python -m app.seed --sample-password <a password>`.
+2. Start the backend on port 8100 with the same `DATABASE_URL` and `FRONTEND_ORIGIN=http://localhost:3100`.
+3. In `frontend`: `$env:API_URL = "http://127.0.0.1:8100"; npm run build; npx next start -p 3100`.
+4. Afterwards stop both and **run `npm run build` again without `API_URL`**: the backend address is fixed at build
+   time, so a test build would otherwise keep pointing at port 8100.
 
-### On the owner's machine (demo phase)
-The original `backend\workforceos.db` is **not migrated** (owner approval pending). **Never run `alembic upgrade head`
-or `app.seed --reset` here without first setting `DATABASE_URL` to the browser-test copy**, and always start the
-backend with `--env-file browser-test.env`:
-```powershell
-cd backend
-.venv\Scripts\python -m uvicorn app.main:app --port 8000 --env-file browser-test.env   # terminal 1
-```
-```powershell
-cd frontend
-npm run dev                                                                          # terminal 2
-```
-The backend's first lines must include `Loading environment from 'browser-test.env'`. (Verified 2026-11-18 on a spare
-port: `/api/memory` answered 200, which only the migrated copy can do.) Without `--env-file`, the backend uses the
-original: pages load and `/api/health` says ok, but creating a project fails.
-
-Tests: `cd backend` then `.venv\Scripts\python -m pytest -q` (temporary databases only).
-
-### On a fresh clone
-No database exists yet, so the README setup creates a new one: see the
-**[README](README.md#setup-on-windows-from-a-fresh-clone)** (`uv sync`, `alembic upgrade head`, `app.seed`, then
-`uvicorn` and `npm ci` / `npm run dev`).
-
-### Browser testing (never uses the original database)
-* The preview backend (`.claude/launch.json`) and the owner's-machine command above both load
-  `backend/browser-test.env`, which points at `backend/workforceos.browser-test.db`.
-* ⚠️ **Never copy `workforceos.db` over the browser-test copy.** The original is at revision `f0a4e7665e0b`; a copy of
-  it makes project creation and the Memory page fail (the app needs `9bad84e2455e`). Earlier versions of this file
-  said to make such a copy; that instruction was removed on 2026-11-18.
-* **Return the copy to clean demo data** (verified three times in M13): follow
-  [Reset to a clean state](docs/DEMO_SCRIPT.md#reset-to-a-clean-state), owner's-machine variant. Stop the servers,
-  back up, set `DATABASE_URL` to the browser-test copy, run the dry run, check its `Database:` line names
-  `workforceos.browser-test.db`, then `--reset --yes`, then remove `DATABASE_URL`.
-* **Create the copy where it doesn't exist yet** (for example on a fresh clone that wants the preview setup).
-  Verified 2026-11-18 on a throwaway path: all 3 migrations ran, both organizations were seeded, and nothing else was
-  touched. It builds a **new** database and never reads or writes `workforceos.db`:
-  1. Create `backend/browser-test.env` with `DATABASE_URL=sqlite:///./workforceos.browser-test.db` and
-     `LLM_PROVIDER=demo` (git-ignored; never commit it).
-  2. In `backend`:
-     ```powershell
-     $env:DATABASE_URL = "sqlite:///./workforceos.browser-test.db"
-     .venv\Scripts\python -m alembic upgrade head
-     .venv\Scripts\python -m app.seed                # its "Database:" line must name workforceos.browser-test.db
-     Remove-Item Env:DATABASE_URL
-     ```
-* The company name shows plain "Nova Software Inc." (a manual "(browser-test copy)" label was removed by the M13
-  reset). To tell the databases apart, check the backend's `Loading environment from 'browser-test.env'` line.
+The demo-phase instructions (the old `workforceos.db`, `browser-test.env` and its reset) were removed when the old
+databases were deleted on 2026-12-13 with the owner's approval. They are in git history (commit `d012894`).
 
 ## Commit history (milestones)
 - `9a31652` chore: establish WorkforceOS backend foundation

@@ -10,11 +10,11 @@ __pycache__/
 .ruff_cache/
 *.egg-info/
 
-# Local database (includes the browser-test copy workforceos.browser-test.db)
+# Local databases (agentaxis.db and its backups)
 *.db
 *.sqlite3
 
-# Local browser-testing settings (points the preview server at the DB copy)
+# Old demo-phase browser-testing settings (local only, no longer used)
 backend/browser-test.env
 
 # Node / Next.js

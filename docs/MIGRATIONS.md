@@ -20,7 +20,7 @@ All commands below run in `backend/`. The database is chosen by `DATABASE_URL` (
 | Database | Revision | Note |
 |---|---|---|
 | `agentaxis.db` (the product database) | `6636efff6c52` (head) | Upgraded on 2026-12-13 with the owner's approval; backup `agentaxis.backup-before-r1.db` |
-| `workforceos.db`, `workforceos.browser-test.db` and their backups | older | From the earlier WorkforceOS demo. Not used any more; kept until the owner decides to delete them. |
+| `workforceos.db`, `workforceos.browser-test.db` and their backups | older | From the earlier WorkforceOS demo; deleted on 2026-12-13 with the owner's approval. |
 | Temporary test databases | head | Created fresh by every test run |
 
 ## What `2a88c9ab2354` changes

@@ -107,12 +107,14 @@ Also from M9: employees' dashboard feed no longer shows evaluation, review or le
    pages load, but creating a project and the Memory page fail with a generic error (found in the 2026-11-18
    release review). On the owner's machine, always start the backend with `--env-file browser-test.env`. The
    original is only migrated with the owner's approval (`docs/MIGRATIONS.md`).
+   _Resolved on 2026-12-13: AgentAxis uses its own `agentaxis.db`, and the old databases were deleted on 2026-12-13 with the owner's approval._
 
 ## Database safety
 
 * Tests use temporary databases only; a guard in `tests/conftest.py` points `DATABASE_URL` at a throwaway file before
   any app code loads, and blocks all non-local network connections.
-* Browser testing uses `workforceos.browser-test.db` (a git-ignored copy) via `backend/browser-test.env`.
+* Browser testing uses a throwaway database on spare ports, never `agentaxis.db` (see "How to run" in `PROGRESS.md`).
+  _(At the time of this review it used `workforceos.browser-test.db`; the old databases were deleted on 2026-12-13 with the owner's approval.)_
 * The seed tool's reset only touches the two demo organizations (by slug), needs `--yes`, and refuses non-SQLite
   databases.
 * Every feature writes in one transaction; failures roll back completely (tested per feature).
