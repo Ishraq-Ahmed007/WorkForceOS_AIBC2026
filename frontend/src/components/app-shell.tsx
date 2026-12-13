@@ -1,6 +1,6 @@
 "use client";
 
-// The frame around every page.
+// The frame around every page of the app (the landing page at / has its own).
 //  * /login and /signup: a simple centred card, no navigation.
 //  * /welcome: create or join a workspace (logged in, no workspace needed).
 //  * everything else: needs a workspace. Slack-like layout: a rail of the
@@ -20,7 +20,7 @@ const ONBOARDING_PATHS = ["/welcome", "/account"];
 type NavItem = { href: string; label: string; permission?: string };
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   { label: "Work", items: [
-    { href: "/", label: "Home" },
+    { href: "/dashboard", label: "Home" },
     { href: "/projects", label: "Projects" },
     { href: "/tasks", label: "Tasks" },
   ] },
@@ -38,7 +38,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
 
 function isActive(pathname: string | null, href: string) {
   if (pathname === null) return false;
-  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+  return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 function initials(name: string) {
@@ -93,7 +93,7 @@ function WorkspaceRail() {
     setBusy(id);
     try {
       await switchWorkspace(id);
-      router.push("/");
+      router.push("/dashboard");
     } finally {
       setBusy(null);
     }
@@ -173,11 +173,11 @@ function Gate({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (status === "anonymous" && !isPublic) {
-      router.replace(pathname && pathname !== "/" ? `/login?next=${encodeURIComponent(pathname)}` : "/login");
+      router.replace(pathname ? `/login?next=${encodeURIComponent(pathname)}` : "/login");
     } else if (status === "no-workspace" && !isPublic && !isOnboarding) {
       router.replace("/welcome");
     } else if ((status === "ready" || status === "no-workspace") && isPublic) {
-      router.replace(status === "ready" ? (next ?? "/") : "/welcome");
+      router.replace(status === "ready" ? (next ?? "/dashboard") : "/welcome");
     }
   }, [status, isPublic, isOnboarding, pathname, next, router]);
 
@@ -213,7 +213,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         <div className="px-5 py-4">
           <p className="truncate text-base font-semibold text-white" title={me?.organization.name}>{me?.organization.name}</p>
           <p className="text-xs text-slate-400">
-            AgentAxis AI · <Link href="/settings/plan" className="hover:text-white">{me?.plan.name} plan</Link>
+            <Link href="/" className="hover:text-white">AgentAxis AI</Link> · <Link href="/settings/plan" className="hover:text-white">{me?.plan.name} plan</Link>
           </p>
         </div>
         <nav className="flex flex-1 gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:gap-0" aria-label="Main">

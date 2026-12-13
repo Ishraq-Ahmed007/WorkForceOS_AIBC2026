@@ -16,6 +16,7 @@ The full plan, with the five features and the build order, is in
 
 | Area | What you can do | Where |
 |---|---|---|
+| Front page | A public landing page that explains AgentAxis, with honest "available now / coming soon" labels and the plans; logged-in people get an **Open your workspace** button | `http://localhost:3000` |
 | Accounts | Sign up, log in, change your password | **Sign up / Log in**, **Account** |
 | Workspaces | Create a workspace, switch between workspaces, rename it, leave it | Left rail, **Settings** |
 | Invite keys and roles | Invite people with a one-time key (`AXS-…`) that gives them roles; Admin, Manager and Member roles; custom roles on paid plans | **Settings → Members / Roles** |
@@ -27,7 +28,7 @@ The full plan, with the five features and the build order, is in
 | Audit log | Every important action in plain language, with filters | **Audit log** (needs the audit permission) |
 | Isolation | One workspace never sees another's data; tested on every API route | Everywhere |
 
-**Coming next** (see the PDF): a more polished, animated interface; clients and **PromiseDesk** (commitments from
+**Coming next** (see the PDF): the animated design carried through every page of the app; clients and **PromiseDesk** (commitments from
 client messages); **ChangeRelay** (move one thing, see what else moves); **Handover AI** (a backup takes over with
 everything they need); "Ask why" answers with links to records; a local, free AI model through Ollama; an MCP server.
 
@@ -84,7 +85,9 @@ npm ci
 npm run dev
 ```
 
-Open <http://localhost:3000>, click **Create an account**, then **Create a workspace**.
+Open <http://localhost:3000>. You'll see the AgentAxis front page. Click **Create your free workspace** (or **Get
+started**), create an account, then **Create a workspace**. Your workspace's home page is
+<http://localhost:3000/dashboard>; when you're logged in, the front page shows an **Open <your workspace>** button.
 
 > If PowerShell says *"running scripts is disabled on this system"*, use `npm.cmd ci` and `npm.cmd run dev`, or run
 > once: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.

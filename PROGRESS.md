@@ -1,6 +1,6 @@
 # WorkforceOS → AgentAxis AI: Progress Log
 
-_Last updated: 2026-12-13 (AgentAxis R1: clean-up to the proposal's idea)_
+_Last updated: 2026-12-13 (AgentAxis R2, step 1: public landing page)_
 
 ## Current status
 **The project is AgentAxis AI, a real product (not a demo) for agencies and small teams.** It follows the owner's
@@ -15,7 +15,8 @@ in **[docs/AgentAxis_AI_Structure.pdf](docs/AgentAxis_AI_Structure.pdf)** (sourc
 | P1/P2 backend: accounts, sessions, workspaces, invite keys, roles and permissions, plans, licence codes (`8bcfc96`) | ✅ Done |
 | P4 frontend: log in, sign up, welcome (join or create), account, Settings (workspace, members and invites, roles, plan), workspace switcher, permission-based pages (`143d5a2`) | ✅ Done, browser-tested |
 | R1 clean-up: remove the WorkforceOS parts that don't fit the proposal; projects take tasks added by hand until PromiseDesk lands (`ebb0111`), then every AI-agent leftover | ✅ Done, browser-tested; `agentaxis.db` upgraded |
-| R2 frontend redesign: design system, motion and page transitions, command palette, dark mode, toasts | ⏳ Next |
+| R2 step 1: public landing page at `/` (animated, honest feature labels, plans); the workspace home moves to `/dashboard` | ✅ Done, browser-tested |
+| R2 rest: design system and motion across the app, page transitions, command palette, dark mode, toasts | ⏳ Next |
 | R3 onward (PromiseDesk, ChangeRelay, Handover AI, Data section, local Ollama + RAG, assistant chat): see the structure PDF | ⏳ Planned |
 
 ### R1 clean-up (2026-12-13)
@@ -71,6 +72,28 @@ everywhere"):
 - Checks: 162 backend tests pass; frontend lint, TypeScript check and production build pass. The browser checks were
   not re-run for this follow-up: the frontend only lost three unused type fields (the TypeScript check confirms
   nothing used them).
+
+### R2 step 1: the landing page (2026-12-13)
+The owner asked why `localhost:3000` opened straight into their workspace instead of an AgentAxis page.
+- `/` is now a public landing page: an animated hero with a looping product story (a client message is typed, its
+  promises are picked out, the best person is suggested and accepts), a trust strip, the five features with honest
+  labels (Work matching "Available now", Organizational memory "Partly available", PromiseDesk, ChangeRelay and
+  Handover AI "Coming soon"), how it works, a Handover AI preview, the three plans (same numbers as
+  `backend/app/modules/plans/catalog.py`) and a closing call to action. Logged-in visitors get "Open <workspace>"
+  buttons instead of "Get started / Log in".
+- The workspace home moved from `/` to `/dashboard`; logging in, switching workspace and finishing the welcome step
+  go there, and the sidebar's "AgentAxis AI" link returns to the landing page.
+- The app pages moved into a Next.js route group (`src/app/(app)/`, same addresses) whose layout holds the app shell,
+  so the landing page is rendered ahead of time and never waits for the login check.
+- Motion is CSS-only (no new packages): fade-ups, scroll reveals, floating light blobs, a shimmering gradient
+  headline, pointer-following glow on cards. Everything stops for "reduce motion"; the looping demo is hidden from
+  screen readers, which get one sentence describing it instead.
+- Checks: frontend lint, TypeScript check and production build pass (20 routes). Real Chrome on the owner's running
+  site as a logged-out visitor (read-only): page loads, all sections reveal, no sideways scrolling on a phone,
+  `/dashboard` sends logged-out visitors to log in; only the expected "not logged in" answers in the console. On a
+  throwaway database: 21 of 21 checks (the 16 R1 checks plus logging in landing on `/dashboard`, the Home link,
+  three "Open Nova Software Inc." buttons for a member, no sign-up button for a member, and the hero button opening
+  the dashboard). The build was returned to the default backend address afterwards.
 
 ### Earlier: AgentAxis P1/P2 and P4
 - P4 was tested in real Chrome (headless, scripted) against a throwaway database: 26 checks covering sign-up, creating a
@@ -657,8 +680,8 @@ everywhere"):
 - There are no automated frontend tests yet. The frontend is covered by lint, type-check, build and manual browser checks.
 
 ## Next steps
-1. **R2 frontend redesign** (next): a professional, animated interface — design system, motion and page transitions,
-   command palette, dark mode, toasts. Only free libraries.
+1. **R2 frontend redesign, the rest** (next): carry the landing page's look into the app — design system, motion and
+   page transitions, command palette, dark mode, toasts. Only free libraries.
 2. R3 onward in the order of [docs/AgentAxis_AI_Structure.pdf](docs/AgentAxis_AI_Structure.pdf).
 3. Owner decisions waiting:
    - delete the old `workforceos.db`, `workforceos.browser-test.db` and `workforceos.browser-test.before-rehearsal.db`;
@@ -762,3 +785,4 @@ No database exists yet, so the README setup creates a new one: see the
 - `143d5a2` feat: accounts and workspace screens: log in, sign up, invites, roles, plan (AgentAxis P4)
 - `ebb0111` refactor: clean up to the proposal's idea: remove AI agents, approvals, evaluations and the planner (AgentAxis R1)
 - `a3768af` refactor: remove every remaining trace of AI agents (AgentAxis R1 follow-up)
+- feat: public landing page; the workspace home moves to /dashboard (AgentAxis R2, step 1)

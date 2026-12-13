@@ -29,7 +29,7 @@ export default function WelcomePage() {
       if (mode === "join") await apiPost("/api/workspaces/join", { code });
       else await apiPost("/api/workspaces", { name, title: title || null });
       await refresh();
-      router.replace("/");
+      router.replace("/dashboard");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : String(err));
       setBusy(false);
@@ -90,7 +90,7 @@ export default function WelcomePage() {
       </form>
 
       <div className="mt-5 flex justify-between text-sm">
-        {status === "ready" ? <Link href="/" className="text-indigo-700 hover:underline">← Back to your workspace</Link> : <span />}
+        {status === "ready" ? <Link href="/dashboard" className="text-indigo-700 hover:underline">← Back to your workspace</Link> : <span />}
         <button type="button" onClick={async () => { await logout(); router.replace("/login"); }} className="text-slate-500 hover:text-slate-800">
           Log out
         </button>
