@@ -1,15 +1,14 @@
 """Build the lesson for one accepted task. Pure functions: no database, no AI.
 
-A lesson is shared with the WHOLE organization and with AI agents, so it only
-contains information everyone may see:
+A lesson is shared with the WHOLE workspace, so it only contains information
+everyone may see:
 
-  included: project title and goal, task title, required skills, what was
-            delivered (document titles and section headings), feedback on an
-            AI AGENT's work (agent reviews are open), and an optional
-            "lesson learned" written by the accepting manager.
-  never:    ratings, evaluations, review comments on a PERSON's work, names of
-            people, the text of completion notes, secrets and contact details
-            (everything is passed through the redaction filter).
+  included: project title and description, task title, required skills, what
+            was delivered (document titles and section headings), and an
+            optional "lesson learned" written by the accepting reviewer.
+  never:    ratings, review comments, names of people, the text of completion
+            notes, secrets and contact details (everything is passed through
+            the redaction filter).
 
 In Demo AI mode the lesson is assembled by this fixed template and says so.
 """
@@ -35,12 +34,10 @@ class DeliveredDoc:
 @dataclass(frozen=True)
 class LessonInputs:
     project_title: str
-    goal_text: str
+    project_description: str
     task_title: str
     required_skills: list[str]
-    assignee_type: str  # human | agent
     documents: list[DeliveredDoc] = field(default_factory=list)
-    agent_feedback: list[str] = field(default_factory=list)  # rework comments on an AI agent's work
     manager_lesson: str = ""
 
 
@@ -55,18 +52,20 @@ def _headings(content: str) -> list[str]:
     return [m.strip() for m in re.findall(r"^##\s+(.+)$", content, flags=re.MULTILINE)][:MAX_HEADINGS_PER_DOC]
 
 
+def _first_line(text: str, limit: int = 300) -> str:
+    line = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+    return line if len(line) <= limit else line[: limit - 1].rstrip() + "…"
+
+
 def build_lesson(i: LessonInputs) -> BuiltLesson:
     lines = [f"# Lesson: {i.task_title}", "", DEMO_NOTICE, "",
              f"- **Project:** {i.project_title}",
-             f"- **Goal:** {i.goal_text}",
+             *([f"- **About the project:** {_first_line(i.project_description)}"] if i.project_description.strip() else []),
              f"- **Skills:** {', '.join(i.required_skills) or 'none recorded'}",
-             f"- **Done by:** {'an AI agent' if i.assignee_type == 'agent' else 'a team member'} (accepted by a manager)",
+             "- **Done by:** a team member (accepted by a reviewer)",
              ""]
     if i.manager_lesson.strip():
         lines += [LEARNED_HEADING, i.manager_lesson.strip(), ""]
-    feedback = [f.strip() for f in i.agent_feedback if f and f.strip()]
-    if i.assignee_type == "agent" and feedback:
-        lines += [FEEDBACK_HEADING, *[f"- {f}" for f in feedback], ""]
     docs = [d for d in i.documents if d.kind != "note"]  # completion notes may mention people: not copied
     if docs:
         lines += [DELIVERED_HEADING]

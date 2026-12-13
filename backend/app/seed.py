@@ -16,7 +16,7 @@ Demo organizations, identified by their stable slug (never by display name):
   * orbit-fintech  "Orbit Fintech Ltd.": a tiny second org used to prove tenant isolation
 
 WARNING: resetting deletes ALL records that belong to these two organizations,
-including projects, tasks, evaluations, memory and audit history created while
+including projects, tasks, memory and audit history created while
 testing. Records of any other organization are never touched. Tables are never
 dropped and Alembic's migration history (alembic_version) is never modified.
 Reset refuses to run against anything other than SQLite.
@@ -32,7 +32,6 @@ from sqlalchemy.orm import Session, sessionmaker
 from app import models  # noqa: F401
 from app.db import Base, SessionLocal
 from app.industry.loader import load_industry_package
-from app.modules.agents.models import AIAgent
 from app.modules.audit import service as audit
 from app.modules.employees.models import Employee, EmployeeSkill, Skill
 from app.modules.identity.models import Account, AuthSession
@@ -110,18 +109,14 @@ def seed_demo_org(db: Session, package_name: str = "software_company", password:
             db.add(EmployeeSkill(org_id=org.id, employee_id=employees[e.key].id,
                                  skill_id=skills[skill_name].id, level=level))
 
-    for a in spec.agents:
-        db.add(AIAgent(org_id=org.id, name=a.name, description=a.description,
-                       capabilities=a.capabilities, allowed_tools=a.allowed_tools))
-
     users = [_add_member(db, org, roles, handle=u.handle, name=u.name, owner=u.owner, role_names=u.roles,
                          employee_id=employees[u.employee].id if u.employee else None, password=password)
              for u in spec.users]
     manager = next(u for u in users if u.is_owner)
 
     for p in spec.existing_projects:
-        project = Project(org_id=org.id, title=p.title, goal_text=p.goal_text,
-                          pipeline_stage="execute", created_by_user_id=manager.id)
+        project = Project(org_id=org.id, title=p.title, description=p.description,
+                          status="active", created_by_user_id=manager.id)
         db.add(project)
         db.flush()
         for t in p.tasks:
@@ -135,7 +130,7 @@ def seed_demo_org(db: Session, package_name: str = "software_company", password:
             ))
 
     audit.record(db, org_id=org.id, action="seed.completed", entity_type="organization", entity_id=org.id,
-                 details={"package": pkg.package, "employees": len(employees), "agents": len(spec.agents)})
+                 details={"package": pkg.package, "employees": len(employees)})
     db.commit()
     return org
 
@@ -159,8 +154,6 @@ def seed_isolation_org(db: Session, password: Optional[str] = None) -> Organizat
     db.add_all([emp1, emp2])
     db.flush()
     db.add(EmployeeSkill(org_id=org.id, employee_id=emp1.id, skill_id=skill.id, level=4))
-    db.add(AIAgent(org_id=org.id, name="Orbit Ledger Agent", description="Isolation test agent",
-                   capabilities=["Python"], allowed_tools=["read_task_context"]))
     _add_member(db, org, roles, handle="orbit", name="Orbit Manager", owner=True, role_names=[],
                 employee_id=emp1.id, password=password)
     audit.record(db, org_id=org.id, action="seed.completed", entity_type="organization", entity_id=org.id)
@@ -247,7 +240,7 @@ def main(argv: Optional[Sequence[str]] = None, session_factory: sessionmaker = S
 
         if args.reset and not args.yes:
             print("DRY RUN: --reset would permanently delete ALL records of these demo organizations")
-            print("(including projects, tasks, evaluations, memory and audit history created while testing):")
+            print("(including projects, tasks, memory and audit history created while testing):")
             _print_preview(db)
             print("Other organizations, tables and migration history would NOT be touched.")
             print("Nothing was changed. To proceed, run:  python -m app.seed --reset --yes")

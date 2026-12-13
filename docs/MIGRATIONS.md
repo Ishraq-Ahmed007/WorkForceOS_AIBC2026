@@ -1,96 +1,73 @@
 # Database migrations and recovery
 
-WorkforceOS uses **Alembic** to change the database structure step by step. Each step ("revision") lives in
+AgentAxis uses **Alembic** to change the database structure step by step. Each step ("revision") lives in
 `backend/migrations/versions/`. The database records which revision it is at in the `alembic_version` table.
 
 | Revision | What it does |
 |---|---|
 | `c07519022769` | Initial schema (17 tables) |
-| `f0a4e7665e0b` | Organization `slug` (stable identifier for demo organizations) |
-| `9bad84e2455e` | **Memory lessons:** `memory_items.project_id`, `memory_items.archived`, unique index `uq_memory_items_org_source` |
+| `f0a4e7665e0b` | Organization `slug` (stable identifier for sample workspaces) |
+| `9bad84e2455e` | Memory lessons: `memory_items.project_id`, `memory_items.archived`, one lesson per task |
+| `10ba21cede44` | Accounts, sessions, roles, invite keys, plans, licence codes (P1/P2) |
+| `2a88c9ab2354` | **R1 clean-up:** removes AI agents, approvals and evaluations; `projects.goal_text` becomes `description` |
 
-All commands below run in `backend/`. The database is chosen by `DATABASE_URL` (default: `backend/workforceos.db`).
+All commands below run in `backend/`. The database is chosen by `DATABASE_URL` (default: `backend/agentaxis.db`).
 **Always set `DATABASE_URL` explicitly** when you mean a database other than the default.
 
-## Current status of the databases (Day 3, M8)
+## Current status of the databases
 
 | Database | Revision | Note |
 |---|---|---|
-| `workforceos.db` (original) | `f0a4e7665e0b` | **Not migrated.** It needs the owner's separate approval. |
-| `workforceos.browser-test.db` (browser testing) | `9bad84e2455e` | Migrated. Backup from before: `workforceos.browser-test.before-m8.db` |
-| Temporary test databases | `9bad84e2455e` | Created fresh by every test run |
+| `agentaxis.db` (the product database) | `10ba21cede44` | Needs `2a88c9ab2354` before the current code can use it. Upgrade only with the owner's approval. |
+| `workforceos.db`, `workforceos.browser-test.db` and their backups | older | From the earlier WorkforceOS demo. Not used any more; kept until the owner decides to delete them. |
+| Temporary test databases | head | Created fresh by every test run |
 
-> **Important:** the current code expects revision `9bad84e2455e`. Until the original database is migrated,
-> running the app directly against `workforceos.db` will fail when memory is used (for example when a task is
-> accepted). The browser preview uses the migrated copy and is not affected.
+## What `2a88c9ab2354` changes
 
-## What `9bad84e2455e` changes
+* **Deletes** the tables `ai_agents`, `agent_runs`, `approval_requests` and `evaluations` with their rows.
+* Tasks an AI agent owned become unassigned (and back to "To do" unless done); AI agents' suggestions are deleted.
+* `projects.goal_text` is renamed to `description` (the text is kept); `projects.pipeline_stage` is dropped.
+* The permission `evaluations.manage` is removed from every role.
 
-* Adds `project_id` (nullable, foreign key to `projects.id`, indexed) and `archived` (true/false, default false)
-  to `memory_items`.
-* Adds the unique index `uq_memory_items_org_source` on (`org_id`, `source_type`, `source_id`): the database
-  allows only one lesson per source task per organization, also under concurrent requests.
-* Additive: no rows are changed or deleted. On SQLite the `memory_items` table is rebuilt to add the foreign key;
-  its rows are copied unchanged. (No other table refers to `memory_items`.)
-* **Pre-check:** if duplicate (`org_id`, `source_type`, `source_id`) rows already exist, the upgrade stops before
-  changing anything and lists them.
+Downgrade recreates the tables and columns **empty** (their rows are not restored) and gives `evaluations.manage`
+back to roles named Admin or Manager. To get the rows back, restore the backup (below).
 
-Tested on temporary databases: upgrade, data kept, downgrade, data kept, upgrade again, and refusal over duplicates
-(`backend/tests/test_memory.py`).
+Tested on copies of real databases (`agentaxis.db` and the old browser-test database): upgrade, `alembic check`
+(model and database match), downgrade, upgrade again. The originals were not changed.
 
 ## Procedure: migrating a database safely
 
-Example for the original database. **Do this only with the owner's explicit approval.**
-
-1. **Stop** anything using the database (the preview backend, `uvicorn`).
-2. **Record** its current state (read-only):
+1. **Stop** the server that uses the database (close its window, or Ctrl+C).
+2. **Back up** the file (`*.db` files are git-ignored, so the backup is never committed):
    ```powershell
-   Get-FileHash backend\workforceos.db
-   ```
-3. **Back up** the file:
-   ```powershell
-   Copy-Item backend\workforceos.db backend\workforceos.backup-before-9bad84e2455e.db
-   ```
-   (`*.db` files are git-ignored, so the backup is never committed.)
-4. **Rehearse** on a copy first, and check the result:
-   ```powershell
-   Copy-Item backend\workforceos.db $env:TEMP\rehearsal.db
    cd backend
+   Copy-Item agentaxis.db agentaxis.backup-before-2a88c9ab2354.db
+   ```
+3. **Rehearse** on a copy first:
+   ```powershell
+   Copy-Item agentaxis.db $env:TEMP\rehearsal.db
    $env:DATABASE_URL = "sqlite:///" + ("$env:TEMP\rehearsal.db" -replace '\\','/')
    .venv\Scripts\python -m alembic upgrade head
    Remove-Item Env:DATABASE_URL
    ```
-5. **Apply** to the real file, naming it explicitly:
+4. **Apply** to the real file, naming it explicitly:
    ```powershell
-   $env:DATABASE_URL = "sqlite:///./workforceos.db"
+   $env:DATABASE_URL = "sqlite:///./agentaxis.db"
    .venv\Scripts\python -m alembic upgrade head
-   .venv\Scripts\python -m alembic current     # should print 9bad84e2455e (head)
+   .venv\Scripts\python -m alembic current     # should print 2a88c9ab2354 (head)
    Remove-Item Env:DATABASE_URL
    ```
-6. **Verify:** start the app, open the Memory page, accept a test task in a copy if needed.
+5. **Start** the server again and open the app.
 
 ## Recovery
 
-**Option 1: undo the migration (keeps all rows).**
+**Restore the backup (exact previous state):**
 ```powershell
 cd backend
-$env:DATABASE_URL = "sqlite:///./workforceos.db"
-.venv\Scripts\python -m alembic downgrade f0a4e7665e0b
-Remove-Item Env:DATABASE_URL
+Copy-Item agentaxis.backup-before-2a88c9ab2354.db agentaxis.db -Force
 ```
-This removes `project_id`, `archived` and the unique index. Lesson rows remain, but their project link and
-archived flag are lost. Code from M8 onward then no longer matches the database; check out an earlier commit
-(`git checkout 0eb8adf`) to run the app against it.
+Anything written after the backup is lost. The restored database is at the older revision, so run it with the
+matching older code (`git checkout 143d5a2`), or upgrade it again.
 
-**Option 2: restore the backup (exact previous state).**
-```powershell
-Copy-Item backend\workforceos.backup-before-9bad84e2455e.db backend\workforceos.db -Force
-```
-Anything written after the backup is lost, so prefer Option 1 if the database has been used since.
-
-**Browser-test copy:** ⚠️ *Historical, for undoing the M8 migration of the copy only.* At that time it could be
-restored from `backend\workforceos.browser-test.before-m8.db`. **Don't do this today:** that backup is at the old
-revision `f0a4e7665e0b`, so the current app fails on it (project creation and the Memory page). Likewise, **never copy
-`workforceos.db` over the browser-test copy**. To get clean demo data, use the verified reset in
-[docs/DEMO_SCRIPT.md](DEMO_SCRIPT.md#reset-to-a-clean-state). To create a test database from scratch, use the recipe
-in [PROGRESS.md](../PROGRESS.md#browser-testing-never-uses-the-original-database).
+**Undo the structure only:** `alembic downgrade 10ba21cede44` (with `DATABASE_URL` set as above). The removed rows
+stay removed.

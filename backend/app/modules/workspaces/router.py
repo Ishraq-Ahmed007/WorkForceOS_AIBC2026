@@ -15,7 +15,7 @@ from app.modules.identity.router import SessionOut, session_out
 from app.modules.identity.service import join_limiter
 from app.modules.orgs.models import Department, Organization, User
 from app.modules.workspaces import service
-from app.modules.workspaces.models import Invite, MemberRole, Role
+from app.modules.workspaces.models import Invite, MemberRole
 
 router = APIRouter(prefix="/api", tags=["workspaces"])
 
@@ -256,7 +256,7 @@ def _member_outs(db: Session, ctx: RequestContext, include_removed: bool = False
     if not include_removed:
         q = q.where(User.status == "active")
     out = []
-    for user, emp, account in db.execute(q.order_by(User.is_owner.desc(), User.name)).tuples():
+    for user, emp, account in db.execute(q.order_by(User.is_owner.desc(), User.name)).all():
         out.append(MemberOut(
             id=user.id, name=user.name, email=account.email if (show_email and account) else None,
             title=emp.title if emp else None, department=depts.get(emp.department_id) if emp else None,
@@ -299,7 +299,7 @@ def _invite_out(db: Session, invite: Invite, roles: dict[int, str], names: dict[
 
 def _lookup(db: Session, org_id: int) -> tuple[dict[int, str], dict[int, str]]:
     roles = {r.id: r.name for r in service.roles_of(db, org_id)}
-    names = dict(db.execute(select(User.id, User.name).where(User.org_id == org_id)).tuples().all())
+    names = dict(db.execute(select(User.id, User.name).where(User.org_id == org_id)).all())
     return roles, names
 
 

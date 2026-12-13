@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AgentAxis AI: Product Structure v2</title>
+<style>
+  @page { size: A4; margin: 18mm 17mm 20mm 17mm; }
+  :root {
+    --ink: #0f172a; --body: #334155; --muted: #64748b; --line: #e2e8f0; --soft: #f8fafc;
+    --brand: #4f46e5; --brand-soft: #eef2ff; --green: #047857; --green-soft: #ecfdf5;
+    --amber: #b45309; --amber-soft: #fffbeb; --red: #b91c1c; --red-soft: #fef2f2;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; color: var(--body); font-size: 10.6pt; line-height: 1.5; margin: 0; }
+  h1, h2, h3 { color: var(--ink); line-height: 1.2; }
+  h2 { font-size: 17pt; margin: 0 0 4pt; letter-spacing: -0.2pt; }
+  h2 + .lead { margin-top: 0; }
+  h3 { font-size: 11.5pt; margin: 14pt 0 4pt; }
+  p { margin: 0 0 7pt; }
+  .lead { color: var(--muted); font-size: 10.6pt; margin-bottom: 12pt; }
+  .section { break-before: page; }
+  .avoid { break-inside: avoid; }
+  .kicker { text-transform: uppercase; letter-spacing: 1.2pt; font-size: 8pt; font-weight: 700; color: var(--brand); margin-bottom: 4pt; }
+  ul { margin: 0 0 8pt; padding-left: 15pt; }
+  li { margin: 0 0 3pt; }
+  b, strong { color: var(--ink); }
+  code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 8.8pt; background: var(--soft); border: 1px solid var(--line); border-radius: 3pt; padding: 0 3pt; color: var(--ink); }
+
+  /* cover */
+  .cover { height: 255mm; display: flex; flex-direction: column; justify-content: space-between; }
+  .cover .mark { display: flex; align-items: center; gap: 10pt; }
+  .cover .logo { width: 34pt; height: 34pt; border-radius: 9pt; background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #fff; font-weight: 800; display: flex; align-items: center; justify-content: center; font-size: 14pt; }
+  .cover h1 { font-size: 34pt; letter-spacing: -0.8pt; margin: 0 0 8pt; }
+  .cover .sub { font-size: 14pt; color: var(--muted); max-width: 135mm; line-height: 1.4; }
+  .cover .meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10pt; border-top: 1px solid var(--line); padding-top: 12pt; font-size: 9.5pt; }
+  .cover .meta b { display: block; font-size: 8pt; text-transform: uppercase; letter-spacing: 0.8pt; color: var(--muted); margin-bottom: 2pt; }
+  .band { background: linear-gradient(135deg, #eef2ff 0%, #f5f3ff 60%, #ecfeff 100%); border-radius: 14pt; padding: 18pt 20pt; }
+  .band .flow { margin-top: 6pt; }
+
+  /* flow chips */
+  .flow { display: flex; align-items: stretch; gap: 0; }
+  .flow .step { flex: 1; background: #fff; border: 1px solid var(--line); border-radius: 8pt; padding: 7pt 7pt 8pt; text-align: center; font-size: 8.6pt; color: var(--muted); }
+  .flow .step b { display: block; font-size: 9.4pt; color: var(--ink); margin-bottom: 1pt; }
+  .flow .arrow { width: 12pt; display: flex; align-items: center; justify-content: center; color: #a5b4fc; font-weight: 700; }
+
+  /* cards and grids */
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10pt; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9pt; }
+  .card { border: 1px solid var(--line); border-radius: 9pt; padding: 10pt 11pt; background: #fff; break-inside: avoid; }
+  .card h4 { margin: 0 0 4pt; font-size: 10.5pt; color: var(--ink); }
+  .card p, .card li { font-size: 9.4pt; }
+  .card.keep { border-top: 3pt solid var(--green); }
+  .card.change { border-top: 3pt solid var(--amber); }
+  .card.go { border-top: 3pt solid var(--red); }
+  .card.new { border-top: 3pt solid var(--brand); }
+  .pill { display: inline-block; font-size: 7.6pt; font-weight: 700; padding: 1pt 6pt; border-radius: 99pt; letter-spacing: 0.3pt; text-transform: uppercase; }
+  .pill.keep { background: var(--green-soft); color: var(--green); }
+  .pill.change { background: var(--amber-soft); color: var(--amber); }
+  .pill.go { background: var(--red-soft); color: var(--red); }
+  .pill.new { background: var(--brand-soft); color: var(--brand); }
+  .note { background: var(--soft); border-left: 3pt solid var(--brand); padding: 8pt 11pt; border-radius: 0 7pt 7pt 0; font-size: 9.6pt; margin: 8pt 0; break-inside: avoid; }
+  .warn { border-left-color: var(--amber); background: var(--amber-soft); }
+
+  /* tables */
+  table { width: 100%; border-collapse: collapse; margin: 4pt 0 10pt; font-size: 9.2pt; }
+  th { text-align: left; color: var(--ink); font-size: 8.2pt; text-transform: uppercase; letter-spacing: 0.5pt; background: var(--soft); border-bottom: 1px solid var(--line); padding: 6pt 7pt; }
+  td { border-bottom: 1px solid var(--line); padding: 6pt 7pt; vertical-align: top; }
+  tr { break-inside: avoid; }
+  td:first-child { color: var(--ink); font-weight: 600; }
+  .num td:not(:first-child), .num th:not(:first-child) { text-align: center; }
+
+  /* scenario timeline */
+  .timeline { position: relative; margin: 6pt 0 4pt 4pt; padding-left: 18pt; border-left: 2px solid #c7d2fe; }
+  .timeline .t { position: relative; margin-bottom: 9pt; break-inside: avoid; }
+  .timeline .t::before { content: ""; position: absolute; left: -24.5pt; top: 3pt; width: 9pt; height: 9pt; border-radius: 99pt; background: var(--brand); border: 2px solid #fff; box-shadow: 0 0 0 1px #c7d2fe; }
+  .timeline .t .who { font-size: 8pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6pt; color: var(--brand); }
+  .timeline .t p { margin: 1pt 0 0; font-size: 9.6pt; }
+
+  /* data model */
+  .model { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7pt; }
+  .ent { border: 1px solid var(--line); border-radius: 7pt; padding: 6pt 8pt; font-size: 8.4pt; background: #fff; break-inside: avoid; }
+  .ent b { display: block; font-size: 9.2pt; margin-bottom: 1pt; }
+  .ent.k { background: var(--green-soft); border-color: #a7f3d0; }
+  .ent.n { background: var(--brand-soft); border-color: #c7d2fe; }
+  .group { font-size: 8pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.7pt; color: var(--muted); margin: 9pt 0 4pt; }
+
+  /* architecture */
+  .arch { display: grid; grid-template-columns: 1fr; gap: 6pt; }
+  .layer { border: 1px solid var(--line); border-radius: 9pt; padding: 8pt 10pt; display: grid; grid-template-columns: 34mm 1fr; gap: 8pt; align-items: center; break-inside: avoid; }
+  .layer .name { font-weight: 700; color: var(--ink); font-size: 9.6pt; }
+  .layer .name span { display: block; font-weight: 400; color: var(--muted); font-size: 8.2pt; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4pt; }
+  .chip { font-size: 8.3pt; border: 1px solid var(--line); background: var(--soft); border-radius: 5pt; padding: 2pt 6pt; color: var(--ink); }
+  .chip.n { background: var(--brand-soft); border-color: #c7d2fe; }
+  .down { text-align: center; color: #a5b4fc; font-size: 10pt; line-height: 1; }
+
+  pre.tree { font-family: "Cascadia Mono", Consolas, monospace; font-size: 8.1pt; line-height: 1.42; background: var(--soft); border: 1px solid var(--line); border-radius: 8pt; padding: 9pt 11pt; margin: 4pt 0 8pt; color: var(--ink); white-space: pre; break-inside: avoid; }
+  pre.tree i { color: var(--muted); font-style: normal; }
+  pre.tree em { color: var(--brand); font-style: normal; font-weight: 600; }
+
+  .motion { display: grid; grid-template-columns: 1fr 1fr; gap: 8pt; }
+  .m { border: 1px solid var(--line); border-radius: 8pt; padding: 8pt 10pt; break-inside: avoid; }
+  .m b { display: block; color: var(--ink); font-size: 9.6pt; margin-bottom: 2pt; }
+  .m p { font-size: 9pt; margin: 0; }
+  .swatches { display: flex; gap: 6pt; margin: 4pt 0 8pt; }
+  .sw { flex: 1; border-radius: 7pt; padding: 18pt 6pt 5pt; font-size: 7.8pt; color: #fff; font-weight: 600; }
+  .road td:first-child { white-space: nowrap; }
+  .road { font-size: 8.9pt; }
+  .road td { padding: 4.5pt 7pt; }
+</style>
+</head>
+<body>
+
+<!-- ============================== COVER ============================== -->
+<div class="cover">
+  <div class="mark"><div class="logo">AX</div><div><b style="color:var(--ink)">AgentAxis AI</b><br><span style="color:var(--muted);font-size:9pt">FalseNin9 · AI Builders Congress 2026</span></div></div>
+  <div>
+    <div class="kicker">Product structure · version 2</div>
+    <h1>Promise only what your team can deliver, and keep every promise on the record.</h1>
+    <p class="sub">The restructured plan for AgentAxis AI: what the product does, how it is built, what stays from today's code, what is removed, and how the new interface will look and move.</p>
+  </div>
+  <div class="band">
+    <div class="kicker">One client request, one record</div>
+    <div class="flow">
+      <div class="step"><b>Request</b>client message</div><div class="arrow">›</div>
+      <div class="step"><b>PromiseDesk</b>commitments &amp; dates</div><div class="arrow">›</div>
+      <div class="step"><b>Matching</b>right people</div><div class="arrow">›</div>
+      <div class="step"><b>ChangeRelay</b>client changes</div><div class="arrow">›</div>
+      <div class="step"><b>Handover AI</b>someone is away</div><div class="arrow">›</div>
+      <div class="step"><b>Memory</b>why it happened</div>
+    </div>
+  </div>
+  <div class="meta">
+    <div><b>Date</b>13 December 2026</div>
+    <div><b>Based on</b>AgentAxis AI Project and Business Proposal</div>
+    <div><b>Replaces</b>the WorkforceOS demo plan and the earlier AgentAxis roadmap</div>
+  </div>
+</div>
+
+<!-- ============================== 1. SUMMARY ============================== -->
+<div class="section">
+  <div class="kicker">1 · In one page</div>
+  <h2>What AgentAxis AI is</h2>
+  <p class="lead">AgentAxis AI helps an agency check what it can promise, find the people to deliver it, and keep track of what changes along the way. Sales, delivery and reviewers all work from the same record.</p>
+
+  <div class="grid2">
+    <div class="card"><h4>Who it is for</h4><p>First market: Bangladeshi software and creative agencies with 10–50 staff that charge a fixed price for client work. Later: outsourced IT and support teams, and consulting and training firms.</p></div>
+    <div class="card"><h4>Why they buy it</h4><p>A project board shows who owns a task. AgentAxis connects that task to the exact client promise, flags when the plan becomes unrealistic, and keeps work moving when someone is away. That avoids last-minute contractors and paid overtime.</p></div>
+  </div>
+
+  <h3>How the restructure changes the code</h3>
+  <div class="grid3">
+    <div class="card keep"><span class="pill keep">Keep</span><h4 style="margin-top:5pt">The foundation</h4><p>Accounts and login, workspaces, invite keys, roles and permissions, plans and licence codes, people and skills, tasks and reviews, the matching engine, lessons, the audit log and the security tests.</p></div>
+    <div class="card go"><span class="pill go">Remove</span><h4 style="margin-top:5pt">The old WorkforceOS demo</h4><p>AI agents as "workers", employee performance evaluations, the goal-to-task planner, the approval pipeline, paid-AI placeholders, and the demo script and rehearsal documents.</p></div>
+    <div class="card new"><span class="pill new">Add</span><h4 style="margin-top:5pt">The proposal's features</h4><p>Clients, PromiseDesk, ChangeRelay, Handover AI, a memory timeline with "Ask why", local AI with Ollama, an assistant, an MCP server and the Data section.</p></div>
+  </div>
+
+  <h3>Five rules the whole product follows</h3>
+  <ul>
+    <li><b>One record.</b> Every commitment, task, change and handover links back to the client message it came from.</li>
+    <li><b>AI proposes, people confirm.</b> AI extracts commitments, drafts text and writes handover briefs. Ordinary code checks hours, skills and links. A person confirms every date and assignment.</li>
+    <li><b>Honest when it can't.</b> If a date is missing, the app asks for one. If everyone is busy, it shows the conflict instead of guessing.</li>
+    <li><b>Free and local.</b> AI runs on the agency's own computer through Ollama. Nothing in the product costs money to run.</li>
+    <li><b>Permission first.</b> Staff see only the projects and records their roles allow, and the AI follows the same rule.</li>
+  </ul>
+</div>
+
+<!-- ============================== 2. FLOW ============================== -->
+<div class="section">
+  <div class="kicker">2 · How one request moves through the product</div>
+  <h2>The Thursday request</h2>
+  <p class="lead">The proposal's example, step by step. Each step says who acts and what the product does.</p>
+
+  <div class="timeline">
+    <div class="t"><div class="who">Client · by email or WhatsApp</div><p>"Can you deliver a Bangla product demo and train our staff by Thursday?"</p></div>
+    <div class="t"><div class="who">Account manager · PromiseDesk</div><p>Pastes the message into the <b>Inbox</b>. AgentAxis keeps the original text and extracts two commitments: <b>product demo (Thursday)</b> and <b>staff training (Thursday)</b>. Each extracted phrase is highlighted in the message so the source is visible.</p></div>
+    <div class="t"><div class="who">AgentAxis · feasibility check</div><p>Checks skills and free hours. The editor can deliver the demo by Thursday, but the only trainer is free on <b>Friday</b>. The training commitment is shown in amber with the conflict explained.</p></div>
+    <div class="t"><div class="who">Account manager · confirms</div><p>Proposes Thursday for the demo and Friday for the training. The client accepts, and the account manager records the agreed dates. Each date is now a promise with an owner.</p></div>
+    <div class="t"><div class="who">Delivery lead · work matching</div><p>AgentAxis suggests an available editor with similar past work and a trainer. Each person <b>accepts</b> their assignment. AI drafts the demo script from the approved notes, marked "AI draft", and a specialist reviews it.</p></div>
+    <div class="t"><div class="who">Client · ChangeRelay</div><p>"Move only the training to Sunday." The delivery lead sees exactly which training tasks and calendar bookings change, and that the demo keeps its Thursday deadline. One click applies the change, or the lead rejects it.</p></div>
+    <div class="t"><div class="who">Editor goes on leave · Handover AI</div><p>The editor's leave is recorded. AgentAxis finds the best free backup and sends a <b>handover pack</b>: the approved script, the latest video, unfinished steps and the review deadline. The backup accepts and becomes the owner. If they decline, the next person is asked.</p></div>
+    <div class="t"><div class="who">Anyone with access · Organizational memory</div><p>"Why did training move to Sunday?" The answer links to the client's change message and to both date decisions. A recorded two-day review delay becomes a lesson that informs the next quote.</p></div>
+  </div>
+</div>
+
+<!-- ============================== 3. FEATURES ============================== -->
+<div class="section">
+  <div class="kicker">3 · The five features</div>
+  <h2>Who does what, in each feature</h2>
+  <p class="lead">The proposal gives AI a few clear jobs. Everything else is ordinary code that can be tested, and a person always makes the final decision.</p>
+  <table>
+    <tr><th style="width:15%">Feature</th><th style="width:27%">What the team sees and does</th><th style="width:20%">What AI does</th><th style="width:22%">What ordinary code checks</th><th style="width:16%">Who confirms</th></tr>
+    <tr><td>PromiseDesk</td><td>Paste or forward a client message. See the commitments it contains, the requested date, the earliest realistic date, and any conflict.</td><td>Extracts commitments, quantities and dates from plain English, linking each to its exact words.</td><td>Valid dates, skills needed, free hours before the date, and earliest feasible date. If a date is missing, it asks.</td><td>Account manager confirms commitments and records the dates the client accepts.</td></tr>
+    <tr><td>Work matching</td><td>Ranked people for each task, with the reasons. A person accepts or declines the assignment. AI drafts from approved notes, and a specialist reviews.</td><td>Writes first drafts (script, brief) from approved notes only, always labelled "AI draft".</td><td>Score from skills, free hours in the date window, current workload and similar past work. Over-capacity people are ranked last.</td><td>Delivery lead offers the work, the person accepts, and the reviewer approves the work.</td></tr>
+    <tr><td>ChangeRelay</td><td>A client change becomes a preview: which commitments, tasks and bookings move, and what stays. Apply or reject.</td><td>Understands which commitment the message refers to and what new date or scope it asks for.</td><td>Follows the links from commitment to tasks to bookings, re-checks capacity, flags new conflicts, and changes nothing else.</td><td>Delivery lead applies the change.</td></tr>
+    <tr><td>Handover AI</td><td>Mark someone away. See their affected tasks, the best backup, and the handover pack. The backup accepts and owns the task.</td><td>Writes the handover brief from saved facts only (files, steps, deadlines, review notes).</td><td>Finds tasks overlapping the leave, ranks backups, builds the pack, and moves to the next candidate after a decline or timeout.</td><td>The backup accepts. The manager can choose someone else.</td></tr>
+    <tr><td>Organizational memory</td><td>A timeline of requests, decisions, changes, handovers and deliveries. Ask "why" and get an answer with links. Lessons inform the next quote.</td><td>Answers questions only from retrieved records and cites them. It says so when the records don't contain the answer.</td><td>Stores each event with its source, owner, time and status. Search uses keywords plus local embeddings, filtered by permissions.</td><td>Unapproved suggestions are labelled. Managers approve lessons.</td></tr>
+  </table>
+  <div class="note"><b>The assistant ties it together.</b> A chat panel, open from anywhere with Ctrl+J, understands requests like "Rafi is sick until Thursday". It prepares the right actions (record leave, offer handovers) as cards you confirm. It uses the same tools and permissions as the screens, and the same tools are available to other AI apps through the MCP server.</div>
+</div>
+
+<!-- ============================== 4. WORKSPACE ============================== -->
+<div class="section">
+  <div class="kicker">4 · Workspaces, roles and plans</div>
+  <h2>Organized like Slack or Discord</h2>
+  <p class="lead">This part is already built and stays as it is. A few permissions are added for the new features.</p>
+  <div class="grid2">
+    <div class="card"><h4>Workspace</h4><ul><li>The owner creates the workspace and has every permission.</li><li>People join with a one-time invite key (<code>AXS-…</code>) that sets their position and roles.</li><li>One account can belong to several workspaces and switch between them from the left rail.</li><li>The Data section shows managers everything the workspace stores, and lets them export it.</li></ul></div>
+    <div class="card"><h4>Starter roles for an agency</h4><ul><li><b>Admin</b>: everything except billing.</li><li><b>Delivery lead</b>: projects, matching, changes, leave and handovers, reviews.</li><li><b>Account manager</b>: clients, Inbox, commitments, client-accepted dates.</li><li><b>Specialist</b> (default): own tasks, handovers offered to them, project history.</li><li>Paid plans can create custom roles.</li></ul></div>
+  </div>
+  <h3>Permissions</h3>
+  <p>Kept: <code>workspace.manage</code> <code>billing.manage</code> <code>members.invite</code> <code>members.manage</code> <code>roles.manage</code> <code>data.view</code> <code>audit.view</code> <code>projects.manage</code> <code>tasks.review</code> <code>memory.manage</code> <code>leave.manage</code>.<br>
+  Added: <code>clients.manage</code> <code>promises.manage</code> <code>changes.manage</code>. Removed: <code>evaluations.manage</code>.</p>
+  <h3>Plans (no payment gateway yet: licence codes switch plans on)</h3>
+  <table class="num">
+    <tr><th>Limit</th><th>Free</th><th>Pro · ৳3,000 / month</th><th>Business · ৳9,000 / month</th></tr>
+    <tr><td>Members</td><td>5</td><td>15</td><td>50</td></tr>
+    <tr><td>Active projects</td><td>2</td><td>Unlimited</td><td>Unlimited</td></tr>
+    <tr><td>AI actions per month</td><td>50</td><td>2,000</td><td>10,000</td></tr>
+    <tr><td>Handovers per month</td><td>3</td><td>Unlimited</td><td>Unlimited</td></tr>
+    <tr><td>File storage</td><td>1 GB</td><td>10 GB</td><td>50 GB</td></tr>
+    <tr><td>Custom roles · MCP access · API tokens</td><td>No</td><td>Yes</td><td>Yes</td></tr>
+    <tr><td>Data export</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+  </table>
+  <p style="font-size:9.2pt;color:var(--muted)">Pro matches the proposal's test price of ৳3,000 per month for one delivery team of up to 15 users. All figures are placeholders that can be changed in one file.</p>
+</div>
+
+<!-- ============================== 5. DATA MODEL ============================== -->
+<div class="section">
+  <div class="kicker">5 · What the product stores</div>
+  <h2>Data model</h2>
+  <p class="lead">Green records already exist. Blue records are new. Every record belongs to one workspace, and no workspace can see another's data.</p>
+
+  <div class="group">Workspace and people</div>
+  <div class="model">
+    <div class="ent k"><b>Account</b>email, password hash, name</div>
+    <div class="ent k"><b>Workspace</b>name, plan, settings</div>
+    <div class="ent k"><b>Member · Role · Invite</b>who is in, what they may do</div>
+    <div class="ent k"><b>Person profile</b>title, skills (1–5), weekly hours</div>
+  </div>
+  <div class="group">Clients and promises (PromiseDesk)</div>
+  <div class="model">
+    <div class="ent n"><b>Client</b>agency's customer, contacts</div>
+    <div class="ent k"><b>Project</b>for one client: owner, fixed price, status</div>
+    <div class="ent n"><b>Request</b>original message, received time, author</div>
+    <div class="ent n"><b>Commitment</b>what was promised: requested, feasible and agreed date, status, source words</div>
+  </div>
+  <div class="group">Delivery (matching)</div>
+  <div class="model">
+    <div class="ent k"><b>Task</b>linked to a commitment: skills, hours, due date, owner</div>
+    <div class="ent n"><b>Assignment offer</b>suggested, offered, accepted, declined</div>
+    <div class="ent n"><b>Step · File version</b>unfinished steps, approved and latest files</div>
+    <div class="ent k"><b>Review · Draft</b>specialist review, AI drafts</div>
+  </div>
+  <div class="group">Changes, schedule and handovers</div>
+  <div class="model">
+    <div class="ent n"><b>Change request</b>client message, affected items, preview, applied or rejected</div>
+    <div class="ent n"><b>Booking</b>calendar entry: person, time, task</div>
+    <div class="ent n"><b>Leave</b>person, dates, type</div>
+    <div class="ent n"><b>Handover</b>task, from, to, pack, offer chain, status</div>
+  </div>
+  <div class="group">Memory and system</div>
+  <div class="model">
+    <div class="ent n"><b>Event</b>request, decision, change, delivery, with source link and approved or suggested status</div>
+    <div class="ent k"><b>Lesson</b>what the team learned, from accepted work</div>
+    <div class="ent n"><b>Notification · Search index</b>alerts, local embeddings</div>
+    <div class="ent k"><b>Audit log · Plan · Usage</b>security trail, limits, licences</div>
+  </div>
+  <div class="note">The <b>Event</b> timeline (organizational memory, visible to the project team) is separate from the <b>Audit log</b> (security trail for admins). An event always points to its source, such as the client's message, so "why" questions can be answered with links.</div>
+</div>
+
+<!-- ============================== 6. ARCHITECTURE ============================== -->
+<div class="section">
+  <div class="kicker">6 · How it is built</div>
+  <h2>Architecture</h2>
+  <p class="lead">One server hosts many workspaces. The same rules apply whether a person uses the screens, the assistant or another AI app through MCP.</p>
+  <div class="arch">
+    <div class="layer"><div class="name">Browser app<span>Next.js 16 · React 19.3</span></div><div class="chips"><span class="chip">Workspace shell</span><span class="chip n">Inbox</span><span class="chip">Projects</span><span class="chip">Tasks</span><span class="chip">People</span><span class="chip n">Schedule</span><span class="chip n">Handovers</span><span class="chip">Memory</span><span class="chip n">Assistant panel</span><span class="chip n">Data</span><span class="chip">Settings</span></div></div>
+    <div class="down">▼ same-origin /api with a login cookie, plus live updates (Server-Sent Events)</div>
+    <div class="layer"><div class="name">API server<span>FastAPI · Python 3.12</span></div><div class="chips"><span class="chip">identity</span><span class="chip">workspaces</span><span class="chip">plans</span><span class="chip">people</span><span class="chip n">clients</span><span class="chip n">promises</span><span class="chip">projects</span><span class="chip">tasks</span><span class="chip">matching</span><span class="chip n">changes</span><span class="chip n">schedule</span><span class="chip n">handovers</span><span class="chip">memory</span><span class="chip n">notifications</span><span class="chip n">assistant</span><span class="chip n">data</span><span class="chip">audit</span></div></div>
+    <div class="down">▼ every action goes through one service layer: permissions, plan limits, audit</div>
+    <div class="grid2" style="gap:6pt">
+      <div class="layer" style="grid-template-columns:26mm 1fr"><div class="name">AI layer<span>local, free</span></div><div class="chips"><span class="chip n">Ollama chat</span><span class="chip n">Ollama embeddings</span><span class="chip">rules fallback</span><span class="chip">output checks</span></div></div>
+      <div class="layer" style="grid-template-columns:26mm 1fr"><div class="name">Storage<span>SQLite now</span></div><div class="chips"><span class="chip">database</span><span class="chip n">files on disk</span><span class="chip n">search index</span><span class="chip">PostgreSQL later</span></div></div>
+      <div class="layer" style="grid-template-columns:26mm 1fr"><div class="name">Background worker</div><div class="chips"><span class="chip n">leave starts</span><span class="chip n">offer timeouts</span><span class="chip n">reminders</span><span class="chip n">indexing</span></div></div>
+      <div class="layer" style="grid-template-columns:26mm 1fr"><div class="name">MCP server<span>stdio · HTTP</span></div><div class="chips"><span class="chip n">same tools</span><span class="chip n">API tokens</span><span class="chip n">member's permissions</span></div></div>
+    </div>
+  </div>
+
+  <h3>Backend folders after the restructure</h3>
+<div class="grid2" style="gap:8pt">
+<pre class="tree" style="margin:0">backend/app/
+  core/           <i>permissions, scoping, events</i>
+  ai/             <i>Ollama + rules fallback;</i>
+                  <i>extract, draft, brief, answer</i>
+  modules/
+    identity/     <i>accounts, sessions, login</i>
+    workspaces/   <i>roles, invites, members</i>
+    plans/        <i>plans, usage, licences</i>
+    people/       <i>profiles, skills, capacity</i>
+    <em>clients/</em>      <i>the agency's customers</i>
+    projects/     <i>client projects</i>
+    <em>promises/</em>     <i>PromiseDesk</i>
+    tasks/        <i>tasks, steps, files, reviews</i></pre>
+<pre class="tree" style="margin:0">    matching/     <i>suggestions, offers</i>
+    <em>changes/</em>      <i>ChangeRelay</i>
+    <em>schedule/</em>     <i>bookings, availability</i>
+    <em>handovers/</em>    <i>leave, handover offers</i>
+    memory/       <i>events, lessons, Ask why</i>
+    <em>notifications/</em>
+    <em>assistant/</em>    <i>chat + action cards</i>
+    <em>data/</em>         <i>Data section, export</i>
+    audit/        <i>security trail</i>
+    dashboard/
+  <em>mcp/</em>            <i>MCP server (stdio, HTTP)</i>
+  <em>worker.py</em>       <i>background jobs</i></pre>
+</div>
+<p style="font-size:8.8pt;color:var(--muted);margin-top:5pt"><span style="color:var(--brand);font-weight:600">Indigo</span> = new. <code>people</code> and <code>matching</code> are today's <code>employees</code> and <code>allocation</code>, renamed.</p>
+</div>
+
+<!-- ============================== 7. KEEP / CHANGE / REMOVE ============================== -->
+<div class="section">
+  <div class="kicker">7 · Cleaning up the current code</div>
+  <h2>What stays, what changes, what goes</h2>
+  <p class="lead">Removed code stays in the git history and can be restored with one command. The old local databases are not deleted without the owner's separate approval.</p>
+  <div class="grid3">
+    <div class="card keep"><span class="pill keep">Keep as is</span>
+      <ul style="margin-top:5pt">
+        <li>Accounts, sessions, login security</li><li>Workspaces, invite keys, roles</li><li>Plans, usage counters, licence codes</li><li>Audit log</li><li>Security and isolation tests</li><li>Login, sign-up, welcome, account and Settings pages</li>
+      </ul></div>
+    <div class="card change"><span class="pill change">Keep and change</span>
+      <ul style="margin-top:5pt">
+        <li><b>Matching engine</b>: people only, plus past similar work and acceptance</li>
+        <li><b>Projects</b>: no planner pipeline; linked to clients and commitments</li>
+        <li><b>Tasks and reviews</b>: no AI-agent owners; steps and files added</li>
+        <li><b>Memory</b>: lessons kept, events timeline and "Ask why" added</li>
+        <li><b>Dashboard</b>: promises at risk, my work, handovers</li>
+        <li><b>Starter content</b>: agency skills, no AI agents</li>
+        <li><b>AI layer</b>: Ollama plus rules fallback</li>
+      </ul></div>
+    <div class="card go"><span class="pill go">Remove</span>
+      <ul style="margin-top:5pt">
+        <li>AI agents as workers: <code>modules/agents</code>, agent runner, agent tools</li>
+        <li>Employee evaluations: <code>modules/evaluations</code></li>
+        <li>Approval pipeline: <code>modules/approvals</code>, <code>ai/pipeline.py</code></li>
+        <li>Goal-to-task planner: <code>ai/planner.py</code>, New-project page</li>
+        <li>Paid-AI placeholders (Anthropic and OpenAI)</li>
+        <li>AI agents and Evaluations pages</li>
+        <li>Demo script, rehearsal report and screenshots, agent-safety and evaluation docs</li>
+      </ul></div>
+  </div>
+  <div class="note warn"><b>Two judgement calls to confirm.</b> (1) AI agents no longer own tasks. In the proposal, AI helps people: it extracts commitments, drafts from approved notes and writes handover briefs, while a person owns each task. (2) Employee evaluations are removed because the proposal doesn't use them, and rating people is sensitive. Both can be restored from git if you want them back.</div>
+  <h3>Tests</h3>
+  <p>Tests for removed parts are deleted: agent execution, evaluations, approvals and the planner. Tests for kept parts are updated, and every new feature gets its own tests before it is committed.</p>
+</div>
+
+<!-- ============================== 8. FRONTEND ============================== -->
+<div class="section">
+  <div class="kicker">8 · The new interface</div>
+  <h2>Professional, calm and alive</h2>
+  <p class="lead">The interface should feel like a premium tool such as Linear or Slack: quick, quiet and confident. Motion explains what happened. It is never decoration for its own sake.</p>
+
+  <h3>Look</h3>
+  <div class="swatches">
+    <div class="sw" style="background:#0f172a">Ink · text</div>
+    <div class="sw" style="background:#4f46e5">Indigo · brand</div>
+    <div class="sw" style="background:#7c3aed">Violet · AI</div>
+    <div class="sw" style="background:#059669">Green · on track</div>
+    <div class="sw" style="background:#d97706">Amber · at risk</div>
+    <div class="sw" style="background:#dc2626">Red · conflict</div>
+  </div>
+  <ul>
+    <li><b>Layout:</b> workspace rail, sidebar, main area, and a right-hand panel for details and the assistant. Light and dark mode.</li>
+    <li><b>Type and spacing:</b> one clean sans-serif font, an 8-point spacing grid, rounded cards, soft shadows and generous white space.</li>
+    <li><b>Speed:</b> command palette (Ctrl+K), keyboard shortcuts, optimistic saves (the screen updates at once and undoes itself if the server refuses), and toasts with Undo.</li>
+    <li><b>Colour means status:</b> green, amber and red always mean on track, at risk and conflict. Violet always marks AI content.</li>
+  </ul>
+
+  <h3>Motion that explains</h3>
+  <div class="motion">
+    <div class="m"><b>Page transitions</b><p>Pages slide forward and back with React's built-in View Transitions. A card morphs into the page header it opens.</p></div>
+    <div class="m"><b>Extraction reveal</b><p>In PromiseDesk, each commitment rises out of the message while its source words light up.</p></div>
+    <div class="m"><b>Date changes</b><p>ChangeRelay shows the old date struck through as the new one slides in. Unaffected items stay still.</p></div>
+    <div class="m"><b>Handover</b><p>The task card glides from the away person's avatar to the backup's, then settles with a soft confirm pulse when accepted.</p></div>
+    <div class="m"><b>Boards and lists</b><p>Items enter in a quick stagger, and drag and drop moves with spring physics. Reordering animates instead of jumping.</p></div>
+    <div class="m"><b>Loading</b><p>Skeletons in the page's shape morph into real content. Numbers count up, and capacity rings fill.</p></div>
+    <div class="m"><b>Live updates</b><p>New offers, changes and notifications arrive with a gentle highlight, without reloading the page.</p></div>
+    <div class="m"><b>Respectful</b><p>Most animations take 150–250 ms. Everything follows the system's "reduce motion" setting, works with the keyboard and keeps readable contrast.</p></div>
+  </div>
+
+  <h3>Free libraries</h3>
+  <p><b>motion</b> (animations and drag), React <b>ViewTransition</b> (page transitions, built in), <b>Radix UI</b> primitives through <b>shadcn/ui</b> (accessible menus, dialogs and popovers), <b>lucide-react</b> (icons), <b>sonner</b> (toasts), <b>cmdk</b> (command palette), <b>TanStack Query</b> (caching and optimistic updates) and <b>date-fns</b> (dates). All are open source and free.</p>
+</div>
+
+<!-- ============================== 9. SCREENS ============================== -->
+<div class="section">
+  <div class="kicker">9 · Screens</div>
+  <h2>Pages and what each one is for</h2>
+  <table>
+    <tr><th style="width:24%">Page</th><th>What it shows</th></tr>
+    <tr><td>Home</td><td>Today: promises at risk, my tasks and offers, handovers waiting for me, recent client changes.</td></tr>
+    <tr><td>Inbox (PromiseDesk)</td><td>Client requests, newest first, with a big "Paste a message" area. Opening a request shows the original text next to the extracted commitments, their dates and any conflicts.</td></tr>
+    <tr><td>Clients</td><td>Each client with their projects, open commitments and history.</td></tr>
+    <tr><td>Project</td><td>Overview with a commitments timeline, the task board, changes, files and the history timeline.</td></tr>
+    <tr><td>My work</td><td>My tasks and offers to accept, with unfinished steps and deadlines.</td></tr>
+    <tr><td>People</td><td>Skills, availability, workload rings and leave. A profile shows past similar work.</td></tr>
+    <tr><td>Schedule</td><td>Team calendar with bookings and leave. Conflicts glow amber.</td></tr>
+    <tr><td>Handovers</td><td>Who is away, affected tasks, offers waiting, and accepted handovers.</td></tr>
+    <tr><td>Memory</td><td>The workspace timeline, an "Ask why" box with linked answers, and lessons.</td></tr>
+    <tr><td>Assistant</td><td>A chat panel that slides in on any page. Its actions arrive as cards to confirm.</td></tr>
+    <tr><td>Data</td><td>Everything the workspace stores: counts, size, who can see it, a table per kind, and export.</td></tr>
+    <tr><td>Settings</td><td>Workspace, members and invites, roles, plan, AI (Ollama status and model) and API tokens.</td></tr>
+    <tr><td>Log in · Sign up · Welcome</td><td>Already built. Restyled to match.</td></tr>
+  </table>
+<pre class="tree">frontend/src/
+  app/            <i>(auth)/login, signup, welcome · (workspace)/ home, inbox, clients, projects, my-work,</i>
+                  <i>people, schedule, handovers, memory, data, settings/*</i>
+  components/
+    ui/           <i>design-system pieces: button, card, dialog, menu, toast, skeleton, avatar …</i>
+    motion/       <i>shared animations: page transition, stagger list, number ticker, reveal</i>
+    shell/        <i>workspace rail, sidebar, command palette, right panel</i>
+    features/     <i>promise-desk, change-relay, handover, matching, memory, assistant</i>
+  lib/            <i>api client, query hooks, live updates, dates, permissions</i></pre>
+</div>
+
+<!-- ============================== 10. AI ============================== -->
+<div class="section">
+  <div class="kicker">10 · The AI, free and local</div>
+  <h2>How the AI works</h2>
+  <div class="grid2">
+    <div class="card"><h4>Runs on your own computer</h4><ul>
+      <li><b>Ollama</b> runs the models locally, with no cloud and no cost.</li>
+      <li>A small instruction model (about 3 billion parameters, for example Qwen 2.5 3B or Llama 3.2 3B) handles extraction, drafts and answers. It fits 16 GB of RAM.</li>
+      <li><b>nomic-embed-text</b> turns records into vectors so search finds similar past work by meaning (RAG).</li>
+      <li>Installing Ollama and the models is done only with the owner's OK.</li>
+    </ul></div>
+    <div class="card"><h4>Works without it</h4><ul>
+      <li>A rules fallback (date and keyword patterns, templates, keyword search) keeps every feature working when Ollama is off.</li>
+      <li>The screen always says which one answered: "Local AI" or "Built-in rules".</li>
+      <li>AI outputs are checked against a schema. Bad output is retried once, then replaced by the fallback.</li>
+    </ul></div>
+  </div>
+  <h3>Guardrails</h3>
+  <ul>
+    <li>AI never saves anything by itself. Every output is a proposal with its source words or records, and a person confirms it.</li>
+    <li>Answers come only from records the person is allowed to see, and they cite them. If the answer isn't in the records, the AI says so.</li>
+    <li>AI content is marked in violet with an "AI" tag. Approved and unapproved items are labelled differently.</li>
+    <li>Each AI action counts against the plan's monthly allowance.</li>
+  </ul>
+  <h3>Agentic parts</h3>
+  <p><b>Assistant:</b> understands plain requests, plans the steps, and calls the same tools as the screens (create a request, propose a change, record leave, find a backup, explain a decision). Every change arrives as an action card to confirm.<br>
+  <b>MCP server:</b> the same tools for Claude Desktop, Claude Code or any other MCP app. Each person uses their own API token and their own permissions (paid plans).</p>
+</div>
+
+<!-- ============================== 11. ROADMAP ============================== -->
+<div class="section">
+  <div class="kicker">11 · Order of work</div>
+  <h2>Milestones</h2>
+  <p class="lead">Each milestone ends with its tests passing and a browser check, and is committed locally before the next one starts.</p>
+  <table class="road">
+    <tr><th>#</th><th>Milestone</th><th>Done when</th></tr>
+    <tr><td>R1</td><td>Clean-up: remove the WorkforceOS parts; projects take manually added tasks until PromiseDesk lands</td><td>All remaining tests pass, and a project can be created, staffed, worked and reviewed in the browser</td></tr>
+    <tr><td>R2</td><td>Design system and new app shell: colours, dark mode, motion, command palette, toasts; existing pages restyled</td><td>Every page uses the new components; animations respect "reduce motion"</td></tr>
+    <tr><td>R3</td><td>Clients and PromiseDesk: requests, commitments, feasible dates, client-accepted dates (rules extraction)</td><td>The Thursday message gives two commitments, and the trainer conflict shows Friday</td></tr>
+    <tr><td>R4</td><td>Local AI: Ollama provider, embeddings and search index (with your OK to install)</td><td>Extraction and search use Ollama when it's on and fall back cleanly when it's off</td></tr>
+    <tr><td>R5</td><td>Work matching v2: offers and acceptance, past similar work, AI drafts from approved notes, bookings</td><td>The editor accepts, the draft is labelled, and the specialist reviews</td></tr>
+    <tr><td>R6</td><td>ChangeRelay: change requests, impact preview, apply or reject</td><td>Moving only the training to Sunday leaves the demo on Thursday</td></tr>
+    <tr><td>R7</td><td>Leave, task steps, files and versions</td><td>Unfinished steps and approved files are tracked per task</td></tr>
+    <tr><td>R8</td><td>Handover AI: engine, offer chain, notifications, background worker, screens</td><td>The backup sees the approved file and the pending review; if no one is free, the manager sees why</td></tr>
+    <tr><td>R9</td><td>Memory timeline and "Ask why", with lessons</td><td>"Why Sunday?" links to the change and both decisions; suggestions are labelled</td></tr>
+    <tr><td>R10</td><td>Assistant chat with action cards</td><td>"Rafi is sick until Thursday" becomes leave and handover cards to confirm</td></tr>
+    <tr><td>R11</td><td>MCP server and personal API tokens</td><td>An MCP app can read projects and propose changes with one person's permissions</td></tr>
+    <tr><td>R12</td><td>Data section and export</td><td>A manager sees and exports every kind of stored data</td></tr>
+    <tr><td>R13</td><td>Hardening: security review, full browser test, README and setup guide</td><td>A new machine can install and run AgentAxis from the README</td></tr>
+  </table>
+  <h3>Open decisions for the owner</h3>
+  <ul>
+    <li>Confirm removing AI agents as task owners and employee evaluations (section 7).</li>
+    <li>Delete the five old local demo databases (<code>backend/workforceos*.db</code>) or keep them as an archive.</li>
+    <li>Bangla in client messages: test how well a small local model reads Bangla before promising it.</li>
+    <li>A payment gateway (for example bKash or SSLCommerz) later, once pilot customers renew.</li>
+  </ul>
+</div>
+
+</body>
+</html>

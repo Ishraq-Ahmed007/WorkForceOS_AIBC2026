@@ -1,7 +1,7 @@
-# How WorkforceOS recommends who should do a task
+# How AgentAxis suggests who should do a task
 
-The allocation engine ranks people and AI agents for every task in a project and
-proposes the **top 3**. It is **deterministic** (same input, same output),
+The matching engine ranks the people of the workspace for every unassigned task in
+a project and suggests the **top 3**. It is **deterministic** (same input, same output),
 **normalized** (every score is between 0 and 1) and **explainable** (every
 number is shown and every recommendation comes with a plain-language reason).
 
@@ -9,8 +9,8 @@ It uses **no AI**: it's plain arithmetic in
 [`backend/app/modules/allocation/engine.py`](../backend/app/modules/allocation/engine.py).
 Explanations are built from the numbers by a fixed sentence template.
 
-**Nothing is assigned automatically.** Proposals are recommendations; a manager
-must approve them first.
+**Nothing is assigned automatically.** Suggestions are recommendations; a person
+who manages projects chooses who gets each task.
 
 ## The score
 
@@ -30,8 +30,7 @@ coverage(skill) = skill level ÷ 5        (0 if the candidate doesn't have the s
 skill_match     = average coverage over all required skills
 ```
 
-* People use their recorded skill levels (1–5).
-* AI agents count as level **4** in every skill listed in their capabilities, and 0 in all others.
+People use their recorded skill levels (1–5).
 
 ### 2. Capacity after the task (weight 0.25)
 How much of the candidate's weekly capacity is left **after** taking this task.
@@ -41,11 +40,10 @@ load_after     = (open hours + task hours) ÷ weekly capacity hours
 capacity_after = max(0, 1 − load_after)
 ```
 
-* *Open hours* = estimated hours of the candidate's unfinished tasks.
-* AI agents use a nominal 40-hour week.
+*Open hours* = estimated hours of the candidate's unfinished tasks.
 
 ### 3. Availability (weight 0.20)
-The employee's availability, e.g. 1.0 = full time and 0.5 = half time. Active AI agents count as 1.0.
+The person's availability, e.g. 1.0 = full time and 0.5 = half time.
 
 ## Rules that come before the score
 
@@ -53,38 +51,41 @@ The employee's availability, e.g. 1.0 = full time and 0.5 = half time. Active AI
 |---|---|
 | Availability is 0 (e.g. on leave) | Excluded: "unavailable" |
 | Person has **none** of the required skills | Excluded: "no matching skills" |
-| AI agent is not active | Excluded: "agent inactive" |
-| AI agent is missing **any** required capability | Excluded: "agent lacks a required capability" |
 | Taking the task would push someone **over 100%** of capacity | Still eligible, but ranked **after** everyone who stays within capacity, with a warning |
 
 The number of excluded candidates and the reasons are recorded for every task.
 
 ## Ranking, ties and workload balancing
 
-1. Tasks are processed by priority (high → medium → low), then in plan order.
+1. Tasks are processed by priority (high → medium → low), then in the order they were added.
 2. Candidates who stay within capacity come first. Within each group they're ranked by score.
-3. **Ties** are broken by skill match, then remaining capacity, then **people before AI agents**, then name.
+3. **Ties** are broken by skill match, then remaining capacity, then name.
 4. **Balancing:** after each task, the recommended candidate's open hours grow by that task's hours, so one strong person doesn't receive every task.
 
-## What happens after the recommendations
+## When suggestions are made
 
-1. The project pauses in the stage **"Awaiting manager approval"**. Every task is still unassigned.
-2. A manager reviews the top 3 candidates per task and can:
-   * **approve** everything as recommended,
-   * **override** individual tasks (pick an alternative or anyone else in the organization) and must give a reason,
-   * **reject** everything with a reason, then re-run the recommendations later.
-3. Only on approval are the tasks assigned, in a single database transaction. A second click or a repeated
-   request changes nothing (it gets a "409 Conflict"), and an outdated view can't be approved.
-4. Every decision is written to the audit log: who decided, what was recommended, what was chosen and why.
+* Adding a task refreshes the suggestions for **all** unassigned tasks of the project together, so the
+  balancing above works across them. **Refresh suggestions** does the same, for example after workloads changed.
+* A refresh replaces only the undecided suggestions of unassigned tasks. Decided ones (for tasks already
+  assigned) are kept, so it stays visible who was suggested and who was chosen.
+* Completed projects can't be refreshed.
+
+## What happens next
+
+A person with `projects.manage` clicks **Assign** next to a suggestion, or picks anyone else in the workspace
+(optionally with a reason). Choosing the top suggestion is recorded as *recommended*, anyone else as an
+*override*. Each run and each decision is in the audit log. Details: [TASK_WORKFLOW.md](TASK_WORKFLOW.md).
 
 ## Fairness
 
 The engine receives **only** skills, availability, capacity and current open work.
-**Past evaluations and personal attributes are never inputs.** Tests check this.
+**Review ratings and personal attributes are never inputs.** Tests check this.
 
-## Worked example (seeded data, demo goal)
+## Worked example (sample workspace)
 
-Goal: *"Build a customer feedback portal with login and analytics by Friday."*
+A project *"Customer feedback portal"* in the sample workspace Nova Software, with nine tasks added in this
+order: requirements, REST API and data model, backend services, user authentication, user interface, frontend
+screens, analytics, test plan, documentation (these are the tasks the automated tests use).
 
 **Task: "Implement user authentication"** needs *Security* and *Python*, 10 hours.
 
@@ -110,5 +111,3 @@ Generated explanation:
 | **Diego Martinez** (recommended) | 0.740 | 60% |
 
 Priya's score is slightly higher, but that recommendation would overload Priya, so Diego is recommended.
-
-**People and AI agents together:** "Write user and API documentation" goes to the **DocsWriter Agent** (0.865), because the qualified people already have more work. "Write test plan and test cases" is an exact tie between Ben Oduya and the QA Planner Agent (0.853), and Ben is recommended because ties favour people.

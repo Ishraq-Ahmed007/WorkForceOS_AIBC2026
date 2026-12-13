@@ -6,11 +6,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.scoping import get_scoped_or_404, scoped_select
-from app.core import permissions as P
 from app.deps import RequestContext
 from app.modules.employees.models import Employee, EmployeeSkill, Skill
 from app.modules.employees.schemas import AssignedTask, EmployeeProfile, EmployeeSummary, SkillLevel
-from app.modules.evaluations.models import Evaluation
 from app.modules.orgs.models import Department
 from app.modules.tasks.models import Task
 
@@ -74,10 +72,6 @@ def list_employees(db: Session, ctx: RequestContext, department_id: Optional[int
     return [EmployeeSummary(**_summary(e, depts, hours, skills)) for e in db.scalars(query)]
 
 
-def can_view_evaluations(ctx: RequestContext, employee_id: int) -> bool:
-    return ctx.can(P.EVALUATIONS_MANAGE) or ctx.employee_id == employee_id
-
-
 def get_employee_profile(db: Session, ctx: RequestContext, employee_id: int) -> EmployeeProfile:
     emp = get_scoped_or_404(db, Employee, employee_id, ctx)
     depts = _department_names(db, ctx)
@@ -85,25 +79,11 @@ def get_employee_profile(db: Session, ctx: RequestContext, employee_id: int) -> 
     skills = skills_by_employee(db, ctx.org_id)
     tasks = db.scalars(
         scoped_select(Task, ctx)
-        .where(Task.assignee_type == "human", Task.assignee_id == emp.id)
+        .where(Task.assignee_id == emp.id)
         .order_by(Task.id.desc())
     )
-    visible = can_view_evaluations(ctx, emp.id)
-    evaluations = None
-    if visible:
-        evaluations = [
-            {"id": ev.id, "task_id": ev.task_id, "overall": ev.overall, "overall_status": ev.overall_status,
-             "review_status": ev.review_status, "summary": ev.summary}
-            for ev in db.scalars(
-                scoped_select(Evaluation, ctx)
-                .where(Evaluation.subject_type == "human", Evaluation.subject_id == emp.id)
-                .order_by(Evaluation.id.desc())
-            )
-        ]
     return EmployeeProfile(
         **_summary(emp, depts, hours, skills),
         tasks=[AssignedTask(id=t.id, title=t.title, project_id=t.project_id, status=t.status,
                             priority=t.priority, estimated_hours=t.estimated_hours) for t in tasks],
-        evaluations_visible=visible,
-        evaluations=evaluations,
     )

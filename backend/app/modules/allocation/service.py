@@ -1,11 +1,12 @@
-"""Allocation business logic: load org-scoped candidates, run the engine, save proposals.
+"""Matching business logic: load the workspace's people, run the engine, save suggestions.
 
 Rules:
-  * Only candidates from the caller's organization are ever considered.
-  * Proposals are RECOMMENDATIONS. Tasks are never assigned here; a manager
-    must approve first (M4).
-  * Re-running allocation replaces this project's still-"proposed" proposals.
-  * Functions add/flush only; the pipeline commits (one transaction).
+  * Only people from the caller's workspace are ever considered.
+  * Suggestions are RECOMMENDATIONS. Tasks are never assigned here; a manager
+    chooses who gets each task (tasks.workflow.assign_task).
+  * Re-running replaces the still-undecided ("proposed") suggestions of the
+    project's unassigned tasks.
+  * Functions add/flush only; the router commits (one transaction).
 """
 from typing import Optional
 
@@ -15,20 +16,14 @@ from sqlalchemy.orm import Session
 
 from app.core.scoping import get_scoped_or_404, scoped_select
 from app.deps import RequestContext
-from app.modules.agents.models import AIAgent
 from app.modules.allocation import engine
-from app.modules.approvals.service import latest_request
 from app.modules.audit import service as audit
 from app.modules.audit.models import AuditLog
 from app.modules.employees.models import Employee
 from app.modules.employees.service import OPEN_STATUSES, skills_by_employee
-from app.modules.orgs.models import User
 from app.modules.projects.models import Project
 from app.modules.tasks.models import AssignmentProposal, Task
 
-# Allocation may be (re-)run until a manager approves. Re-running while an
-# approval is pending makes the pipeline supersede that approval request.
-ALLOCATABLE_STAGES = ("allocate", "request_approval", "awaiting_approval")
 ALLOCATED_ACTION = "project.allocated"
 EXPLANATION_SOURCE = "Fixed template built from the score breakdown (deterministic, no AI)"
 
@@ -38,21 +33,20 @@ class AllocationNotAllowed(RuntimeError):
 
 
 # ---------------------------------------------------------------- loading
-def _open_hours(db: Session, org_id: int, assignee_type: str) -> dict[int, float]:
+def _open_hours(db: Session, org_id: int) -> dict[int, float]:
     rows = db.execute(
         select(Task.assignee_id, func.sum(Task.estimated_hours))
-        .where(Task.org_id == org_id, Task.assignee_type == assignee_type, Task.status.in_(OPEN_STATUSES))
+        .where(Task.org_id == org_id, Task.assignee_type == "human", Task.status.in_(OPEN_STATUSES))
         .group_by(Task.assignee_id)
     ).all()
     return {i: float(h or 0) for i, h in rows}
 
 
 def load_candidates(db: Session, ctx: RequestContext) -> list[engine.Candidate]:
-    """Humans and AI agents of the caller's org, with only the fields the engine may use."""
+    """The people of the caller's workspace, with only the fields the engine may use."""
     skills = skills_by_employee(db, ctx.org_id)
-    human_hours = _open_hours(db, ctx.org_id, "human")
-    agent_hours = _open_hours(db, ctx.org_id, "agent")
-    humans = [
+    human_hours = _open_hours(db, ctx.org_id)
+    return [
         engine.Candidate(
             type="human", id=e.id, name=e.name,
             skills={s.name.lower(): s.level for s in skills.get(e.id, [])},
@@ -61,16 +55,6 @@ def load_candidates(db: Session, ctx: RequestContext) -> list[engine.Candidate]:
         )
         for e in db.scalars(scoped_select(Employee, ctx))
     ]
-    agents = [
-        engine.Candidate(
-            type="agent", id=a.id, name=a.name,
-            skills={s.lower(): engine.AGENT_SKILL_LEVEL for s in a.capabilities},
-            availability=1.0, capacity_hours=engine.AGENT_CAPACITY_HOURS,
-            open_hours=agent_hours.get(a.id, 0.0), active=a.status == "active",
-        )
-        for a in db.scalars(scoped_select(AIAgent, ctx))
-    ]
-    return humans + agents
 
 
 def _unassigned_tasks(db: Session, ctx: RequestContext, project_id: int) -> list[Task]:
@@ -85,9 +69,8 @@ def _unassigned_tasks(db: Session, ctx: RequestContext, project_id: int) -> list
 def run_allocation(db: Session, ctx: RequestContext, project: Project) -> list[engine.TaskAllocation]:
     if project.org_id != ctx.org_id:  # defence in depth; callers already load via scoped queries
         raise AllocationNotAllowed("Project belongs to another organization")
-    if project.pipeline_stage not in ALLOCATABLE_STAGES:
-        raise AllocationNotAllowed(
-            f"Recommendations can only be re-run until the assignments are approved (current stage: {project.pipeline_stage})")
+    if project.status != "active":
+        raise AllocationNotAllowed("This project is completed")
 
     tasks = _unassigned_tasks(db, ctx, project.id)
     task_ids = [t.id for t in tasks]
@@ -110,7 +93,6 @@ def run_allocation(db: Session, ctx: RequestContext, project: Project) -> list[e
                 score_breakdown=s.breakdown, explanation=s.explanation, status="proposed",
             ))
 
-    project.pipeline_stage = "request_approval"
     audit.record(
         db, org_id=ctx.org_id, actor_type="system", action=ALLOCATED_ACTION,
         entity_type="project", entity_id=project.id,
@@ -159,54 +141,26 @@ class TaskProposalsOut(BaseModel):
     proposals: list[ProposalOut]
 
 
-class ApprovalOut(BaseModel):
-    id: int
-    status: str  # pending | approved | rejected | superseded
-    requested_at: Optional[str]
-    decided_at: Optional[str]
-    decided_by_name: Optional[str]
-    reason: Optional[str]  # set when the batch was rejected
-
-
 class ProjectProposalsOut(BaseModel):
     project_id: int
-    pipeline_stage: str
     method: Optional[str]
     weights: Optional[dict[str, float]]
     explanation_source: str
-    approval: Optional[ApprovalOut]  # the latest approval request for these recommendations
     tasks: list[TaskProposalsOut]
 
 
 def _candidate_names(db: Session, ctx: RequestContext) -> dict[tuple[str, int], str]:
-    names = {("human", e.id): e.name for e in db.scalars(scoped_select(Employee, ctx))}
-    names.update({("agent", a.id): a.name for a in db.scalars(scoped_select(AIAgent, ctx))})
-    return names
+    return {("human", e.id): e.name for e in db.scalars(scoped_select(Employee, ctx))}
 
 
 def get_project_proposals(db: Session, ctx: RequestContext, project_id: int) -> ProjectProposalsOut:
     project = get_scoped_or_404(db, Project, project_id, ctx)
     tasks = list(db.scalars(scoped_select(Task, ctx).where(Task.project_id == project.id).order_by(Task.id)))
 
-    # Show the proposals of the latest approval request (the version a manager
-    # reviews or decided on). Before any request exists, show pending proposals.
-    request = latest_request(db, ctx, project.id)
+    # The latest suggestions of every task: undecided ones for unassigned tasks, and the
+    # decided ones (approved / overridden / rejected) that led to each assignment.
     query = scoped_select(AssignmentProposal, ctx).where(AssignmentProposal.task_id.in_([t.id for t in tasks]))
-    if request is not None:
-        query = query.where(AssignmentProposal.id.in_(request.payload.get("proposal_ids", [])))
-    else:
-        query = query.where(AssignmentProposal.status == "proposed")
     proposals = db.scalars(query.order_by(AssignmentProposal.task_id, AssignmentProposal.rank)) if tasks else []
-
-    approval = None
-    if request is not None:
-        decider = db.get(User, request.decided_by_user_id) if request.decided_by_user_id else None
-        approval = ApprovalOut(
-            id=request.id, status=request.status, requested_at=request.payload.get("requested_at"),
-            decided_at=request.payload.get("decided_at"),
-            decided_by_name=decider.name if decider and decider.org_id == ctx.org_id else None,
-            reason=request.payload.get("reason"),
-        )
     by_task: dict[int, list[AssignmentProposal]] = {}
     for p in proposals:
         by_task.setdefault(p.task_id, []).append(p)
@@ -236,8 +190,8 @@ def get_project_proposals(db: Session, ctx: RequestContext, project_id: int) -> 
             ) for p in props],
         ))
     return ProjectProposalsOut(
-        project_id=project.id, pipeline_stage=project.pipeline_stage,
+        project_id=project.id,
         method=last_run.details.get("method") if last_run else None,
         weights=last_run.details.get("weights") if last_run else None,
-        explanation_source=EXPLANATION_SOURCE, approval=approval, tasks=out,
+        explanation_source=EXPLANATION_SOURCE, tasks=out,
     )

@@ -5,16 +5,20 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.ai import agent_runner
-from app.ai.service import AIService
 from app.core import permissions as P
 from app.deps import RequestContext, get_current_context, get_db, require_permission
 from app.modules.projects.models import Project
-from app.modules.projects.router import provide_ai_service
 from app.modules.tasks import workflow
 from app.modules.tasks.models import Task
-from app.modules.tasks.service import AgentRunOut, TaskBoardItem, list_tasks, run_out
-from app.modules.tasks.workflow import ReviewBody, SubmitBody, WorkflowConflict, WorkflowForbidden, WorkflowInvalid
+from app.modules.tasks.service import TaskBoardItem, list_tasks
+from app.modules.tasks.workflow import (
+    AssignBody,
+    ReviewBody,
+    SubmitBody,
+    WorkflowConflict,
+    WorkflowForbidden,
+    WorkflowInvalid,
+)
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
 
@@ -56,6 +60,13 @@ def _apply(db: Session, action: Callable[[], Task]) -> TaskStateOut:
                         completed_at=task.completed_at, project_status=project.status)
 
 
+@router.post("/{task_id}/assign", response_model=TaskStateOut)
+def assign(task_id: int, body: AssignBody, ctx: RequestContext = Depends(require_permission(P.PROJECTS_MANAGE)),
+           db: Session = Depends(get_db)):
+    """Give an unassigned task to a person (usually one of the suggestions)."""
+    return _apply(db, lambda: workflow.assign_task(db, ctx, task_id, body))
+
+
 @router.post("/{task_id}/start", response_model=TaskStateOut)
 def start(task_id: int, ctx: RequestContext = Depends(get_current_context), db: Session = Depends(get_db)):
     """Start working on a task (the assignee, or a manager on their behalf)."""
@@ -74,22 +85,3 @@ def review(task_id: int, body: ReviewBody, ctx: RequestContext = Depends(require
            db: Session = Depends(get_db)):
     """Accept the work (task becomes done) or send it back for rework. Never your own work."""
     return _apply(db, lambda: workflow.review_task(db, ctx, task_id, body))
-
-
-@router.post("/{task_id}/run-agent", response_model=AgentRunOut)
-def run_agent(
-    task_id: int,
-    ctx: RequestContext = Depends(require_permission(P.PROJECTS_MANAGE)),
-    db: Session = Depends(get_db),
-    ai: AIService = Depends(provide_ai_service),
-):
-    """Let the AI agent assigned to this task do its work through permission-checked tools.
-
-    Returns the recorded run. A run that failed is still returned (status "failed" with the
-    reason): its changes were rolled back and the task is back in "todo".
-    """
-    try:
-        run = agent_runner.run_agent_task(db, ctx, ai, task_id)
-    except agent_runner.AgentRunNotAllowed as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
-    return run_out(db, ctx, run)

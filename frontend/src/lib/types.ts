@@ -134,6 +134,7 @@ export interface Organization {
   name: string;
   industry_package: string;
   departments: Department[];
+  skills: string[]; // the workspace's skill names, A to Z
 }
 
 export interface SkillLevel {
@@ -167,39 +168,8 @@ export interface AssignedTask {
   estimated_hours: number;
 }
 
-export interface EvaluationSummary {
-  id: number;
-  task_id: number;
-  overall: number | null;
-  overall_status: string;
-  review_status: string;
-  summary: string;
-}
-
 export interface EmployeeProfile extends EmployeeSummary {
   tasks: AssignedTask[];
-  evaluations_visible: boolean;
-  evaluations: EvaluationSummary[] | null;
-}
-
-export interface AgentStats {
-  runs_total: number;
-  runs_succeeded: number;
-  runs_failed: number;
-  runs_blocked: number;
-  success_rate: number | null;
-  open_tasks: number;
-  last_run_at: string | null;
-}
-
-export interface AgentSummary {
-  id: number;
-  name: string;
-  description: string;
-  capabilities: string[];
-  allowed_tools: string[];
-  status: string;
-  stats: AgentStats;
 }
 
 export interface Dashboard {
@@ -207,10 +177,10 @@ export interface Dashboard {
   kpis: {
     employees: number;
     employees_available: number;
-    agents_active: number;
     active_projects: number;
     open_tasks: number;
-    pending_approvals: number;
+    unassigned_tasks: number; // open tasks nobody has been given yet
+    in_review: number; // finished work waiting for a reviewer
     avg_workload: number;
   };
   departments: { id: number; name: string; headcount: number; avg_workload: number }[];
@@ -224,14 +194,13 @@ export interface Dashboard {
     description: string;
     link: string | null;
   }[];
-  pending_approvals: {
-    id: number;
-    kind: string;
-    ref_type: string;
-    ref_id: number;
-    title: string | null;
-    project_id: number | null;
-    created_at: string;
+  /** Work waiting for review (only for members who review work). */
+  review_queue: {
+    task_id: number;
+    title: string;
+    project_id: number;
+    project_title: string;
+    assignee_name: string | null;
   }[];
 }
 
@@ -239,23 +208,12 @@ export interface Dashboard {
 export interface ProjectSummary {
   id: number;
   title: string;
-  status: string;
-  pipeline_stage: string;
+  status: "active" | "completed";
   created_at: string;
   deadline: string | null;
   task_count: number;
   open_task_count: number;
   unassigned_task_count: number;
-}
-
-export interface PlanProvenance {
-  provider: string;
-  mode: "demo" | "llm";
-  method: string;
-  label: string; // e.g. "Demo planner: keyword/template matching (not a language model)"
-  matched_keywords: string[];
-  attempts: number;
-  fallback_reason: string | null;
 }
 
 export interface ProjectTask {
@@ -267,16 +225,13 @@ export interface ProjectTask {
   priority: string;
   status: string;
   due_date: string | null;
-  assignee_type: "human" | "agent" | null;
+  assignee_type: "human" | null;
   assignee_id: number | null;
   assignee_name: string | null;
   rework_count: number;
   completed_at: string | null;
   artifacts: Artifact[]; // saved documents, newest first
-  agent_runs: AgentRun[]; // newest first
   reviews: Review[]; // newest first
-  evaluation: Evaluation | null; // only if the viewer may see it
-  evaluation_hidden: boolean; // one exists, but it is private to managers and the assignee
   lesson_id: number | null; // the organizational lesson created from this accepted task
   lesson_archived: boolean;
 }
@@ -287,7 +242,7 @@ export interface AuditEntry {
   created_at: string;
   area: string;
   action: string;
-  actor_type: "user" | "agent" | "system";
+  actor_type: "user" | "system";
   actor_id: number | null;
   actor_name: string;
   entity_type: string;
@@ -305,7 +260,7 @@ export interface AuditPage {
   offset: number;
 }
 
-/** A lesson in organizational memory (from accepted work; shared with the whole organization). */
+/** A lesson in organizational memory (from accepted work; shared with the whole workspace). */
 export interface MemoryLesson {
   id: number;
   kind: string;
@@ -330,36 +285,6 @@ export interface MemorySearchResult {
   message: string | null;
 }
 
-export interface EvaluationDimension {
-  score: number | null; // 0..1, or null when there is no evidence
-  status: "scored" | "insufficient_evidence";
-  evidence: string[];
-  weight: number;
-}
-
-/** A task-specific, evidence-based evaluation. A recommendation for a manager to review. */
-export interface Evaluation {
-  id: number;
-  task_id: number;
-  task_title: string;
-  project_id: number | null;
-  subject_type: "human" | "agent";
-  subject_id: number;
-  subject_name: string | null;
-  dimensions: Record<string, EvaluationDimension>;
-  context: { estimated_hours: number | null; priority: string | null };
-  overall: number | null; // the system's score
-  final_overall: number | null; // the manager's adjusted score if any, else `overall`
-  overall_status: "scored" | "insufficient_evidence";
-  summary: string;
-  method_label: string;
-  disclaimer: string;
-  review_status: "pending_review" | "accepted" | "adjusted" | "dismissed";
-  manager_note: string | null;
-  reviewed_by_name: string | null;
-  created_at: string;
-}
-
 /** A manager's review. Rating and comment are null when the viewer may not see them. */
 export interface Review {
   id: number;
@@ -377,12 +302,11 @@ export interface TaskBoardItem {
   title: string;
   project_id: number;
   project_title: string;
-  project_stage: string;
   status: string;
   priority: string;
   estimated_hours: number;
   due_date: string | null;
-  assignee_type: "human" | "agent" | null;
+  assignee_type: "human" | null;
   assignee_id: number | null;
   assignee_name: string | null;
   rework_count: number;
@@ -395,49 +319,14 @@ export interface Artifact {
   kind: "spec" | "test_plan" | "doc" | "note";
   title: string;
   content: string;
-  produced_by_type: "human" | "agent";
+  produced_by_type: "human" | "agent"; // "agent" only on documents from before AI agents were removed
   produced_by_name: string | null;
   created_at: string;
 }
 
-export interface RunStep {
-  seq: number;
-  type: "tool" | "ai" | "human";
-  tool: string;
-  status: "ok" | "denied" | "approval_required" | "error" | "approved" | "rejected";
-  detail: string;
-  undone?: boolean; // the run failed and this step was rolled back
-}
-
-export interface SensitiveRequest {
-  approval_id: number;
-  tool: string;
-  args: Record<string, unknown>;
-  status: "pending" | "approved" | "rejected";
-  reason: string | null;
-  note: string | null;
-  decided_by_name: string | null;
-}
-
-export interface AgentRun {
-  id: number;
-  task_id: number;
-  agent_id: number;
-  agent_name: string | null;
-  status: "running" | "succeeded" | "blocked" | "failed";
-  error: string | null;
-  started_at: string | null;
-  finished_at: string | null;
-  generated_by: string | null; // e.g. "Demo AI mode: fixed template (not a language model)"
-  steps: RunStep[];
-  sensitive_requests: SensitiveRequest[];
-}
-
 export interface ProjectDetail extends ProjectSummary {
-  goal_text: string;
+  description: string;
   tasks: ProjectTask[];
-  plan: PlanProvenance | null;
-  plan_summary: string | null;
 }
 
 export interface ScoreBreakdown {
@@ -452,7 +341,7 @@ export interface ScoreBreakdown {
 export interface Proposal {
   id: number;
   rank: number;
-  candidate_type: "human" | "agent";
+  candidate_type: "human";
   candidate_id: number;
   candidate_name: string;
   score: number;
@@ -468,7 +357,7 @@ export interface TaskProposals {
   estimated_hours: number;
   priority: string;
   status: string;
-  assignee_type: "human" | "agent" | null;
+  assignee_type: "human" | null;
   assignee_id: number | null;
   eligible_count: number | null;
   excluded: Record<string, number>;
@@ -476,21 +365,20 @@ export interface TaskProposals {
   proposals: Proposal[];
 }
 
-export interface ApprovalInfo {
-  id: number;
-  status: "pending" | "approved" | "rejected" | "superseded";
-  requested_at: string | null;
-  decided_at: string | null;
-  decided_by_name: string | null;
-  reason: string | null;
-}
-
 export interface ProjectProposals {
   project_id: number;
-  pipeline_stage: string;
   method: string | null;
   weights: Record<string, number> | null;
   explanation_source: string;
-  approval: ApprovalInfo | null;
   tasks: TaskProposals[];
+}
+
+/** The answer to a task action (assign, start, submit, review). */
+export interface TaskState {
+  id: number;
+  project_id: number;
+  status: string;
+  rework_count: number;
+  completed_at: string | null;
+  project_status: "active" | "completed";
 }

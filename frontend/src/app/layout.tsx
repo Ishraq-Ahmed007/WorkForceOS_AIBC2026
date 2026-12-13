@@ -7,7 +7,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "AgentAxis AI",
-  description: "People and AI agents working as one team: projects, handovers and organizational memory",
+  description: "For agencies: keep client promises, match work to the right person, hand work over safely and remember why.",
 };
 
 // System fonts only: no font download, so the app also works offline.

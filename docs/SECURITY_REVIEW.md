@@ -1,4 +1,25 @@
-# Security review (Day 3, M10)
+# Security review
+
+## Current state (AgentAxis R1, 2026-12-13)
+
+This section replaces the parts of the historical review below that no longer apply.
+
+| Area | Now |
+|---|---|
+| Sign-in | Real accounts: email + password (scrypt hashes), opaque session tokens stored as hashes, HTTP-only `axs_session` cookie (`Secure` with `COOKIE_SECURE=true`). Log-in and joining are rate-limited. The demo user switcher is gone |
+| Cross-site requests | A request guard refuses data-changing requests that carry the login cookie but come from another website (tested) |
+| Workspaces | The server takes the workspace from the session; the browser never sends one. Invite keys are stored as hashes and work a limited number of times |
+| Permissions | Discord-style roles; every action checks a permission (for example `projects.manage`, `tasks.review`, `audit.view`). The owner has all permissions |
+| Isolation sweep | `test_security.py` calls all 18 API routes that take an id as another workspace: every one answers 404 and nothing changes. All 48 routes are covered; a new route fails the tests until it is added |
+| Removed in R1 | AI agents, their tools and sensitive-tool approvals, and automatic evaluations of people no longer exist, so their risks are gone too. Paid AI provider settings were removed; only the built-in rules run |
+| Privacy | Review ratings and comments are visible only to reviewers and the person concerned; lessons never contain names, ratings or review comments |
+| Known limits | No Content-Security-Policy yet; API docs at `/docs` while the server runs; lesson redaction is pattern-based; SQLite suits one machine |
+
+Backend tests: 161, all passing (`backend/tests`).
+
+---
+
+## Historical review (WorkforceOS, Day 3, M10)
 
 Scope: the WorkforceOS MVP as of milestone M10. This review covers what the demo needs to be safe and honest. It is
 **not** a production security assessment.

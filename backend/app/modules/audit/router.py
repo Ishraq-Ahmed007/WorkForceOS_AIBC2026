@@ -13,8 +13,8 @@ router = APIRouter(prefix="/api/audit", tags=["audit"])
 
 @router.get("", response_model=AuditPage)
 def audit_log(
-    area: Optional[Literal["projects", "approvals", "tasks", "agents", "evaluations", "memory", "workspace", "system"]] = None,
-    actor_type: Optional[Literal["user", "agent", "system"]] = None,
+    area: Optional[Literal["projects", "tasks", "memory", "workspace", "system"]] = None,
+    actor_type: Optional[Literal["user", "system"]] = None,
     project_id: Optional[int] = None,
     entity_type: Optional[Literal["project", "task", "memory", "organization", "member", "role", "invite"]] = None,
     entity_id: Optional[int] = None,
@@ -26,7 +26,7 @@ def audit_log(
     ctx: RequestContext = Depends(require_permission(P.AUDIT_VIEW)),  # entries can contain ratings and scores
     db: Session = Depends(get_db),
 ):
-    """The organization's audit trail, newest first. Read-only; entries are never edited or deleted."""
+    """The workspace's audit trail, newest first. Read-only; entries are never edited or deleted."""
     filters = AuditFilters(
         area=area, actor_type=actor_type, project_id=project_id, entity_type=entity_type, entity_id=entity_id,
         created_from=datetime.combine(created_from, time.min) if created_from else None,

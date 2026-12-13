@@ -6,7 +6,7 @@ Rules:
     and the database's unique index (uq_memory_items_org_source) is the final
     guard: a concurrent duplicate insert fails and the caller returns the winner.
   * Every query filters by the caller's organization.
-  * Lessons contain no ratings, evaluations, private review comments, people's
+  * Lessons contain no ratings, private review comments, people's
     names or secrets (see lessons.py and redaction.py).
 """
 from datetime import datetime
@@ -25,7 +25,7 @@ from app.modules.memory.lessons import DeliveredDoc, LessonInputs, build_lesson,
 from app.modules.memory.models import MemoryItem
 from app.modules.memory.search import DEFAULT_SEARCH, MemoryFilters, MemorySearch, SearchHit
 from app.modules.projects.models import Project
-from app.modules.tasks.models import Task, TaskArtifact, TaskReview
+from app.modules.tasks.models import Task, TaskArtifact
 
 LESSON_KIND = "lesson"
 SOURCE_TASK = "task"
@@ -79,18 +79,13 @@ def _inputs(db: Session, task: Task, manager_lesson: str) -> LessonInputs:
     project = db.scalar(select(Project).where(Project.id == task.project_id, Project.org_id == task.org_id))
     docs = db.scalars(select(TaskArtifact).where(TaskArtifact.org_id == task.org_id, TaskArtifact.task_id == task.id)
                       .order_by(TaskArtifact.id)).all()
-    feedback = []
-    if task.assignee_type == "agent":  # reviews of AI agents are open to the organization; of people, private
-        feedback = list(db.scalars(select(TaskReview.comment).where(
-            TaskReview.org_id == task.org_id, TaskReview.task_id == task.id, TaskReview.outcome == "rework")
-            .order_by(TaskReview.id)))
     from app.modules.tasks.service import artifact_title  # local import: tasks.service imports this package
     return LessonInputs(
-        project_title=project.title if project else "", goal_text=project.goal_text if project else "",
+        project_title=project.title if project else "",
+        project_description=project.description if project else "",
         task_title=task.title, required_skills=list(task.required_skills or []),
-        assignee_type=task.assignee_type or "human",
         documents=[DeliveredDoc(title=artifact_title(d.kind, d.content), kind=d.kind, content=d.content) for d in docs],
-        agent_feedback=[f for f in feedback if f], manager_lesson=manager_lesson or "")
+        manager_lesson=manager_lesson or "")
 
 
 def create_lesson_for_task(db: Session, ctx: RequestContext, task: Task, manager_lesson: str = "") -> MemoryItem:

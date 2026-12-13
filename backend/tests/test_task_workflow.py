@@ -1,29 +1,34 @@
 """Task workflow and review tests (temporary databases, no network).
 
-Covers: start / submit by the assignee or a manager on their behalf, manager
-reviews (accept, rework), no self-review, duplicate and stale submissions,
-roles, organization isolation, review privacy, agent rework, project
-completion, the task board, rollback and audit logging.
+Covers: adding tasks, assigning a person (suggested or not), start / submit by
+the assignee or a manager on their behalf, reviews (accept, rework), no
+self-review, duplicate and stale submissions, roles, workspace isolation,
+review privacy, project completion, the task board, rollback and audit logging.
 """
 from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import func, select
 
-from app.deps import RequestContext
-from app.modules.agents.models import AIAgent
 from app.modules.audit.models import AuditLog
 from app.modules.employees.models import Employee
-from app.modules.orgs.models import User
 from app.modules.tasks import workflow
-from app.modules.tasks.models import Task, TaskReview
+from app.modules.tasks.models import AssignmentProposal, Task, TaskReview
 from app.modules.tasks.workflow import ReviewBody, WorkflowConflict
-from tests.conftest import EMPLOYEE, MANAGER, ORBIT, ctx_of, member_of
+from tests.conftest import (
+    EMPLOYEE,
+    MANAGER,
+    ORBIT,
+    SAMPLE_TASKS,
+    assign_top_suggestions,
+    create_sample_project,
+    ctx_of,
+    member_of,
+)
 
-GOAL = "Launch a partner API service with a reporting dashboard and deploy it to production."
-REQUIREMENTS = "Clarify requirements and acceptance criteria"  # recommended: Mei Lin
-BACKEND = "Implement backend services"  # overridden to Aisha Okonkwo (the "employee" demo user)
-TEST_PLAN = "Write test plan and test cases"  # overridden to the QA Planner Agent
+REQUIREMENTS = "Clarify requirements and acceptance criteria"  # top suggestion: Mei Lin
+BACKEND = "Implement backend services"  # given to Aisha Okonkwo (the "employee" sample member) instead
+TEST_PLAN = "Write test plan and test cases"
 SEEDED_IN_REVIEW = "Regression test v2.1"  # seeded task of Fatima Al-Sayed, already in review
 
 
@@ -38,27 +43,27 @@ def count(session_factory, model, *where):
         return db.scalar(select(func.count()).select_from(model).where(*where))
 
 
-def approve_project(client, session_factory, overrides):
-    """Create and approve a project. `overrides` maps a task title to (candidate_type, candidate_id)."""
-    project = client.post("/api/projects", headers=MANAGER, json={"goal_text": GOAL}).json()
-    body = client.get(f"/api/projects/{project['id']}/proposals", headers=MANAGER).json()
-    tasks = {t["title"]: t["task_id"] for t in body["tasks"]}
-    res = client.post(f"/api/projects/{project['id']}/approve", headers=MANAGER, json={
-        "approval_id": body["approval"]["id"],
-        "overrides": [{"task_id": tasks[title], "candidate_type": ctype, "candidate_id": cid, "reason": "Test setup"}
-                      for title, (ctype, cid) in overrides.items()],
-    })
-    assert res.status_code == 200, res.text
+def assign(client, task_id, employee_id, headers=MANAGER, reason=None):
+    body = {"employee_id": employee_id, **({"reason": reason} if reason else {})}
+    return client.post(f"/api/tasks/{task_id}/assign", headers=headers, json=body)
+
+
+def staffed_project(client, session_factory, choices):
+    """A sample project; `choices` maps a task title to an employee name, the rest get their top suggestion."""
+    project = create_sample_project(client)
+    tasks = {t["title"]: t["id"] for t in project["tasks"]}
+    for title, name in choices.items():
+        res = assign(client, tasks[title], lookup(session_factory, Employee, name), reason="Test setup")
+        assert res.status_code == 200, res.text
+    assign_top_suggestions(client, project["id"])
+    detail = client.get(f"/api/projects/{project['id']}", headers=MANAGER).json()
     return SimpleNamespace(id=project["id"], tasks=tasks,
-                           assignees={t["title"]: t["assignee_name"] for t in res.json()["tasks"]})
+                           assignees={t["title"]: t["assignee_name"] for t in detail["tasks"]})
 
 
 @pytest.fixture
 def approved(client, session_factory):
-    project = approve_project(client, session_factory, {
-        BACKEND: ("human", lookup(session_factory, Employee, "Aisha Okonkwo")),
-        TEST_PLAN: ("agent", lookup(session_factory, AIAgent, "QA Planner Agent")),
-    })
+    project = staffed_project(client, session_factory, {BACKEND: "Aisha Okonkwo"})
     assert (project.assignees[BACKEND], project.assignees[REQUIREMENTS]) == ("Aisha Okonkwo", "Mei Lin")
     return project
 
@@ -90,6 +95,94 @@ def to_review(client, task_id):
 def seeded_task(session_factory, title):
     with session_factory() as db:
         return db.scalar(select(Task).where(Task.title == title))
+
+
+# ------------------------------------------------------------ adding tasks
+def test_projects_start_empty_and_take_tasks(client, session_factory):
+    res = client.post("/api/projects", headers=MANAGER, json={"title": "  Client   website  ", "deadline": "2027-01-31"})
+    assert res.status_code == 201, res.text
+    project = res.json()
+    assert (project["title"], project["status"], project["tasks"], project["description"]) == (
+        "Client website", "active", [], "")
+    assert project["deadline"].startswith("2027-01-31")
+
+    added = client.post(f"/api/projects/{project['id']}/tasks", headers=MANAGER, json={
+        "title": "Homepage copy", "required_skills": ["technical writing", "Technical Writing"], "estimated_hours": 3})
+    assert added.status_code == 201, added.text
+    [task] = added.json()["tasks"]
+    assert task["required_skills"] == ["Technical Writing"]  # the workspace's spelling, no duplicates
+    assert (task["status"], task["assignee_id"], task["priority"]) == ("todo", None, "medium")
+    assert task["due_date"].startswith("2027-01-31")  # defaults to the project's deadline
+    assert added.json()["unassigned_task_count"] == 1
+    assert count(session_factory, AuditLog, AuditLog.action == "task.created", AuditLog.entity_id == task["id"]) == 1
+
+
+def test_adding_tasks_is_validated(client):
+    project = create_sample_project(client, tasks=[], suggest=False)
+    url = f"/api/projects/{project['id']}/tasks"
+    unknown = client.post(url, headers=MANAGER, json={"title": "Logo", "required_skills": ["Origami"]})
+    assert unknown.status_code == 422 and "Origami" in unknown.json()["detail"]
+    for bad in ({"title": "x"}, {"title": "Ok title", "estimated_hours": 0}, {"title": "Ok title", "priority": "urgent"},
+                {"title": "Ok title", "status": "done"}, {"title": "Ok title", "assignee_id": 1}):
+        assert client.post(url, headers=MANAGER, json=bad).status_code == 422, bad
+    assert client.post(url, headers=EMPLOYEE, json={"title": "Not allowed"}).status_code == 403
+    assert client.post(url, headers=ORBIT, json={"title": "Other workspace"}).status_code == 404
+    assert client.get(f"/api/projects/{project['id']}", headers=MANAGER).json()["tasks"] == []
+
+
+# --------------------------------------------------------------- assigning
+def test_assigning_the_top_suggestion_is_recorded_as_recommended(client, session_factory):
+    project = create_sample_project(client)
+    body = client.get(f"/api/projects/{project['id']}/proposals", headers=MANAGER).json()
+    req = next(t for t in body["tasks"] if t["title"] == REQUIREMENTS)
+    top, *others = req["proposals"]
+    res = assign(client, req["task_id"], top["candidate_id"])
+    assert res.status_code == 200 and res.json()["status"] == "todo"
+
+    after = next(t for t in client.get(f"/api/projects/{project['id']}/proposals", headers=MANAGER).json()["tasks"]
+                 if t["task_id"] == req["task_id"])
+    assert after["assignee_id"] == top["candidate_id"]
+    assert [p["status"] for p in after["proposals"]] == ["approved"] + ["rejected"] * len(others)
+    with session_factory() as db:
+        entry = db.scalar(select(AuditLog).where(AuditLog.action == "task.assigned",
+                                                 AuditLog.entity_id == req["task_id"]))
+    assert entry.details == {"employee_id": top["candidate_id"], "source": "recommended", "rank": 1}
+
+
+def test_assigning_someone_else_is_an_override(client, session_factory):
+    project = create_sample_project(client)
+    task_id = next(t["id"] for t in project["tasks"] if t["title"] == BACKEND)
+    aisha = lookup(session_factory, Employee, "Aisha Okonkwo")
+    assert assign(client, task_id, aisha, reason="Wants backend experience").status_code == 200
+    with session_factory() as db:
+        statuses = db.scalars(select(AssignmentProposal.status).where(AssignmentProposal.task_id == task_id)
+                              .order_by(AssignmentProposal.rank)).all()
+        entry = db.scalar(select(AuditLog).where(AuditLog.action == "task.assigned", AuditLog.entity_id == task_id))
+    assert statuses[0] == "overridden" and set(statuses[1:]) <= {"rejected", "approved"}
+    assert entry.details["employee_id"] == aisha and entry.details["source"] == "override"
+    assert entry.details["reason"] == "Wants backend experience"
+    assert task_view(client, project["id"], BACKEND)["assignee_name"] == "Aisha Okonkwo"
+
+
+def test_assigning_is_checked(client, session_factory):
+    project = create_sample_project(client)
+    task_id = project["tasks"][0]["id"]
+    mei, olivia = lookup(session_factory, Employee, "Mei Lin"), lookup(session_factory, Employee, "Olivia Brown")
+    orbit_person = lookup(session_factory, Employee, "Orbit Engineer One")
+
+    assert assign(client, task_id, mei, headers=EMPLOYEE).status_code == 403
+    assert assign(client, task_id, mei, headers=ORBIT).status_code == 404
+    assert assign(client, task_id, orbit_person).status_code == 422  # not in this workspace
+    unavailable = assign(client, task_id, olivia)  # availability 0
+    assert unavailable.status_code == 422 and "not available" in unavailable.json()["detail"]
+    assert client.post(f"/api/tasks/{task_id}/assign", headers=MANAGER, json={"employee_id": mei, "status": "done"}
+                       ).status_code == 422
+
+    assert assign(client, task_id, mei).status_code == 200
+    again = assign(client, task_id, olivia)  # a second click, or a stale page
+    assert again.status_code in (409, 422)
+    assert assign(client, task_id, mei).status_code == 409
+    assert count(session_factory, AuditLog, AuditLog.action == "task.assigned") == 1
 
 
 # ------------------------------------------------------- start and submit
@@ -146,13 +239,11 @@ def test_steps_must_follow_the_workflow(client, approved):
     assert submit(client, task_id).status_code == 200
     assert start(client, task_id).status_code == 409 and submit(client, task_id).status_code == 409
 
-    agent_task = start(client, approved.tasks[TEST_PLAN])
-    assert agent_task.status_code == 409 and "AI agent" in agent_task.json()["detail"]
     assert start(client, 999999).status_code == 404
 
-    waiting = client.post("/api/projects", headers=MANAGER, json={"goal_text": GOAL}).json()  # not approved yet
-    not_approved = start(client, waiting["tasks"][0]["id"])
-    assert not_approved.status_code == 409 and "approved" in not_approved.json()["detail"]
+    waiting = create_sample_project(client, title="Nobody assigned yet")
+    unassigned = start(client, waiting["tasks"][0]["id"])
+    assert unassigned.status_code == 409 and "not assigned" in unassigned.json()["detail"]
 
 
 # ------------------------------------------------------------------ reviews
@@ -203,8 +294,7 @@ def test_only_managers_review_and_never_their_own_work(client, session_factory, 
     assert review(client, task_id, 5, "accepted", headers={}).status_code == 401
 
     # A task assigned to the manager herself: she may work on it, but can't review it.
-    own = approve_project(client, session_factory, {
-        REQUIREMENTS: ("human", lookup(session_factory, Employee, "Elena Petrova"))})
+    own = staffed_project(client, session_factory, {REQUIREMENTS: "Elena Petrova"})
     own_task = own.tasks[REQUIREMENTS]
     to_review(client, own_task)
     refused = review(client, own_task, 5, "accepted", "Looks great to me")
@@ -283,13 +373,11 @@ def test_review_details_are_private_to_managers_and_the_person_reviewed(client, 
     review(client, approved.tasks[BACKEND], 5, "accepted", "Clean API")  # Aisha's work
     to_review(client, approved.tasks[REQUIREMENTS])
     review(client, approved.tasks[REQUIREMENTS], 3, "accepted", "Missing edge cases")  # Mei's work
-    client.post(f"/api/tasks/{approved.tasks[TEST_PLAN]}/run-agent", headers=MANAGER)
-    review(client, approved.tasks[TEST_PLAN], 4, "accepted", "Good coverage")  # an AI agent's work
 
     def first_review(title, headers):
         return task_view(client, approved.id, title, headers)["reviews"][0]
 
-    for title, rating in ((BACKEND, 5), (REQUIREMENTS, 3), (TEST_PLAN, 4)):  # managers see everything
+    for title, rating in ((BACKEND, 5), (REQUIREMENTS, 3)):  # managers see everything
         assert first_review(title, MANAGER)["rating"] == rating
 
     own = first_review(BACKEND, EMPLOYEE)  # Aisha sees the review of her own work
@@ -297,24 +385,6 @@ def test_review_details_are_private_to_managers_and_the_person_reviewed(client, 
     colleague = first_review(REQUIREMENTS, EMPLOYEE)  # but not the details of a colleague's review
     assert (colleague["details_visible"], colleague["rating"], colleague["comment"]) == (False, None, None)
     assert colleague["outcome"] == "accepted"
-    assert first_review(TEST_PLAN, EMPLOYEE)["rating"] == 4  # reviews of AI agents are open
-
-
-# ----------------------------------------------------------- agents' work
-def test_agent_rework_goes_back_to_todo_and_the_next_run_gets_the_feedback(client, approved):
-    task_id = approved.tasks[TEST_PLAN]
-    assert client.post(f"/api/tasks/{task_id}/run-agent", headers=MANAGER).json()["status"] == "succeeded"
-    sent_back = review(client, task_id, 2, "rework", "Add performance scenarios")
-    assert (sent_back.json()["status"], sent_back.json()["rework_count"]) == ("todo", 1)
-
-    again = client.post(f"/api/tasks/{task_id}/run-agent", headers=MANAGER)
-    assert again.status_code == 200 and again.json()["status"] == "succeeded"
-    task = task_view(client, approved.id, TEST_PLAN)
-    assert len(task["artifacts"]) == 2 and len(task["agent_runs"]) == 2 and task["status"] == "review"
-    newest = task["artifacts"][0]["content"]
-    assert "## Reviewer feedback to address\n- Add performance scenarios" in newest
-    assert "Reviewer feedback" not in task["artifacts"][1]["content"]
-    assert review(client, task_id, 4, "accepted").json()["status"] == "done"
 
 
 # -------------------------------------------------------------- isolation
@@ -330,23 +400,23 @@ def test_another_organization_cannot_touch_tasks(client, session_factory, approv
 
 # -------------------------------------------------------------- completion
 def test_project_completes_when_every_task_is_accepted(client, session_factory, approved):
-    assert client.post(f"/api/projects/{approved.id}/execute", headers=MANAGER).json()["started"] == 3
     detail = client.get(f"/api/projects/{approved.id}", headers=MANAGER).json()
     for t in detail["tasks"]:
-        if t["assignee_type"] == "human":
-            to_review(client, t["id"])
+        to_review(client, t["id"])
     states = [review(client, t["id"], 4, "accepted").json() for t in detail["tasks"]]
     assert [s["project_status"] for s in states] == ["active"] * 8 + ["completed"]
 
     done = client.get(f"/api/projects/{approved.id}", headers=MANAGER).json()
-    assert (done["status"], done["pipeline_stage"], done["open_task_count"]) == ("completed", "done", 0)
+    assert (done["status"], done["open_task_count"]) == ("completed", 0)
     assert count(session_factory, AuditLog, AuditLog.action == "project.completed") == 1
     assert client.get("/api/dashboard", headers=MANAGER).json()["kpis"]["active_projects"] == 1  # only the seeded one
 
     finished_task = detail["tasks"][0]["id"]
     closed = start(client, finished_task)
     assert closed.status_code == 409 and "completed" in closed.json()["detail"]
-    assert client.post(f"/api/projects/{approved.id}/execute", headers=MANAGER).status_code == 409
+    new_task = client.post(f"/api/projects/{approved.id}/tasks", headers=MANAGER, json=SAMPLE_TASKS[0])
+    assert new_task.status_code == 409 and "completed" in new_task.json()["detail"]
+    assert client.post(f"/api/projects/{approved.id}/allocate", headers=MANAGER).status_code == 409
 
 
 def test_seeded_task_in_review_can_be_accepted(client, session_factory):
@@ -360,11 +430,9 @@ def test_task_board_lists_tasks_and_filters_my_tasks(client, approved):
     everything = client.get("/api/tasks", headers=MANAGER).json()
     assert len(everything) == 8 + 9  # seeded project + the new one
     first = everything[0]
-    assert first["project_id"] == approved.id and first["project_stage"] == "execute"  # newest project first
+    assert first["project_id"] == approved.id  # newest project first
     backend = next(t for t in everything if t["title"] == BACKEND)
     assert (backend["assignee_name"], backend["assignee_type"], backend["status"]) == ("Aisha Okonkwo", "human", "todo")
-    plan = next(t for t in everything if t["title"] == TEST_PLAN)
-    assert (plan["assignee_name"], plan["assignee_type"]) == ("QA Planner Agent", "agent")
 
     mine = client.get("/api/tasks", headers=EMPLOYEE, params={"mine": "true"}).json()
     assert [t["title"] for t in mine] == [BACKEND]  # Aisha's only task

@@ -155,3 +155,58 @@ def ctx_of(db, who: str = "manager"):
     from app.deps import context_for
 
     return context_for(db, member_of(db, who))
+
+
+# ------------------------------------------------------------ sample project
+# A project is created empty; tasks are added by hand; then people are suggested.
+SAMPLE_DESCRIPTION = "Build a customer feedback portal with login and analytics by Friday."
+SAMPLE_TASKS = [
+    {"title": "Clarify requirements and acceptance criteria", "required_skills": ["Product Management", "Technical Writing"],
+     "estimated_hours": 6, "priority": "high", "description": "Turn the goal into user stories with clear acceptance criteria."},
+    {"title": "Design REST API and data model", "required_skills": ["API Design", "PostgreSQL"],
+     "estimated_hours": 8, "priority": "high", "description": "Define endpoints, request/response schemas and database tables."},
+    {"title": "Implement backend services", "required_skills": ["Python", "FastAPI"],
+     "estimated_hours": 16, "priority": "high", "description": "Build the API endpoints and business logic."},
+    {"title": "Implement user authentication", "required_skills": ["Security", "Python"],
+     "estimated_hours": 10, "priority": "high", "description": "Secure sign-up/login, sessions and role checks."},
+    {"title": "Design user interface", "required_skills": ["UI/UX Design"],
+     "estimated_hours": 8, "priority": "medium", "description": "Wireframes and visual design for the main screens."},
+    {"title": "Build frontend screens", "required_skills": ["React", "TypeScript"],
+     "estimated_hours": 16, "priority": "medium", "description": "Implement the screens and connect them to the API."},
+    {"title": "Build analytics and reporting", "required_skills": ["Data Analysis", "Python"],
+     "estimated_hours": 10, "priority": "medium", "description": "Aggregate usage data and expose charts/reports."},
+    {"title": "Write test plan and test cases", "required_skills": ["Testing/QA", "Test Automation"],
+     "estimated_hours": 6, "priority": "medium", "description": "Define test scenarios covering the acceptance criteria."},
+    {"title": "Write user and API documentation", "required_skills": ["Technical Writing"],
+     "estimated_hours": 4, "priority": "low", "description": "User guide and API reference for the delivered features."},
+]
+
+
+def create_sample_project(client, headers=None, title="Customer Feedback Portal", tasks=None, suggest=True) -> dict:
+    """Create a project with the sample tasks through the API, then ask for suggestions. Returns the detail."""
+    headers = headers or MANAGER
+    res = client.post("/api/projects", headers=headers, json={"title": title, "description": SAMPLE_DESCRIPTION})
+    assert res.status_code == 201, res.text
+    project_id = res.json()["id"]
+    for task in SAMPLE_TASKS if tasks is None else tasks:
+        res = client.post(f"/api/projects/{project_id}/tasks", headers=headers, json=task)
+        assert res.status_code == 201, res.text
+    if suggest:
+        res = client.post(f"/api/projects/{project_id}/allocate", headers=headers)
+        assert res.status_code == 200, res.text
+    return client.get(f"/api/projects/{project_id}", headers=headers).json()
+
+
+def assign_top_suggestions(client, project_id: int, headers=None) -> dict[str, int]:
+    """Give every unassigned task to its top suggestion. Returns {task title: employee id}."""
+    headers = headers or MANAGER
+    body = client.get(f"/api/projects/{project_id}/proposals", headers=headers).json()
+    chosen = {}
+    for t in body["tasks"]:
+        if t["assignee_id"] is None and t["proposals"]:
+            top = t["proposals"][0]
+            res = client.post(f"/api/tasks/{t['task_id']}/assign", headers=headers,
+                              json={"employee_id": top["candidate_id"]})
+            assert res.status_code == 200, res.text
+            chosen[t["title"]] = top["candidate_id"]
+    return chosen

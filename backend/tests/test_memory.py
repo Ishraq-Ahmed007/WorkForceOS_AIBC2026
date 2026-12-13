@@ -2,8 +2,8 @@
 
 Covers: lessons only from accepted work, stored fields, privacy and redaction,
 one lesson per task (also under concurrent requests), search relevance and
-filters, missing results, organization isolation, permissions, archiving,
-agents learning from earlier work, rollback and the migration itself.
+filters, missing results, workspace isolation, permissions, archiving,
+rollback and the migration itself.
 """
 import threading
 from datetime import date, timedelta
@@ -15,21 +15,19 @@ from sqlalchemy.exc import IntegrityError
 
 from app.db import make_engine
 from app.deps import RequestContext
-from app.modules.agents.models import AIAgent
 from app.modules.audit.models import AuditLog
-from app.modules.employees.models import Employee
 from app.modules.memory import service as memory_service
 from app.modules.memory.lessons import DEMO_NOTICE, DeliveredDoc, LessonInputs, build_lesson, takeaways
 from app.modules.memory.models import MemoryItem
 from app.modules.memory.redaction import REDACTED, redact
 from app.modules.memory.search import KeywordMemorySearch, MemoryFilters, query_terms
-from app.modules.orgs.models import Organization, User
+from app.modules.orgs.models import Organization
 from app.modules.projects.models import Project
 from app.modules.tasks.models import Task
 from app.seed import ORBIT_SLUG
 from tests.conftest import EMPLOYEE, MANAGER, ORBIT, alembic_config, ctx_of
 from tests.test_task_workflow import (
-    BACKEND, REQUIREMENTS, TEST_PLAN, approve_project, lookup, review, start, submit, to_review)
+    BACKEND, REQUIREMENTS, TEST_PLAN, review, staffed_project, start, submit, to_review)
 
 CHANGELOG = "Update API changelog"  # seeded as done, never reviewed
 
@@ -59,10 +57,7 @@ def accept(client, task_id, lesson=None, rating=4, comment=None):
 
 @pytest.fixture
 def approved(client, session_factory):
-    return approve_project(client, session_factory, {
-        BACKEND: ("human", lookup(session_factory, Employee, "Aisha Okonkwo")),
-        TEST_PLAN: ("agent", lookup(session_factory, AIAgent, "QA Planner Agent")),
-    })
+    return staffed_project(client, session_factory, {BACKEND: "Aisha Okonkwo"})
 
 
 def seeded_task_id(session_factory, title=CHANGELOG):
@@ -82,28 +77,20 @@ def add_orbit_lesson(session_factory, title="Orbit ledger reconciliation lesson"
 # ------------------------------------------------------- builder and privacy
 def test_lesson_contains_shareable_facts_only():
     built = build_lesson(LessonInputs(
-        project_title="Partner API Launch", goal_text="Launch a partner API.", task_title="Write test plan",
-        required_skills=["Testing/QA"], assignee_type="human",
+        project_title="Partner API Launch", project_description="Launch a partner API.\nSecond line is left out.",
+        task_title="Write test plan", required_skills=["Testing/QA"],
         documents=[DeliveredDoc("Test plan: Write test plan", "test_plan", "# T\n## Scope\nx\n## Exit criteria\ny"),
                    DeliveredDoc("Completion note", "note", "Recorded by Elena Petrova on behalf of Mei Lin.\n\nDone.")],
-        agent_feedback=["should be ignored for a person's task"],
         manager_lesson="Write load-test scenarios before the API is frozen."))
     c = built.content
     assert c.startswith("# Lesson: Write test plan") and DEMO_NOTICE in c
     assert "Partner API Launch" in c and "Testing/QA" in c and "a team member" in c
+    assert "- **About the project:** Launch a partner API." in c and "Second line" not in c
     assert "- Test plan: Write test plan (sections: Scope, Exit criteria)" in c
     assert "Write load-test scenarios before the API is frozen." in c
     assert "Elena" not in c and "Mei" not in c and "Completion note" not in c  # notes and names are not copied
-    assert "should be ignored" not in c  # review feedback on a PERSON's work stays private
     assert takeaways(c) == ["Write load-test scenarios before the API is frozen.",
                             "Test plan: Write test plan (sections: Scope, Exit criteria)"]
-
-
-def test_agent_feedback_is_included_because_agent_reviews_are_open():
-    built = build_lesson(LessonInputs("P", "G", "Write test plan", ["Testing/QA"], "agent",
-                                      agent_feedback=["Add performance and load scenarios"]))
-    assert "## Feedback that improved the work\n- Add performance and load scenarios" in built.content
-    assert "an AI agent" in built.content
 
 
 def test_redaction_removes_secrets_and_contact_details():
@@ -115,7 +102,7 @@ def test_redaction_removes_secrets_and_contact_details():
         assert secret not in clean, secret
     assert "2026-12-04" in clean and "sprint 12" in clean  # dates and short numbers are kept
     assert clean.count(REDACTED) == n == 7
-    built = build_lesson(LessonInputs("P", "G", "T", [], "human", manager_lesson="Ask admin@corp.io for the token: abc"))
+    built = build_lesson(LessonInputs("P", "G", "T", [], manager_lesson="Ask admin@corp.io for the token: abc"))
     assert "admin@corp.io" not in built.content and built.redactions == 2
 
 
@@ -242,34 +229,35 @@ def test_failure_while_saving_the_lesson_rolls_back_the_acceptance(client, sessi
 # ------------------------------------------------------- search relevance
 @pytest.fixture
 def lessons(client, session_factory, approved):
-    """Three accepted tasks: requirements (with a lesson text), backend, and the agent's test plan."""
+    """Three accepted tasks: requirements and backend (with lesson texts), and the test plan after a rework."""
     to_review(client, approved.tasks[REQUIREMENTS])
     accept(client, approved.tasks[REQUIREMENTS], lesson="Agree acceptance criteria with the partner first.")
     start(client, approved.tasks[BACKEND], headers=EMPLOYEE)
     submit(client, approved.tasks[BACKEND], headers=EMPLOYEE)
     accept(client, approved.tasks[BACKEND], lesson="Paginate every list endpoint from day one.")
-    client.post(f"/api/tasks/{approved.tasks[TEST_PLAN]}/run-agent", headers=MANAGER)
-    review(client, approved.tasks[TEST_PLAN], 2, "rework", "Add performance and load scenarios")
-    client.post(f"/api/tasks/{approved.tasks[TEST_PLAN]}/run-agent", headers=MANAGER)
-    accept(client, approved.tasks[TEST_PLAN])
+    to_review(client, approved.tasks[TEST_PLAN])
+    review(client, approved.tasks[TEST_PLAN], 2, "rework", "Private: the scenarios were thin")
+    submit(client, approved.tasks[TEST_PLAN])
+    accept(client, approved.tasks[TEST_PLAN], lesson="Add performance and load scenarios to every test plan.")
     return approved
 
 
 def test_search_ranks_the_most_relevant_lesson_first(client, lessons):
-    # "partner" is in every lesson (the project goal); only the test-plan lesson has the other words.
-    body = search(client, q="partner test plan load scenarios")
-    assert body["query_terms"] == ["partner", "test", "plan", "load", "scenarios"]
+    # "portal" is in every lesson (the project description); only the test-plan lesson has the other words.
+    body = search(client, q="portal test plan load scenarios")
+    assert body["query_terms"] == ["portal", "test", "plan", "load", "scenarios"]
     assert body["total"] == 3
     first = body["results"][0]
     assert first["title"] == f"Lesson: {TEST_PLAN}"
-    assert set(first["matched_terms"]) == {"partner", "test", "plan", "load", "scenarios"}
-    assert first["score"] > body["results"][1]["score"]  # clearly ahead of the lessons that only share "partner"
-    assert body["results"][1]["matched_terms"] == ["partner"]
-    assert "Add performance and load scenarios" in first["takeaways"]
+    assert set(first["matched_terms"]) == {"portal", "test", "plan", "load", "scenarios"}
+    assert first["score"] > body["results"][1]["score"]  # clearly ahead of the lessons that only share "portal"
+    assert body["results"][1]["matched_terms"] == ["portal"]
+    assert "Add performance and load scenarios to every test plan." in first["takeaways"]
+    assert "Private" not in first["content"]  # review comments on a person's work are never copied
 
     pagination = search(client, q="pagination paginate")["results"]
     assert pagination[0]["task_id"] == lessons.tasks[BACKEND]
-    assert search(client, q="partner test plan load scenarios") == body  # deterministic
+    assert search(client, q="portal test plan load scenarios") == body  # deterministic
 
 
 def test_title_matches_outrank_content_matches(client, session_factory):
@@ -335,7 +323,7 @@ def test_reading_is_for_everyone_in_the_org_but_changes_are_for_managers(client,
     assert client.post(f"/api/memory/{lesson_id}/archive", headers=EMPLOYEE, json={"reason": "no"}).status_code == 403
 
 
-def test_archived_lessons_are_hidden_from_search_and_agents_but_kept(client, session_factory, lessons):
+def test_archived_lessons_are_hidden_from_search_but_kept(client, session_factory, lessons):
     plan_lesson = next(r for r in search(client)["results"] if r["task_id"] == lessons.tasks[TEST_PLAN])
     assert client.post(f"/api/memory/{plan_lesson['id']}/archive", headers=MANAGER, json={}).status_code == 422
     res = client.post(f"/api/memory/{plan_lesson['id']}/archive", headers=MANAGER, json={"reason": "Outdated approach"})
@@ -353,46 +341,11 @@ def test_archived_lessons_are_hidden_from_search_and_agents_but_kept(client, ses
     assert count(session_factory, AuditLog, AuditLog.action.in_(["memory.lesson_archived", "memory.lesson_restored"])) == 2
 
 
-# ----------------------------------------------- agents learn from memory
-def test_agent_uses_lessons_from_earlier_accepted_work(client, session_factory, lessons):
-    second = approve_project(client, session_factory, {
-        TEST_PLAN: ("agent", lookup(session_factory, AIAgent, "QA Planner Agent"))})
-    run = client.post(f"/api/tasks/{second.tasks[TEST_PLAN]}/run-agent", headers=MANAGER).json()
-    memory_step = next(s for s in run["steps"] if s["tool"] == "search_memory")
-    assert memory_step["status"] == "ok"
-    detail = client.get(f"/api/projects/{second.id}", headers=MANAGER).json()
-    document = next(t for t in detail["tasks"] if t["title"] == TEST_PLAN)["artifacts"][0]["content"]
-    section = document.split("## Lessons from organizational memory", 1)[1]
-    assert f"**Lesson: {TEST_PLAN}**" in section and "Add performance and load scenarios" in section
-    assert "(from 'Write test plan and test cases' in" in section
-
-
-def test_agent_memory_search_is_scoped_to_its_organization(client, session_factory, approved):
-    add_orbit_lesson(session_factory, title="Lesson: Write test plan and test cases",
-                     content="Orbit-only secret practice for test plans.")
-    run = client.post(f"/api/tasks/{approved.tasks[TEST_PLAN]}/run-agent", headers=MANAGER).json()
-    assert run["status"] == "succeeded"
-    detail = client.get(f"/api/projects/{approved.id}", headers=MANAGER).json()
-    document = next(t for t in detail["tasks"] if t["title"] == TEST_PLAN)["artifacts"][0]["content"]
-    assert "Orbit-only" not in document and "Lessons from organizational memory" not in document
-
-
 def test_project_page_links_tasks_to_their_lessons(client, lessons):
     detail = client.get(f"/api/projects/{lessons.id}", headers=EMPLOYEE).json()
     by_title = {t["title"]: t for t in detail["tasks"]}
     assert by_title[REQUIREMENTS]["lesson_id"] is not None and by_title[BACKEND]["lesson_id"] is not None
     assert by_title["Design user interface"]["lesson_id"] is None
-
-
-def test_remember_stage_fills_in_missing_lessons(client, session_factory):
-    from app.ai.pipeline import PipelineState, ProjectPipeline
-    from app.ai.service import get_ai_service
-
-    with session_factory() as db:
-        seeded = db.scalar(select(Task).where(Task.title == CHANGELOG))
-        ProjectPipeline(db, ctx_for(session_factory), get_ai_service()).remember(
-            PipelineState(project_id=seeded.project_id, stage="execute"))
-    assert count(session_factory, MemoryItem) == 1
 
 
 # --------------------------------------------------------------- migration

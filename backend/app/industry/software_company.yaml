@@ -1,7 +1,7 @@
-# WorkforceOS industry package: Software Company
+# AgentAxis industry package: Software Company
 #
-# An industry package is pure configuration: skills, departments, task
-# templates and demo data. A hospital or bank package would be another
+# An industry package is pure configuration: skills, departments and sample
+# data. A hospital or bank package would be another
 # YAML file with the same structure, with no code changes.
 
 package: software_company
@@ -32,71 +32,6 @@ departments:
   - Quality Assurance
   - Product & Design
   - DevOps & Platform
-
-# Used by the AI planner (Day 2). In demo mode, templates are picked when
-# any keyword appears in the manager's goal. Templates with no keywords
-# are always included.
-task_templates:
-  - title: Clarify requirements and acceptance criteria
-    keywords: []
-    required_skills: [Product Management, Technical Writing]
-    estimated_hours: 6
-    priority: high
-    description: Turn the goal into user stories with clear acceptance criteria.
-  - title: Design REST API and data model
-    keywords: [api, backend, portal, service, platform, data]
-    required_skills: [API Design, PostgreSQL]
-    estimated_hours: 8
-    priority: high
-    description: Define endpoints, request/response schemas and database tables.
-  - title: Implement backend services
-    keywords: [api, backend, portal, service, platform]
-    required_skills: [Python, FastAPI]
-    estimated_hours: 16
-    priority: high
-    description: Build the API endpoints and business logic.
-  - title: Implement user authentication
-    keywords: [login, auth, authentication, account, sign]
-    required_skills: [Security, Python]
-    estimated_hours: 10
-    priority: high
-    description: Secure sign-up/login, sessions and role checks.
-  - title: Design user interface
-    keywords: [ui, portal, dashboard, frontend, app, web]
-    required_skills: [UI/UX Design]
-    estimated_hours: 8
-    priority: medium
-    description: Wireframes and visual design for the main screens.
-  - title: Build frontend screens
-    keywords: [ui, portal, dashboard, frontend, app, web]
-    required_skills: [React, TypeScript]
-    estimated_hours: 16
-    priority: medium
-    description: Implement the screens and connect them to the API.
-  - title: Build analytics and reporting
-    keywords: [analytics, report, reporting, metrics, insights]
-    required_skills: [Data Analysis, Python]
-    estimated_hours: 10
-    priority: medium
-    description: Aggregate usage data and expose charts/reports.
-  - title: Write test plan and test cases
-    keywords: []
-    required_skills: [Testing/QA, Test Automation]
-    estimated_hours: 6
-    priority: medium
-    description: Define test scenarios covering the acceptance criteria.
-  - title: Write user and API documentation
-    keywords: []
-    required_skills: [Technical Writing]
-    estimated_hours: 4
-    priority: low
-    description: User guide and API reference for the delivered features.
-  - title: Prepare deployment pipeline
-    keywords: [deploy, release, launch, production, ship]
-    required_skills: [DevOps, Docker]
-    estimated_hours: 8
-    priority: medium
-    description: Container build, CI pipeline and release checklist.
 
 demo_organization:
   slug: nova-software   # stable identifier used by the seed/reset tools
@@ -137,24 +72,6 @@ demo_organization:
     - { key: tomas, name: Tomás García, title: Security Engineer, department: DevOps & Platform, availability: 1.0, weekly_capacity_hours: 40,
         skills: { Security: 5, Python: 3, Cloud Infrastructure: 3, API Design: 3 } }
 
-  agents:
-    - name: SpecWriter Agent
-      description: Drafts API specifications and technical design documents.
-      capabilities: [API Design, Technical Writing, Product Management]
-      allowed_tools: [read_task_context, search_memory, save_task_artifact, update_task_status]
-    - name: QA Planner Agent
-      description: Produces test plans and test-case checklists from acceptance criteria.
-      capabilities: [Testing/QA, Test Automation]
-      allowed_tools: [read_task_context, search_memory, save_task_artifact, update_task_status]
-    - name: DocsWriter Agent
-      description: Writes user guides and API reference documentation.
-      capabilities: [Technical Writing]
-      allowed_tools: [read_task_context, search_memory, save_task_artifact, update_task_status]
-    - name: Release Assistant Agent
-      description: Prepares release checklists. Deployment requests always need human approval.
-      capabilities: [DevOps, Docker]
-      allowed_tools: [read_task_context, search_memory, save_task_artifact, update_task_status, request_deployment]
-
   # DEMO SECURITY ONLY: the frontend switcher sends these keys.
   # Sample accounts (email = <handle>@<slug>.example). The owner gets every
   # permission; members get the roles listed (default: Member).
@@ -165,7 +82,7 @@ demo_organization:
   # Ongoing work, so employees have realistic, different workloads.
   existing_projects:
     - title: Mobile App v2 Maintenance
-      goal_text: Keep the mobile app stable and ship the v2.1 bug-fix release.
+      description: Keep the mobile app stable and ship the v2.1 bug-fix release.
       tasks:
         - { title: Fix payment API timeout, assignee: priya, status: in_progress, estimated_hours: 24, required_skills: [Python, FastAPI], priority: high }
         - { title: Redesign settings screen, assignee: marcus, status: in_progress, estimated_hours: 16, required_skills: [React, TypeScript], priority: medium }

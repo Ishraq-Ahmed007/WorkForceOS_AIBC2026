@@ -129,8 +129,8 @@ export default function RolesPage() {
           ))}
         </ul>
         <p className="mt-4 text-xs text-slate-500">
-          Everyone can see the workspace, its people and projects, work on their own tasks, see their own evaluations
-          and record their own leave. The owner always has every permission.
+          Everyone can see the workspace, its people and projects, work on their own tasks, see the reviews of their
+          own work and record their own leave. The owner always has every permission.
         </p>
       </Card>
     </div>

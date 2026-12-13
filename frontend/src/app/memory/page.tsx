@@ -1,7 +1,7 @@
 "use client";
 
 // Organizational memory: lessons from accepted work, searchable by everyone in
-// the organization and used by AI agents. Managers can archive a lesson.
+// the workspace. Members with memory.manage can archive a lesson.
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -89,7 +89,7 @@ function MemoryContent() {
     <>
       <PageHeader
         title="Organizational memory"
-        subtitle="Lessons saved from accepted work. Everyone in the organization can search them, and AI agents use them in new tasks."
+        subtitle="Lessons saved from accepted work. Everyone in the workspace can search them before starting similar work."
       />
 
       <form
@@ -273,7 +273,7 @@ function LessonCard({ lesson: l, highlighted, canArchive, busy, onArchive }: {
               </Button>
             </>
           )}
-          {!l.archived && <span className="text-xs text-slate-500">Archived lessons are hidden from search and from AI agents.</span>}
+          {!l.archived && <span className="text-xs text-slate-500">Archived lessons are hidden from search.</span>}
         </div>
       )}
     </article>

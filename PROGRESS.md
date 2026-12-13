@@ -1,31 +1,73 @@
 # WorkforceOS → AgentAxis AI: Progress Log
 
-_Last updated: 2026-12-13 (AgentAxis P4: accounts and workspace screens)_
+_Last updated: 2026-12-13 (AgentAxis R1: clean-up to the proposal's idea)_
 
 ## Current status
-**The project is now AgentAxis AI, a real product (not a demo)**: Slack/Discord-style workspaces with real accounts,
-invite keys, roles and plans, with Handover AI coming next. Plan and decisions: [docs/AGENTAXIS_ROADMAP.md](docs/AGENTAXIS_ROADMAP.md).
+**The project is AgentAxis AI, a real product (not a demo) for agencies and small teams.** It follows the owner's
+proposal: PromiseDesk (commitments from client messages), work matching (suggest a free person with similar past work,
+they accept, a specialist reviews), ChangeRelay (what else a change affects), Handover AI (a backup gets everything and
+confirms ownership) and organizational memory (answers that link to records). The full structure and build order are
+in **[docs/AgentAxis_AI_Structure.pdf](docs/AgentAxis_AI_Structure.pdf)** (source:
+[docs/structure/AgentAxis_AI_Structure.html](docs/structure/AgentAxis_AI_Structure.html)).
 
 | AgentAxis milestone | Status |
 |---|---|
 | P1/P2 backend: accounts, sessions, workspaces, invite keys, roles and permissions, plans, licence codes (`8bcfc96`) | ✅ Done |
-| P4 frontend: log in, sign up, welcome (join or create), account, Settings (workspace, members and invites, roles, plan), workspace switcher, permission-based pages | ✅ Done, browser-tested |
-| P3 Data section (what is stored, who can see it, export) | ⏳ Next |
-| P5–P7 leave, task steps, files, Handover AI engine and screens | ⏳ Planned |
-| P8–P10 Ollama (local, free) + RAG, assistant chat, MCP server and API tokens | ⏳ Planned |
-| P11 hardening and docs (README and demo docs still describe the old demo) | ⏳ Planned |
+| P4 frontend: log in, sign up, welcome (join or create), account, Settings (workspace, members and invites, roles, plan), workspace switcher, permission-based pages (`143d5a2`) | ✅ Done, browser-tested |
+| R1 clean-up: remove the WorkforceOS parts that don't fit the proposal; projects take tasks added by hand until PromiseDesk lands | ✅ Done, browser-tested |
+| R2 frontend redesign: design system, motion and page transitions, command palette, dark mode, toasts | ⏳ Next |
+| R3 onward (PromiseDesk, ChangeRelay, Handover AI, Data section, local Ollama + RAG, assistant chat): see the structure PDF | ⏳ Planned |
 
-- 239 backend tests pass; frontend lint, TypeScript check and production build pass.
+### R1 clean-up (2026-12-13)
+**Removed, because the proposal has no place for them** (all still in git history, e.g. commit `143d5a2`):
+- AI agents as task owners: the agents module, agent runs, the agent tools and runner, and the "AI agents" page.
+- Manager approval requests for sensitive agent tools (the approvals module).
+- Automatic evaluations of people (the evaluations module and page). Reviews (rating, comment, accept or send back) stay.
+- The keyword/template "planner" that turned a goal into tasks, and the project pipeline stages. PromiseDesk will
+  create work from client messages instead; until then a manager adds tasks by hand.
+- Paid AI provider settings (OpenAI and others). Only the free, offline Demo provider remains; local Ollama comes later.
+- Demo-only documents: DEMO_SCRIPT, REHEARSAL (and its screenshots), AGENT_SAFETY, EVALUATIONS, AI_PROVIDERS and the
+  old AGENTAXIS_ROADMAP (replaced by the structure PDF).
+
+**The new flow:** create a project (name, deadline, what it is about) → add tasks (hours, priority, due date, skills
+from the workspace's list) → the app suggests the best three people for each open task → a manager assigns the best
+fit or someone else (with an optional reason; the audit log marks it "not the top suggestion") → the person starts and
+submits → a reviewer accepts or sends it back → an accepted task can become a lesson in memory. A project is completed
+when all its tasks are accepted.
+
+**New API:** `POST /api/projects` (name, description, deadline), `POST /api/projects/{id}/tasks`,
+`POST /api/tasks/{id}/assign` (safe against two managers assigning at once). Removed: plan, approve, run-agent,
+agents and evaluations routes.
+
+**Database:** new migration `2a88c9ab2354` (after `10ba21cede44`). It moves any task owned by an AI agent back to
+"unassigned", deletes agent suggestions, drops the agent, agent-run, approval and evaluation tables, renames a
+project's `goal_text` to `description`, drops `pipeline_stage`, and removes the "evaluations.manage" permission from
+roles. It was tested on copies (upgrade, `alembic check`, downgrade, upgrade again). **`backend/agentaxis.db` is not
+migrated yet:** it holds 4 starter AI-agent rows that the upgrade would delete, so it waits for the owner's approval.
+
+**Checks:**
+- 161 backend tests pass (was 239: the agent, approval, evaluation and planner tests went with their code). No warnings.
+- Frontend lint, TypeScript check and production build pass (19 routes).
+- Real Chrome (headless, scripted) on a throwaway database: 16 of 16 checks passed — dashboard tiles and review
+  queue, creating a project, adding two tasks with suggestions, assigning the best fit, assigning someone else as an
+  override, the person starting and submitting, an Employee's limits, the reviewer accepting with a lesson, the task
+  board, memory search, the removed pages gone from the menu and `/agents` answering 404. No browser or server errors.
+
+### Earlier: AgentAxis P1/P2 and P4
 - P4 was tested in real Chrome (headless, scripted) against a throwaway database: 26 checks covering sign-up, creating a
   workspace, a one-time invite key, joining with it (also typed in lower case), a used key being refused, role limits
   (a Manager can't grant Admin), renaming a role on Free, applying a licence code (and refusing it a second time),
   a custom role on Pro, giving it to a member, a wrong password, returning to the page asked for after logging in, and
   the audit log entries. No browser errors and no server errors.
-- **The app now uses a new database, `backend/agentaxis.db`** (created 2026-12-13, empty, at revision `10ba21cede44`).
+- **The app uses a new database, `backend/agentaxis.db`** (created 2026-12-13, at revision `10ba21cede44`).
   The old `workforceos.db` (`f0a4e7665e0b`) and `workforceos.browser-test.db` (`9bad84e2455e`) were not touched and
-  **won't work with the current code** (they predate accounts). See "How to run" below.
+  **won't work with the current code** (they predate accounts). Deleting them is the owner's decision.
 
 ### Earlier: the WorkforceOS demo (Day 1–3)
+> This section and the ones below are the history of the old demo. Some of what they describe (AI agents, approvals,
+> evaluations, the planner) was removed in R1, and links to removed documents (DEMO_SCRIPT, REHEARSAL, AI_PROVIDERS,
+> AGENT_SAFETY, EVALUATIONS, AGENTAXIS_ROADMAP) now only work in git history (commit `143d5a2`).
+
 **Day 3, M13 (full rehearsal) is complete. All 9 demo-script steps and the extra Manager, Employee and AI-agent checks passed in the browser on a freshly reset browser-test copy; no application bugs were found. Six script wording problems were fixed and re-tested ([docs/REHEARSAL.md](docs/REHEARSAL.md)). The browser-test copy is freshly reset and ready; its pre-rehearsal backup is kept.**
 
 **Release-readiness review (2026-11-18):** ready for a presenter-led **prototype** demo once the presenter has done one timed rehearsal; **not production-ready**. The review found two critical documentation problems, both now fixed (documentation only): the demo's start/restart commands lacked `--env-file browser-test.env` (on this machine they started the backend on the un-migrated original, so the demo would fail at step 1), and this file told readers to copy the original over the test copy.
@@ -503,6 +545,16 @@ invite keys, roles and plans, with Handover AI coming next. Plan and decisions: 
 - **Memory search uses a keyword ranker, not SQLite FTS5.** The plan named FTS5 with a LIKE fallback. M8 built `KeywordMemorySearch` behind the planned `MemorySearch` interface instead: portable to PostgreSQL, deterministic and explainable, and fast enough for demo-sized data. A full-text implementation can replace it later ([docs/MEMORY.md](docs/MEMORY.md)).
 
 ## Known issues / bugs
+- Notes from AgentAxis R1 (2026-12-13):
+  - **Fixed during R1:** picking the 2nd or 3rd suggestion was first recorded as "recommended"; now only the top
+    suggestion counts as recommended, anything else is an override. Availability is a number from 0 to 1, so the
+    "not available" check now refuses 0 instead of comparing with a word.
+  - **Fixed:** a SQLAlchemy deprecation warning (`.tuples()`) in the workspace code.
+  - The Next.js production build bakes the backend address (`API_URL`) into its routes. A build made for a test port
+    keeps calling that port, so rebuild with the default after testing on another port (done after the R1 checks).
+  - The owner's running backend (started without `--reload`) still runs the pre-R1 code until it is restarted, and
+    then needs `alembic upgrade head` on `agentaxis.db` (owner approval: it deletes the 4 starter AI-agent rows).
+  - The backend still doesn't check the database's migration revision at startup.
 - Notes from AgentAxis P4 (2026-12-13):
   - **Fixed:** after logging in from `/login?next=/tasks` the app went to Home, because the page gate redirected a
     signed-in user away from /login before the form could. The gate now does that redirect itself and honours `next`.
@@ -586,15 +638,15 @@ invite keys, roles and plans, with Handover AI coming next. Plan and decisions: 
 - There are no automated frontend tests yet. The frontend is covered by lint, type-check, build and manual browser checks.
 
 ## Next steps
-AgentAxis (see [docs/AGENTAXIS_ROADMAP.md](docs/AGENTAXIS_ROADMAP.md)): P3 Data section, then P5–P7 Handover AI.
-Installing Ollama and its models (P8) will be confirmed with the owner first.
-
-Older items from the demo phase:
-1. **Decide on migrating the original database** to `9bad84e2455e` (backup, rehearsal, apply; docs/MIGRATIONS.md).
-2. Presenter: record the fallback video and time a rehearsal against the 7-minute plan (docs/REHEARSAL.md, "Remaining for the presenter").
-3. Owner decision: when to delete `backend/workforceos.browser-test.before-rehearsal.db`.
-4. Only with explicit approval: real LLM integration. (Pushing to GitHub was approved and done on 2026-11-18; future pushes still happen only when the owner asks.)
-5. Code hardening (needs a separate go-ahead): make `/api/health` and startup report a database at the wrong migration revision.
+1. **R2 frontend redesign** (next): a professional, animated interface — design system, motion and page transitions,
+   command palette, dark mode, toasts. Only free libraries.
+2. R3 onward in the order of [docs/AgentAxis_AI_Structure.pdf](docs/AgentAxis_AI_Structure.pdf).
+3. Owner decisions waiting:
+   - migrate `backend/agentaxis.db` to `2a88c9ab2354` (deletes its 4 starter AI-agent rows; back up first);
+   - delete the old `workforceos.db`, `workforceos.browser-test.db` and `workforceos.browser-test.before-rehearsal.db`;
+   - installing Ollama and its models (asked before it happens).
+4. Code hardening (needs a separate go-ahead): make `/api/health` and startup report a database at the wrong
+   migration revision.
 
 ## How to run (current)
 
@@ -610,6 +662,8 @@ cd backend
 cd frontend
 npm run dev                                           # terminal 2, then open http://localhost:3000
 ```
+After pulling R1 (`2a88c9ab2354`), back up `agentaxis.db` before running `alembic upgrade head`; see
+[docs/MIGRATIONS.md](docs/MIGRATIONS.md).
 Open the app, **create an account**, then create a workspace. To add the two sample workspaces (Nova Software with
 `elena@nova-software.example` and `aisha@nova-software.example`, Orbit with `orbit@orbit-fintech.example`), run
 `.venv\Scripts\python -m app.seed --sample-password <a password you choose>` in `backend`.
@@ -687,4 +741,5 @@ No database exists yet, so the README setup creates a new one: see the
 - `568f787` docs: fix demo startup to use browser-test.env and remove unsafe database copy (release review), the first commit pushed to GitHub (2026-11-18)
 - docs: record the first push to GitHub
 - `8bcfc96` feat: real accounts, workspaces, invite keys, roles and plans (AgentAxis P1/P2 backend)
-- feat: accounts and workspace screens: log in, sign up, invites, roles, plan (AgentAxis P4)
+- `143d5a2` feat: accounts and workspace screens: log in, sign up, invites, roles, plan (AgentAxis P4)
+- refactor: clean up to the proposal's idea: remove AI agents, approvals, evaluations and the planner (AgentAxis R1)

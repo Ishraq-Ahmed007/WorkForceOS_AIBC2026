@@ -21,7 +21,7 @@ with warnings.catch_warnings():
     from fastapi.testclient import TestClient
 
 PASSWORD = "correct-horse-7"
-GOAL = "Build a customer feedback portal with login and analytics"
+PROJECT = {"title": "Customer feedback portal"}
 
 
 @pytest.fixture
@@ -140,7 +140,7 @@ def test_creating_a_workspace_makes_you_its_owner(browser, session_factory):
     assert [r["name"] for r in b.get("/api/roles").json()] == ["Admin", "Manager", "Member"]
     members = b.get("/api/members").json()
     assert len(members) == 1 and members[0]["title"] == "Founder" and members[0]["email"] == "owner@agency.example"
-    assert len(b.get("/api/agents").json()) == 4  # starter AI agents
+    assert len(b.get("/api/organization").json()["departments"]) == 4  # starter departments from the package
     assert b.get("/api/employees").json()[0]["name"] == "Nadia Rahman"
     with session_factory() as db:
         assert db.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.action == "workspace.created")) == 1
@@ -217,12 +217,12 @@ def test_invites_cant_hand_out_permissions_the_creator_lacks(client, browser):
 
 # ------------------------------------------------------- members and roles
 def test_roles_give_permissions(client):
-    assert client.post("/api/projects", headers=EMPLOYEE, json={"goal_text": GOAL}).status_code == 403
+    assert client.post("/api/projects", headers=EMPLOYEE, json=PROJECT).status_code == 403
     roles = {r["name"]: r["id"] for r in client.get("/api/roles", headers=MANAGER).json()}
     aisha_id = next(m["id"] for m in client.get("/api/members", headers=MANAGER).json() if m["name"] == "Aisha Okonkwo")
     res = client.post(f"/api/members/{aisha_id}/roles", headers=MANAGER, json={"role_ids": [roles["Manager"]]})
     assert [r["name"] for r in res.json()["roles"]] == ["Manager"]
-    assert client.post("/api/projects", headers=EMPLOYEE, json={"goal_text": GOAL}).status_code == 201
+    assert client.post("/api/projects", headers=EMPLOYEE, json=PROJECT).status_code == 201
     assert client.get("/api/audit", headers=EMPLOYEE).status_code == 200
     assert client.patch("/api/workspace", headers=EMPLOYEE, json={"name": "No"}).status_code == 403  # not in Manager
 
@@ -333,8 +333,8 @@ def test_a_key_made_before_the_plan_filled_up_still_respects_the_limit(browser):
 def test_the_free_plan_limits_active_projects(browser):
     owner = make_workspace(browser)
     for _ in range(2):
-        assert owner.post("/api/projects", json={"goal_text": GOAL}).status_code == 201
-    res = owner.post("/api/projects", json={"goal_text": GOAL})
+        assert owner.post("/api/projects", json=PROJECT).status_code == 201
+    res = owner.post("/api/projects", json=PROJECT)
     assert res.status_code == 402 and "2 active projects" in res.json()["detail"]
 
 
@@ -354,14 +354,14 @@ def test_an_expired_plan_acts_as_free_but_keeps_data(browser, session_factory):
     owner = make_workspace(browser)
     owner.post("/api/plan/redeem", json={"code": licence(session_factory)})
     for _ in range(3):
-        assert owner.post("/api/projects", json={"goal_text": GOAL}).status_code == 201
+        assert owner.post("/api/projects", json=PROJECT).status_code == 201
     with session_factory() as db:
         db.scalar(select(Subscription).where(Subscription.plan == "pro")).period_end = utcnow() - timedelta(days=1)
         db.commit()
     plan = owner.get("/api/plan").json()
     assert plan["expired"] and plan["plan"]["key"] == "free" and plan["subscribed_plan"] == "pro"
     assert len(owner.get("/api/projects").json()) == 3  # nothing is deleted
-    assert owner.post("/api/projects", json={"goal_text": GOAL}).status_code == 402
+    assert owner.post("/api/projects", json=PROJECT).status_code == 402
 
 
 def test_only_billing_managers_redeem(client, session_factory):

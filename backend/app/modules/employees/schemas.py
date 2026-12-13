@@ -34,6 +34,3 @@ class AssignedTask(BaseModel):
 
 class EmployeeProfile(EmployeeSummary):
     tasks: list[AssignedTask]
-    # Evaluations are only visible to managers and to the employee themself.
-    evaluations_visible: bool
-    evaluations: Optional[list[dict]] = None

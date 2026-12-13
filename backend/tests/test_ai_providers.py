@@ -3,20 +3,16 @@ import socket
 import warnings
 
 import pytest
-from pydantic import BaseModel, SecretStr
+from pydantic import BaseModel
 
-from app.ai.providers.base import AIRequest, LLMProvider, ProviderError
+from app.ai.providers.base import AIRequest, LLMProvider
 from app.ai.providers.demo import DemoProvider, demo_handler
-from app.ai.providers.llm import NOT_ENABLED, AnthropicProvider, OpenAICompatProvider
 from app.ai.service import AIService, AIStatus, AIUnavailable, resolve_provider
 from app.config import Settings, get_settings
 
 with warnings.catch_warnings():
     warnings.simplefilter("ignore")
     from fastapi.testclient import TestClient
-
-FAKE_KEY = "sk-test-NOT-A-REAL-KEY-1234567890"
-
 
 # The autouse `no_network` guard lives in conftest.py and applies to every test.
 def test_network_guard_blocks_external_hosts():
@@ -70,43 +66,16 @@ def test_default_is_demo():
     assert (status.mode, status.active_provider, status.configured_provider) == ("demo", "demo", "demo")
 
 
-@pytest.mark.parametrize(
-    "overrides, reason_part",
-    [
-        ({"llm_provider": "anthropic"}, "ANTHROPIC_API_KEY is not set"),
-        ({"llm_provider": "openai_compat", "openai_compat_api_key": FAKE_KEY}, "OPENAI_COMPAT_BASE_URL"),
-        ({"llm_provider": "something-else"}, "unknown LLM_PROVIDER"),
-    ],
-)
-def test_misconfigured_provider_falls_back_to_demo_with_reason(overrides, reason_part):
-    provider, status = resolve_provider(settings(**overrides))
-    assert provider.is_demo and status.mode == "demo"
-    assert reason_part in status.reason
+def test_unknown_provider_falls_back_to_the_built_in_rules_with_a_reason():
+    for name in ("anthropic", "openai_compat", "something-else"):  # paid services are never used
+        provider, status = resolve_provider(settings(llm_provider=name))
+        assert provider.is_demo and status.mode == "demo"
+        assert status.reason == f"unknown LLM_PROVIDER {name!r}"
 
 
-def test_real_provider_with_key_is_still_not_enabled_in_this_phase():
-    for overrides in (
-        {"llm_provider": "anthropic", "anthropic_api_key": FAKE_KEY},
-        {"llm_provider": "openai_compat", "openai_compat_api_key": FAKE_KEY,
-         "openai_compat_base_url": "https://example.invalid", "openai_compat_model": "m"},
-    ):
-        provider, status = resolve_provider(settings(**overrides))
-        assert provider.is_demo and status.mode == "demo" and status.reason == NOT_ENABLED
-
-
-def test_real_provider_classes_refuse_to_run():
-    for cls in (AnthropicProvider, OpenAICompatProvider):
-        with pytest.raises(ProviderError, match="not enabled"):
-            cls().generate_json(AIRequest(task="x"), Greeting)
-
-
-# ------------------------------------------------------------------ secrets
-def test_api_keys_never_leak():
-    s = settings(llm_provider="anthropic", anthropic_api_key=FAKE_KEY)
-    assert isinstance(s.anthropic_api_key, SecretStr)
-    assert FAKE_KEY not in repr(s) and FAKE_KEY not in str(s)
-    _, status = resolve_provider(s)
-    assert FAKE_KEY not in str(status.public_dict())
+def test_settings_have_no_paid_ai_keys():
+    fields = set(Settings.model_fields)
+    assert not any("anthropic" in f or "openai" in f or "api_key" in f for f in fields), fields
 
 
 # -------------------------------------------------------------- generation
@@ -148,18 +117,17 @@ def test_llm_invalid_twice_falls_back_to_demo_and_says_so():
 
 # --------------------------------------------------------------------- API
 @pytest.fixture
-def anthropic_without_key(monkeypatch):
+def unknown_provider(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "anthropic")
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
 
 
-def test_status_endpoints_report_demo_mode_honestly(anthropic_without_key):
+def test_status_endpoints_report_demo_mode_honestly(unknown_provider):
     from app.main import app
 
     client = TestClient(app)
     for body in (client.get("/api/ai/status").json(), client.get("/api/health").json()["ai"]):
         assert body["mode"] == "demo" and body["configured_provider"] == "anthropic"
-        assert body["reason"] == "ANTHROPIC_API_KEY is not set"
+        assert body["reason"] == "unknown LLM_PROVIDER 'anthropic'"

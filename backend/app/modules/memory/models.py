@@ -14,7 +14,7 @@ class MemoryItem(OrgScopedMixin, Base):
     * The database enforces ONE lesson per source task per organization
       (unique index uq_memory_items_org_source), so duplicates are impossible
       even under concurrent requests.
-    * Archived lessons are hidden from search and from AI agents, but kept.
+    * Archived lessons are hidden from search, but kept.
     Search goes through app.modules.memory.search (a replaceable interface).
     """
 

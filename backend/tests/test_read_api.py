@@ -5,7 +5,6 @@ Uses a temporary, migrated and seeded database (never backend/workforceos.db).
 import pytest
 from sqlalchemy import select
 
-from app.modules.agents.models import AIAgent
 from app.modules.employees.models import Employee
 from app.modules.orgs.models import Organization
 from app.seed import NOVA_SLUG, ORBIT_SLUG
@@ -26,14 +25,12 @@ def ids(session_factory):
             "aisha": emp("Aisha Okonkwo"),
             "olivia": emp("Olivia Brown"),
             "orbit_employee": emp("Orbit Engineer One"),
-            "orbit_agent": db.scalar(select(AIAgent.id).where(AIAgent.org_id == orbit.id)),
-            "nova_agent": db.scalar(select(AIAgent.id).where(AIAgent.org_id == nova.id)),
         }
 
 
 # -------------------------------------------------------------- access
 def test_missing_or_unknown_user_is_rejected(client):
-    for path in ("/api/me", "/api/dashboard", "/api/employees", "/api/agents", "/api/organization"):
+    for path in ("/api/me", "/api/dashboard", "/api/employees", "/api/projects", "/api/organization"):
         assert client.get(path).status_code == 401
         assert client.get(path, headers=NOBODY).status_code == 401
 
@@ -48,21 +45,22 @@ def test_demo_manager_access(client):
 def test_employee_access(client, ids):
     me = client.get("/api/me", headers=EMPLOYEE).json()
     assert not me["user"]["is_owner"] and me["user"]["permissions"] == [] and me["user"]["employee_id"] == ids["aisha"]
-    for path in ("/api/dashboard", "/api/employees", "/api/agents", "/api/organization"):
+    for path in ("/api/dashboard", "/api/employees", "/api/projects", "/api/tasks", "/api/organization"):
         assert client.get(path, headers=EMPLOYEE).status_code == 200
 
 
-def test_employee_sees_own_evaluations_but_not_others(client, ids):
-    own = client.get(f"/api/employees/{ids['aisha']}", headers=EMPLOYEE).json()
-    other = client.get(f"/api/employees/{ids['priya']}", headers=EMPLOYEE).json()
-    as_manager = client.get(f"/api/employees/{ids['priya']}", headers=MANAGER).json()
-    assert own["evaluations_visible"] is True and own["evaluations"] == []
-    assert other["evaluations_visible"] is False and other["evaluations"] is None
-    assert as_manager["evaluations_visible"] is True
+def test_profiles_contain_no_evaluations(client, ids):
+    profile = client.get(f"/api/employees/{ids['priya']}", headers=MANAGER).json()
+    assert not any("evaluation" in key for key in profile)
 
 
-def test_employee_does_not_get_pending_approval_list(client):
-    assert client.get("/api/dashboard", headers=EMPLOYEE).json()["pending_approvals"] == []
+def test_only_reviewers_get_the_review_queue(client):
+    seeded_in_review = "Regression test v2.1"
+    manager = client.get("/api/dashboard", headers=MANAGER).json()
+    assert [r["title"] for r in manager["review_queue"]] == [seeded_in_review]
+    assert manager["review_queue"][0]["assignee_name"] == "Fatima Al-Sayed"
+    employee = client.get("/api/dashboard", headers=EMPLOYEE).json()
+    assert employee["review_queue"] == [] and employee["kpis"]["in_review"] == 1
 
 
 # ----------------------------------------------------------- isolation
@@ -71,14 +69,15 @@ def test_lists_contain_only_own_org(client):
     orbit_emps = client.get("/api/employees", headers=ORBIT).json()
     assert len(nova_emps) == 15 and not any(e["name"].startswith("Orbit") for e in nova_emps)
     assert {e["name"] for e in orbit_emps} == {"Orbit Engineer One", "Orbit Engineer Two"}
-    assert len(client.get("/api/agents", headers=MANAGER).json()) == 4
-    assert [a["name"] for a in client.get("/api/agents", headers=ORBIT).json()] == ["Orbit Ledger Agent"]
+    assert len(client.get("/api/projects", headers=MANAGER).json()) == 1
+    assert client.get("/api/projects", headers=ORBIT).json() == []
 
 
 def test_other_org_records_return_404(client, ids):
     assert client.get(f"/api/employees/{ids['orbit_employee']}", headers=MANAGER).status_code == 404
-    assert client.get(f"/api/agents/{ids['orbit_agent']}", headers=MANAGER).status_code == 404
-    assert client.get(f"/api/agents/{ids['nova_agent']}", headers=ORBIT).status_code == 404
+    nova_project = client.get("/api/projects", headers=MANAGER).json()[0]["id"]
+    assert client.get(f"/api/projects/{nova_project}", headers=ORBIT).status_code == 404
+    assert client.get(f"/api/projects/{nova_project}/proposals", headers=ORBIT).status_code == 404
 
 
 def test_client_supplied_org_id_is_ignored(client, ids):
@@ -90,7 +89,7 @@ def test_client_supplied_org_id_is_ignored(client, ids):
 
 def test_dashboard_counts_are_org_scoped(client):
     orbit = client.get("/api/dashboard", headers=ORBIT).json()["kpis"]
-    assert orbit["employees"] == 2 and orbit["agents_active"] == 1 and orbit["open_tasks"] == 0
+    assert orbit["employees"] == 2 and orbit["active_projects"] == 0 and orbit["open_tasks"] == 0
 
 
 # ------------------------------------------------------------ responses
@@ -99,6 +98,8 @@ def test_organization_and_departments(client):
     assert org["slug"] == NOVA_SLUG and org["industry_package"] == "software_company"
     assert [d["name"] for d in org["departments"]] == ["Engineering", "Quality Assurance", "Product & Design", "DevOps & Platform"]
     assert sum(d["headcount"] for d in org["departments"]) == 15
+    assert "Python" in org["skills"] and org["skills"] == sorted(org["skills"], key=str.lower)
+    assert client.get("/api/organization", headers=ORBIT).json()["skills"] == ["Python"]  # its own skills only
     assert client.get("/api/departments", headers=MANAGER).json() == org["departments"]
 
 
@@ -119,20 +120,22 @@ def test_employee_profile_workload_and_skills(client, ids):
     assert client.get("/api/employees/999999", headers=MANAGER).status_code == 404
 
 
-def test_agents_list_and_detail(client, ids):
-    agents = client.get("/api/agents", headers=MANAGER).json()
-    release = next(a for a in agents if a["name"] == "Release Assistant Agent")
-    assert "request_deployment" in release["allowed_tools"]
-    assert release["stats"]["runs_total"] == 0 and release["stats"]["success_rate"] is None
-    detail = client.get(f"/api/agents/{ids['nova_agent']}", headers=MANAGER).json()
-    assert detail["recent_runs"] == [] and detail["capabilities"]
+def test_project_list_and_detail(client):
+    [summary] = client.get("/api/projects", headers=MANAGER).json()
+    assert (summary["title"], summary["status"], summary["task_count"], summary["open_task_count"]) == (
+        "Mobile App v2 Maintenance", "active", 8, 7)
+    assert summary["unassigned_task_count"] == 0
+    detail = client.get(f"/api/projects/{summary['id']}", headers=EMPLOYEE).json()
+    assert detail["description"].startswith("Keep the mobile app stable")
+    assert len(detail["tasks"]) == 8 and all(t["assignee_name"] for t in detail["tasks"])
+    assert client.get("/api/projects/999999", headers=MANAGER).status_code == 404
 
 
 def test_dashboard_kpis(client):
     dash = client.get("/api/dashboard", headers=MANAGER).json()
     k = dash["kpis"]
-    assert (k["employees"], k["employees_available"], k["agents_active"]) == (15, 14, 4)
-    assert (k["active_projects"], k["open_tasks"], k["pending_approvals"]) == (1, 7, 0)
+    assert (k["employees"], k["employees_available"]) == (15, 14)
+    assert (k["active_projects"], k["open_tasks"], k["unassigned_tasks"], k["in_review"]) == (1, 7, 0, 1)
     assert 0 < k["avg_workload"] < 1
     assert len(dash["departments"]) == 4 and dash["demo_ai_mode"] is True
     assert dash["recent_activity"][0]["action"] == "seed.completed"

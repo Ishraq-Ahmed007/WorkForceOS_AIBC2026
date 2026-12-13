@@ -14,15 +14,6 @@ class SkillDef(BaseModel):
     category: str = "general"
 
 
-class TaskTemplate(BaseModel):
-    title: str
-    keywords: list[str] = []
-    required_skills: list[str]
-    estimated_hours: float
-    priority: Literal["low", "medium", "high"] = "medium"
-    description: str = ""
-
-
 class EmployeeDef(BaseModel):
     key: str
     name: str
@@ -31,13 +22,6 @@ class EmployeeDef(BaseModel):
     availability: float = Field(ge=0, le=1)
     weekly_capacity_hours: int = Field(gt=0)
     skills: dict[str, int]
-
-
-class AgentDef(BaseModel):
-    name: str
-    description: str = ""
-    capabilities: list[str]
-    allowed_tools: list[str]
 
 
 class UserDef(BaseModel):
@@ -59,7 +43,7 @@ class ExistingTaskDef(BaseModel):
 
 class ExistingProjectDef(BaseModel):
     title: str
-    goal_text: str
+    description: str = ""
     tasks: list[ExistingTaskDef]
 
 
@@ -67,7 +51,6 @@ class DemoOrgDef(BaseModel):
     slug: str
     name: str
     employees: list[EmployeeDef]
-    agents: list[AgentDef]
     users: list[UserDef]
     existing_projects: list[ExistingProjectDef] = []
 
@@ -77,7 +60,6 @@ class IndustryPackage(BaseModel):
     display_name: str
     skills: list[SkillDef]
     departments: list[str]
-    task_templates: list[TaskTemplate]
     demo_organization: DemoOrgDef
 
     @model_validator(mode="after")
@@ -93,10 +75,6 @@ class IndustryPackage(BaseModel):
                 problems.append(f"employee {e.key}: unknown department {e.department!r}")
             problems += [f"employee {e.key}: unknown skill {s!r}" for s in e.skills if s not in skills]
             problems += [f"employee {e.key}: skill level for {s} must be 1-5" for s, lvl in e.skills.items() if not 1 <= lvl <= 5]
-        for a in org.agents:
-            problems += [f"agent {a.name}: unknown skill {s!r}" for s in a.capabilities if s not in skills]
-        for t in self.task_templates:
-            problems += [f"template {t.title!r}: unknown skill {s!r}" for s in t.required_skills if s not in skills]
         for u in org.users:
             if u.employee and u.employee not in emp_keys:
                 problems.append(f"user {u.handle}: unknown employee {u.employee!r}")

@@ -101,7 +101,7 @@ export default function TasksPage() {
                 <div className="space-y-3">
                   {items.length === 0 && <p className="px-1 py-4 text-center text-xs text-slate-400">Nothing here</p>}
                   {items.map((t) => (
-                    <TaskCard key={t.id} task={t} me={me} canRunAgents={can("projects.manage")} busy={busy} handlers={handlers} />
+                    <TaskCard key={t.id} task={t} me={me} busy={busy} handlers={handlers} />
                   ))}
                 </div>
               </section>
@@ -113,15 +113,13 @@ export default function TasksPage() {
   );
 }
 
-function TaskCard({ task: t, me, canRunAgents, busy, handlers }: {
+function TaskCard({ task: t, me, busy, handlers }: {
   task: TaskBoardItem;
   me: ReturnType<typeof useSession>["me"];
-  canRunAgents: boolean;
   busy: boolean;
   handlers: TaskActionHandlers;
 }) {
-  const isAgent = t.assignee_type === "agent";
-  const canWork = t.project_stage === "execute";
+  const canWork = t.status !== "done"; // the server refuses work in completed projects
   return (
     <article className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
       <Link href={`/projects/${t.project_id}`} className="text-sm font-medium text-indigo-700 hover:underline">
@@ -129,21 +127,13 @@ function TaskCard({ task: t, me, canRunAgents, busy, handlers }: {
       </Link>
       <p className="mt-0.5 truncate text-xs text-slate-500">{t.project_title}</p>
       <div className="mt-2 flex flex-wrap gap-1">
-        <Badge tone={isAgent ? "violet" : t.assignee_name ? "slate" : "amber"}>
-          {t.assignee_name ?? "Unassigned"}
-          {isAgent ? " (AI agent)" : ""}
-        </Badge>
+        <Badge tone={t.assignee_name ? "slate" : "amber"}>{t.assignee_name ?? "Unassigned"}</Badge>
         <Badge tone={t.priority === "high" ? "red" : "slate"}>{t.priority}</Badge>
         <Badge>{t.estimated_hours} h</Badge>
         {t.rework_count > 0 && <Badge tone="amber">Sent back {t.rework_count}×</Badge>}
       </div>
       <div className="mt-3 empty:hidden">
         <TaskActions task={t} me={me} canWork={canWork} busy={busy} handlers={handlers} />
-        {isAgent && canRunAgents && canWork && t.status === "todo" && (
-          <Link href={`/projects/${t.project_id}`} className="text-xs text-indigo-700 hover:underline">
-            Run the AI agent from the project page
-          </Link>
-        )}
       </div>
     </article>
   );

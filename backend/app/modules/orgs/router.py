@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core.scoping import scoped_select
 from app.deps import RequestContext, get_current_context, get_db
-from app.modules.employees.models import Employee
+from app.modules.employees.models import Employee, Skill
 from app.modules.orgs.models import Department, Organization
 
 router = APIRouter(prefix="/api", tags=["organization"])
@@ -23,6 +23,7 @@ class OrganizationOut(BaseModel):
     name: str
     industry_package: str
     departments: list[DepartmentOut]
+    skills: list[str]  # the workspace's skill names (what tasks may require), A to Z
 
 
 def _departments(db: Session, ctx: RequestContext) -> list[DepartmentOut]:
@@ -36,8 +37,9 @@ def _departments(db: Session, ctx: RequestContext) -> list[DepartmentOut]:
 @router.get("/organization", response_model=OrganizationOut)
 def get_organization(ctx: RequestContext = Depends(get_current_context), db: Session = Depends(get_db)):
     org = db.get(Organization, ctx.org_id)  # ctx.org_id was resolved by the backend, never from the client
+    skills = sorted(db.scalars(scoped_select(Skill, ctx).with_only_columns(Skill.name)), key=str.lower)
     return OrganizationOut(id=org.id, slug=org.slug, name=org.name, industry_package=org.industry_package,
-                           departments=_departments(db, ctx))
+                           departments=_departments(db, ctx), skills=skills)
 
 
 @router.get("/departments", response_model=list[DepartmentOut])

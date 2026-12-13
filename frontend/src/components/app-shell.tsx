@@ -26,11 +26,9 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   ] },
   { label: "Team", items: [
     { href: "/employees", label: "People" },
-    { href: "/agents", label: "AI agents" },
   ] },
   { label: "Knowledge", items: [
     { href: "/memory", label: "Memory" },
-    { href: "/evaluations", label: "Evaluations" },
   ] },
   { label: "Workspace", items: [
     { href: "/audit", label: "Audit log", permission: "audit.view" },
@@ -157,7 +155,7 @@ function CenteredFrame({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-screen flex-col items-center justify-center bg-slate-100 px-4 py-10">
       <Link href="/" className="mb-6 text-center">
         <p className="text-2xl font-semibold tracking-tight text-slate-900">AgentAxis AI</p>
-        <p className="text-sm text-slate-500">People and AI agents, working as one team</p>
+        <p className="text-sm text-slate-500">Promises kept, work matched, nothing lost</p>
       </Link>
       <div className="w-full max-w-md">{children}</div>
     </div>

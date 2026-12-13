@@ -7,7 +7,7 @@ always use the same database file wherever they are run from.
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import SecretStr, field_validator
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -31,14 +31,9 @@ class Settings(BaseSettings):
     # (workforceos*.db) are left untouched.
     database_url: str = "sqlite:///./agentaxis.db"
 
-    # demo | anthropic | openai_compat  (see app/ai/service.py for how this is resolved)
+    # "demo" = the built-in rules (no language model). A free, local Ollama
+    # provider is added in a later milestone. Nothing that costs money is used.
     llm_provider: str = "demo"
-    # SecretStr hides the value in logs, reprs and error messages.
-    anthropic_api_key: SecretStr = SecretStr("")
-    anthropic_model: str = "claude-sonnet-5-5"
-    openai_compat_base_url: str = ""
-    openai_compat_api_key: SecretStr = SecretStr("")
-    openai_compat_model: str = ""
 
     # Where the web app runs. Comma-separated if there are several.
     frontend_origin: str = "http://localhost:3000"

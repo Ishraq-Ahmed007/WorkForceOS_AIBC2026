@@ -88,30 +88,6 @@ function EmployeeProfileContent() {
           )}
         </Card>
 
-        <Card title="Task evaluations" className="lg:col-span-3">
-          {!e.evaluations_visible ? (
-            <EmptyState>Evaluations are visible only to managers and to {e.name}.</EmptyState>
-          ) : !e.evaluations || e.evaluations.length === 0 ? (
-            <EmptyState>
-              No evaluations yet. They are created per completed task, from evidence, and need manager review. They are
-              recommendations, not automated employment decisions.
-            </EmptyState>
-          ) : (
-            <ul className="divide-y divide-slate-100">
-              {e.evaluations.map((ev) => (
-                <li key={ev.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                  <span>Task #{ev.task_id}: {ev.summary}</span>
-                  <span className="flex gap-2">
-                    <Badge tone={ev.overall_status === "scored" ? "blue" : "amber"}>
-                      {ev.overall_status === "scored" ? `Score ${Math.round((ev.overall ?? 0) * 100)}%` : "Insufficient evidence"}
-                    </Badge>
-                    <Badge tone={ev.review_status === "pending_review" ? "amber" : "green"}>{ev.review_status.replace("_", " ")}</Badge>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
       </div>
     </>
   );

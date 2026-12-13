@@ -16,11 +16,9 @@ import { useApi } from "@/lib/use-api";
 const PAGE_SIZE = 25;
 const AREAS: { value: string; label: string; tone: Tone }[] = [
   { value: "projects", label: "Projects", tone: "blue" },
-  { value: "approvals", label: "Approvals", tone: "amber" },
   { value: "tasks", label: "Tasks", tone: "slate" },
-  { value: "agents", label: "AI agents", tone: "violet" },
-  { value: "evaluations", label: "Evaluations", tone: "red" },
   { value: "memory", label: "Memory", tone: "green" },
+  { value: "workspace", label: "Workspace", tone: "violet" },
   { value: "system", label: "System", tone: "slate" },
 ];
 const AREA_INFO = Object.fromEntries(AREAS.map((a) => [a.value, a]));
@@ -68,7 +66,7 @@ export default function AuditPageView() {
         <PageHeader title="Audit log" />
         <Card>
           <p className="text-sm text-slate-600">
-            The audit log is available to managers only, because it contains private review and evaluation details.
+            The audit log is available to managers only, because it contains private review details.
           </p>
         </Card>
       </>
@@ -117,7 +115,6 @@ export default function AuditPageView() {
           <select value={filters.actor} onChange={(e) => set({ actor: e.target.value })} aria-label="Filter by who acted" className={input}>
             <option value="">Anyone</option>
             <option value="user">People</option>
-            <option value="agent">AI agents</option>
             <option value="system">System</option>
           </select>
           <select value={filters.project} onChange={(e) => set({ project: e.target.value })} aria-label="Filter by project" className={input}>
@@ -180,7 +177,6 @@ export default function AuditPageView() {
                       </td>
                       <td className="px-4 py-3 text-slate-700">
                         {e.actor_name}
-                        {e.actor_type === "agent" && <span className="ml-1"><Badge tone="violet">AI agent</Badge></span>}
                       </td>
                       <td className="px-4 py-3">
                         {internalHref(e.link) ? (

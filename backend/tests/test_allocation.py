@@ -4,28 +4,17 @@ from dataclasses import fields
 import pytest
 from sqlalchemy import func, select
 
-from app.deps import RequestContext
 from app.modules.allocation import engine
 from app.modules.allocation.engine import Candidate, TaskNeed
 from app.modules.allocation.service import load_candidates
 from app.modules.audit.models import AuditLog
-from app.modules.employees.models import Employee
-from app.modules.evaluations.models import Evaluation
-from app.modules.orgs.models import User
 from app.modules.projects.models import Project
 from app.modules.tasks.models import AssignmentProposal, Task
-from tests.conftest import EMPLOYEE, MANAGER, ORBIT, ctx_of, member_of
-
-GOAL = "Build a customer feedback portal with login and analytics by Friday."
+from tests.conftest import EMPLOYEE, MANAGER, ORBIT, create_sample_project, ctx_of
 
 
 def human(id, name, skills, availability=1.0, capacity=40, open_hours=0.0):
     return Candidate("human", id, name, {k.lower(): v for k, v in skills.items()}, availability, capacity, open_hours)
-
-
-def agent(id, name, capabilities, active=True, open_hours=0.0):
-    return Candidate("agent", id, name, {c.lower(): engine.AGENT_SKILL_LEVEL for c in capabilities},
-                     1.0, engine.AGENT_CAPACITY_HOURS, open_hours, active)
 
 
 AUTH = TaskNeed(1, "Implement user authentication", ["Security", "Python"], 10, "high")
@@ -65,19 +54,14 @@ def test_hard_exclusion_rules():
     candidates = [
         human(1, "On leave", {"Security": 5, "Python": 5}, availability=0.0),
         human(2, "No skills", {"React": 5}),
-        agent(3, "Paused agent", ["Security", "Python"], active=False),
-        agent(4, "Half agent", ["Python"]),
-        agent(5, "Full agent", ["Security", "Python"]),
-        human(6, "Partial", {"Python": 2}),
+        human(3, "Full match", {"Security": 4, "Python": 4}),
+        human(4, "Partial", {"Python": 2}),
     ]
     [result] = engine.allocate([AUTH], candidates)
-    assert [s.candidate.name for s in result.ranked] == ["Full agent", "Partial"]
-    assert result.excluded == {"agent inactive": 1, "agent lacks a required capability": 1,
-                               "no matching skills": 1, "unavailable": 1}
+    assert [s.candidate.name for s in result.ranked] == ["Full match", "Partial"]
+    assert result.excluded == {"no matching skills": 1, "unavailable": 1}
     assert result.eligible_count == 2
-    full_agent = result.ranked[0]
-    assert full_agent.breakdown["skill_match"] == engine.AGENT_SKILL_LEVEL / 5
-    assert "(AI agent)" in full_agent.explanation and "every required capability" in full_agent.explanation
+    assert result.ranked[0].breakdown["skill_match"] == 0.8
 
 
 def test_task_with_no_eligible_candidate():
@@ -99,12 +83,12 @@ def test_over_capacity_candidate_ranked_after_candidates_with_room():
     assert "Warning: this would exceed their weekly capacity" in second.explanation
 
 
-def test_ties_prefer_people_then_name():
+def test_ties_are_broken_by_name():
     task = TaskNeed(1, "Test plan", ["Testing/QA"], 6)
-    tied = [agent(9, "A-bot", ["Testing/QA"]), human(8, "Zoe", {"Testing/QA": 4}), human(7, "Ben", {"Testing/QA": 4})]
+    tied = [human(9, "Cal", {"Testing/QA": 4}), human(8, "Zoe", {"Testing/QA": 4}), human(7, "Ben", {"Testing/QA": 4})]
     [result] = engine.allocate([task], tied)
     assert len({s.score for s in result.ranked}) == 1
-    assert [s.candidate.name for s in result.ranked] == ["Ben", "Zoe", "A-bot"]
+    assert [s.candidate.name for s in result.ranked] == ["Ben", "Cal", "Zoe"]
 
 
 def test_balancing_spreads_work_across_equal_candidates():
@@ -131,7 +115,7 @@ def test_top_three_only():
 
 def test_result_is_independent_of_input_order():
     people = [human(1, "Ann", {"Python": 5, "Security": 2}), human(2, "Bob", {"Security": 5}),
-              agent(3, "Bot", ["Security", "Python"]), human(4, "Cy", {"Python": 3}, availability=0.5)]
+              human(3, "Dee", {"Security": 4, "Python": 4}), human(4, "Cy", {"Python": 3}, availability=0.5)]
     tasks = [AUTH, TaskNeed(2, "Py", ["Python"], 8)]
 
     def summary(results):
@@ -140,16 +124,14 @@ def test_result_is_independent_of_input_order():
     assert summary(engine.allocate(tasks, people)) == summary(engine.allocate(tasks, list(reversed(people))))
 
 
-def test_engine_inputs_contain_no_evaluation_or_personal_data():
+def test_engine_inputs_contain_no_review_or_personal_data():
     assert {f.name for f in fields(Candidate)} == {
-        "type", "id", "name", "skills", "availability", "capacity_hours", "open_hours", "active"}
+        "type", "id", "name", "skills", "availability", "capacity_hours", "open_hours"}
 
 
 # -------------------------------------------------------------------- API
 def create_project(client):
-    res = client.post("/api/projects", headers=MANAGER, json={"goal_text": GOAL})
-    assert res.status_code == 201, res.text
-    return res.json()
+    return create_sample_project(client)
 
 
 def proposals_by_title(client, project_id, headers=MANAGER):
@@ -157,9 +139,9 @@ def proposals_by_title(client, project_id, headers=MANAGER):
     return body, {t["title"]: t for t in body["tasks"]}
 
 
-def test_creation_proposes_but_never_assigns(client):
+def test_suggestions_never_assign(client):
     project = create_project(client)
-    assert project["pipeline_stage"] == "awaiting_approval"
+    assert project["status"] == "active" and project["unassigned_task_count"] == 9
     assert all(t["assignee_id"] is None for t in project["tasks"])
     body, tasks = proposals_by_title(client, project["id"])
     assert body["method"] == engine.METHOD and body["weights"] == engine.WEIGHTS
@@ -182,9 +164,9 @@ def test_expected_recommendations_on_seeded_team(client):
     assert top("Implement user authentication")[0] == "Tomás García"
     assert top("Implement backend services")[0] == "Diego Martinez"  # Priya would be at 120%
     assert top("Design user interface") == ["Kwame Mensah", "Marcus Chen"]
-    assert top("Write test plan and test cases")[:2] == ["Ben Oduya", "QA Planner Agent"]  # tie -> person first
+    assert top("Write test plan and test cases")[0] == "Ben Oduya"
     docs = tasks["Write user and API documentation"]["proposals"][0]
-    assert (docs["candidate_name"], docs["candidate_type"]) == ("DocsWriter Agent", "agent")
+    assert docs["candidate_type"] == "human"
     everyone = {p["candidate_name"] for t in tasks.values() for p in t["proposals"]}
     assert "Olivia Brown" not in everyone  # availability 0
     auth = tasks["Implement user authentication"]["proposals"][0]
@@ -195,7 +177,6 @@ def test_documented_priya_overload_example(client, session_factory):
     """docs/ALLOCATION.md: authentication would take Priya to (24 + 8 + 10) / 40 = 105%."""
     create_project(client)
     with session_factory() as db:
-        manager = member_of(db, "manager")
         ctx = ctx_of(db, "manager")
         tasks = db.scalars(select(Task).where(Task.org_id == ctx.org_id, Task.assignee_id.is_(None))
                            .order_by(Task.id)).all()
@@ -240,17 +221,24 @@ def test_reallocation_replaces_proposals_without_duplicates(client, session_fact
     with session_factory() as db:
         runs = db.scalar(select(func.count()).select_from(AuditLog).where(
             AuditLog.action == "project.allocated", AuditLog.entity_id == project["id"]))
-    assert runs == 3  # creation + 2 re-runs, each audited
+    assert runs == 3  # first run + 2 re-runs, each audited
 
 
-def test_reallocation_blocked_once_execution_started(client, session_factory):
+def test_reallocation_only_touches_unassigned_tasks_and_completed_projects_are_closed(client, session_factory):
     project = create_project(client)
+    body = client.get(f"/api/projects/{project['id']}/proposals", headers=MANAGER).json()
+    first = body["tasks"][0]
+    top = first["proposals"][0]
+    assert client.post(f"/api/tasks/{first['task_id']}/assign", headers=MANAGER,
+                       json={"employee_id": top["candidate_id"]}).status_code == 200
+    rerun = client.post(f"/api/projects/{project['id']}/allocate", headers=MANAGER).json()
+    kept = next(t for t in rerun["tasks"] if t["task_id"] == first["task_id"])
+    assert kept["proposals"][0]["status"] == "approved"  # the decision that led to the assignment is kept
+
     with session_factory() as db:
-        db.get(Project, project["id"]).pipeline_stage = "execute"
+        db.get(Project, project["id"]).status = "completed"
         db.commit()
-        seeded = db.scalar(select(Project).where(Project.title == "Mobile App v2 Maintenance"))
     assert client.post(f"/api/projects/{project['id']}/allocate", headers=MANAGER).status_code == 409
-    assert client.post(f"/api/projects/{seeded.id}/allocate", headers=MANAGER).status_code == 409
 
 
 def test_failed_reallocation_rolls_back(client, session_factory, monkeypatch):
@@ -271,18 +259,19 @@ def test_failed_reallocation_rolls_back(client, session_factory, monkeypatch):
     monkeypatch.undo()
     after = sorted(p["id"] for t in proposals_by_title(client, project["id"])[1].values() for p in t["proposals"])
     assert after == before
-    assert client.get(f"/api/projects/{project['id']}", headers=MANAGER).json()["pipeline_stage"] == "awaiting_approval"
 
 
-def test_past_evaluations_do_not_influence_allocation(client, session_factory):
+def test_past_review_ratings_do_not_influence_allocation(client, session_factory):
+    from app.modules.tasks.models import TaskReview
+
     project = create_project(client)
     _, tasks = proposals_by_title(client, project["id"])
     before = {t: [(p["candidate_name"], p["score"]) for p in v["proposals"]] for t, v in tasks.items()}
     with session_factory() as db:
-        tomas = db.scalar(select(Employee).where(Employee.name == "Tomás García"))
+        manager_user = db.scalar(select(AuditLog.actor_id).where(AuditLog.action == "project.created"))
         task = db.scalar(select(Task).where(Task.title == "Fix payment API timeout"))
-        db.add(Evaluation(org_id=tomas.org_id, task_id=task.id, subject_type="human", subject_id=tomas.id,
-                          dimensions={}, overall=0.05, overall_status="scored", summary="very poor"))
+        db.add(TaskReview(org_id=task.org_id, task_id=task.id, reviewer_user_id=manager_user, rating=1,
+                          comment="very poor", outcome="rework"))
         db.commit()
     res = client.post(f"/api/projects/{project['id']}/allocate", headers=MANAGER).json()
     after = {t["title"]: [(p["candidate_name"], p["score"]) for p in t["proposals"]] for t in res["tasks"]}

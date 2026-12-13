@@ -9,10 +9,6 @@ import { internalHref } from "@/lib/links";
 import type { Dashboard } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
 
-function formatAction(action: string) {
-  return action.replace(/[._]/g, " ").replace(/^\w/, (c) => c.toUpperCase());
-}
-
 export default function DashboardPage() {
   const { me, can } = useSession();
   const { data, error, loading } = useApi<Dashboard>("/api/dashboard");
@@ -21,21 +17,22 @@ export default function DashboardPage() {
   if (loading || !data) return <LoadingState />;
 
   const k = data.kpis;
-  const isManager = can("projects.manage");
+  const isReviewer = can("tasks.review");
+  const canAudit = can("audit.view");
 
   return (
     <>
       <PageHeader
         title="Dashboard"
-        subtitle={me ? `Welcome back, ${me.user.name}. Here is how your human and AI workforce is doing.` : undefined}
+        subtitle={me ? `Welcome back, ${me.user.name}. Here is how your team is doing.` : undefined}
       />
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
         <StatTile label="Employees" value={k.employees} hint={`${k.employees_available} available`} />
-        <StatTile label="AI agents" value={k.agents_active} hint="active" />
         <StatTile label="Active projects" value={k.active_projects} />
         <StatTile label="Open tasks" value={k.open_tasks} />
-        <StatTile label="Pending approvals" value={k.pending_approvals} hint={k.pending_approvals ? "needs a manager" : "all clear"} />
+        <StatTile label="Unassigned" value={k.unassigned_tasks} hint={k.unassigned_tasks ? "need a person" : "all staffed"} />
+        <StatTile label="In review" value={k.in_review} hint={k.in_review ? "waiting for a reviewer" : "all clear"} />
         <StatTile label="Avg. workload" value={pct(k.avg_workload)} hint="of available employees" />
       </div>
 
@@ -54,23 +51,22 @@ export default function DashboardPage() {
           </ul>
         </Card>
 
-        <Card title="Pending approvals">
-          {!isManager ? (
-            <EmptyState>Only managers review approvals. There are {k.pending_approvals} pending.</EmptyState>
-          ) : data.pending_approvals.length === 0 ? (
-            <EmptyState>Nothing waiting for approval.</EmptyState>
+        <Card title="Waiting for review">
+          {!isReviewer ? (
+            <EmptyState>
+              {k.in_review === 0 ? "Nothing is waiting for review." : `${k.in_review} task${k.in_review === 1 ? " is" : "s are"} waiting for a reviewer.`}
+            </EmptyState>
+          ) : data.review_queue.length === 0 ? (
+            <EmptyState>Nothing is waiting for review.</EmptyState>
           ) : (
             <ul className="divide-y divide-slate-100">
-              {data.pending_approvals.map((a) => (
-                <li key={a.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                  {a.project_id ? (
-                    <Link href={`/projects/${a.project_id}`} className="min-w-0 truncate font-medium text-indigo-700 hover:underline">
-                      {a.ref_type === "project" ? `Review assignments: ${a.title ?? `project #${a.ref_id}`}` : a.title}
-                    </Link>
-                  ) : (
-                    <span>{a.title ?? `${formatAction(a.kind)} · ${a.ref_type} #${a.ref_id}`}</span>
-                  )}
-                  <Badge tone="amber">pending</Badge>
+              {data.review_queue.map((r) => (
+                <li key={r.task_id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                  <Link href={`/projects/${r.project_id}`} className="min-w-0 truncate font-medium text-indigo-700 hover:underline">
+                    {r.title}
+                    <span className="font-normal text-slate-500"> · {r.project_title}</span>
+                  </Link>
+                  <Badge tone="amber">{r.assignee_name ?? "review"}</Badge>
                 </li>
               ))}
             </ul>
@@ -80,7 +76,7 @@ export default function DashboardPage() {
         <Card
           title="Recent activity"
           className="lg:col-span-2"
-          action={isManager ? <Link href="/audit" className="text-xs text-indigo-700 hover:underline">Full audit log</Link> : undefined}
+          action={canAudit ? <Link href="/audit" className="text-xs text-indigo-700 hover:underline">Full audit log</Link> : undefined}
         >
           {data.recent_activity.length === 0 ? (
             <EmptyState>No activity yet.</EmptyState>
@@ -89,9 +85,7 @@ export default function DashboardPage() {
               {data.recent_activity.map((a) => (
                 <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                   <span className="flex min-w-0 items-center gap-2">
-                    <Badge tone={a.actor_type === "agent" ? "violet" : a.actor_type === "user" ? "blue" : "slate"}>
-                      {a.actor_type === "agent" ? "AI agent" : a.actor_type === "user" ? "person" : "system"}
-                    </Badge>
+                    <Badge tone={a.actor_type === "user" ? "blue" : "slate"}>{a.actor_type === "user" ? "person" : "system"}</Badge>
                     {internalHref(a.link) ? (
                       <Link href={internalHref(a.link)!} className="min-w-0 text-slate-800 hover:text-indigo-700 hover:underline">{a.description}</Link>
                     ) : (

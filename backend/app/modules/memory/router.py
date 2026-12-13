@@ -70,7 +70,7 @@ def _archive(db: Session, ctx: RequestContext, memory_id: int, archived: bool, r
 @router.post("/memory/{memory_id}/archive", response_model=LessonOut)
 def archive(memory_id: int, body: ArchiveBody, ctx: RequestContext = Depends(require_permission(P.MEMORY_MANAGE)),
             db: Session = Depends(get_db)):
-    """Hide a lesson from search and from AI agents (it is kept, and can be restored)."""
+    """Hide a lesson from search (it is kept, and can be restored)."""
     return _archive(db, ctx, memory_id, True, body.reason)
 
 

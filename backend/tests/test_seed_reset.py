@@ -10,7 +10,6 @@ from sqlalchemy import func, select, text
 
 from app.config import BACKEND_DIR, Settings, resolve_sqlite_url
 from app.db import make_engine
-from app.modules.agents.models import AIAgent
 from app.modules.audit.models import AuditLog
 from app.modules.employees.models import Employee
 from app.modules.memory.models import MemoryItem
@@ -100,8 +99,8 @@ def test_seed_creates_expected_demo_data(session_factory):
     with session_factory() as db:
         assert sorted(seed_missing_demo_orgs(db)) == ["Nova Software Inc.", "Orbit Fintech Ltd."]
         nova, orbit = org_by_slug(db, NOVA_SLUG), org_by_slug(db, ORBIT_SLUG)
-        assert (count(db, Department, nova.id), count(db, Employee, nova.id), count(db, AIAgent, nova.id)) == (4, 15, 4)
-        assert (count(db, Employee, orbit.id), count(db, AIAgent, orbit.id)) == (2, 1)
+        assert (count(db, Department, nova.id), count(db, Employee, nova.id)) == (4, 15)
+        assert count(db, Employee, orbit.id) == 2
 
 
 def test_seed_twice_creates_no_duplicates(session_factory):
@@ -136,7 +135,7 @@ def _add_third_org(db) -> int:
     db.add(dept)
     db.flush()
     db.add(Employee(org_id=org.id, department_id=dept.id, name="Dr. Third Org", title="Cardiologist"))
-    project = Project(org_id=org.id, title="Ward rota", goal_text="Plan the ward rota")
+    project = Project(org_id=org.id, title="Ward rota", description="Plan the ward rota")
     db.add(project)
     db.flush()
     db.add(Task(org_id=org.id, project_id=project.id, title="Draft rota"))
@@ -152,7 +151,7 @@ def test_reset_with_yes_resets_demo_orgs_and_preserves_others(session_factory):
         third_id = _add_third_org(db)
         nova = org_by_slug(db, NOVA_SLUG)
         # simulate data created while testing the demo
-        db.add(Project(org_id=nova.id, title="Temporary test project", goal_text="tmp"))
+        db.add(Project(org_id=nova.id, title="Temporary test project", description="tmp"))
         db.add(MemoryItem(org_id=nova.id, kind="lesson", title="Temporary lesson", content="tmp"))
         db.commit()
         third_before = {m.__name__: count(db, m, third_id)
@@ -165,7 +164,7 @@ def test_reset_with_yes_resets_demo_orgs_and_preserves_others(session_factory):
     with session_factory() as db:
         nova, orbit = org_by_slug(db, NOVA_SLUG), org_by_slug(db, ORBIT_SLUG)
         # demo orgs re-seeded cleanly, test-created records gone
-        assert count(db, Employee, nova.id) == 15 and count(db, AIAgent, nova.id) == 4
+        assert count(db, Employee, nova.id) == 15
         assert count(db, Employee, orbit.id) == 2
         assert db.scalar(select(Project).where(Project.title == "Temporary test project")) is None
         assert db.scalar(select(MemoryItem).where(MemoryItem.title == "Temporary lesson")) is None

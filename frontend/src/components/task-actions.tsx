@@ -14,7 +14,7 @@ export interface ActionableTask {
   id: number;
   title: string;
   status: string;
-  assignee_type: "human" | "agent" | null;
+  assignee_type: "human" | null;
   assignee_id: number | null;
   assignee_name: string | null;
 }
@@ -45,16 +45,16 @@ export interface TaskActionHandlers {
 export function TaskActions({ task, me, canWork, busy, handlers }: {
   task: ActionableTask;
   me: Me | null;
-  canWork: boolean; // the project's assignments are approved and it is not completed
+  canWork: boolean; // the project is still active
   busy: boolean;
   handlers: TaskActionHandlers;
 }) {
   const [note, setNote] = useState("");
-  if (!me || !canWork || !task.assignee_type) return null;
+  if (!me || !canWork || task.assignee_id === null) return null;
 
   const isManager = me.user.is_owner || me.user.permissions.includes("tasks.review");
-  const isAssignee = task.assignee_type === "human" && me.user.employee_id === task.assignee_id;
-  const mayWork = task.assignee_type === "human" && (isAssignee || isManager);
+  const isAssignee = me.user.employee_id === task.assignee_id;
+  const mayWork = isAssignee || isManager;
   const behalf = mayWork && !isAssignee ? ` on behalf of ${task.assignee_name ?? "the assignee"}` : "";
 
   if (task.status === "todo" && mayWork) {
@@ -156,8 +156,8 @@ function ReviewForm({ task, busy, onReview }: {
         className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
       />
       <p className="text-xs text-slate-500">
-        Shared with the whole organization and with AI agents. Don&apos;t include names or personal information; secrets and
-        contact details are removed automatically.
+        Shared with the whole workspace. Don&apos;t include names or personal information; secrets and contact details are
+        removed automatically.
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button onClick={() => send("accepted")} disabled={busy || rating === 0}>
@@ -168,7 +168,7 @@ function ReviewForm({ task, busy, onReview }: {
         </Button>
       </div>
       <p className="mt-2 text-xs text-slate-500">
-        Reviews are evidence for task-specific evaluations. They are not employment decisions.
+        The rating and comment are visible only to reviewers and the person who did the work.
       </p>
     </div>
   );

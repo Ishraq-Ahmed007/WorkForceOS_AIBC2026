@@ -2,19 +2,16 @@
 
 Covers: managers-only access, organization isolation, filters and paging,
 readable descriptions, read-only behaviour, and that employees never see
-private evaluation or review activity on the dashboard.
+private review or administration activity on the dashboard.
 """
 from datetime import date, timedelta
 
 from sqlalchemy import func, select
 
-from app.modules.agents.models import AIAgent
 from app.modules.audit.models import AuditLog
 from app.modules.audit.visibility import AREAS, area_of, visible_to_employees
-from app.modules.employees.models import Employee
 from tests.conftest import EMPLOYEE, MANAGER, NOBODY, ORBIT
-from tests.test_task_workflow import (
-    BACKEND, REQUIREMENTS, TEST_PLAN, approve_project, lookup, review, start, submit, to_review)
+from tests.test_task_workflow import BACKEND, REQUIREMENTS, review, staffed_project, start, submit, to_review
 
 
 def audit(client, headers=MANAGER, **params):
@@ -24,17 +21,13 @@ def audit(client, headers=MANAGER, **params):
 
 
 def busy_project(client, session_factory):
-    """An approved project with an accepted (evaluated) task, a rework, and an agent run."""
-    p = approve_project(client, session_factory, {
-        BACKEND: ("human", lookup(session_factory, Employee, "Aisha Okonkwo")),
-        TEST_PLAN: ("agent", lookup(session_factory, AIAgent, "QA Planner Agent")),
-    })
+    """A staffed project with an accepted task (and its lesson) and a rework."""
+    p = staffed_project(client, session_factory, {BACKEND: "Aisha Okonkwo"})
     to_review(client, p.tasks[REQUIREMENTS])
     review(client, p.tasks[REQUIREMENTS], 4, "accepted", "Clear")
     start(client, p.tasks[BACKEND], headers=EMPLOYEE)
     submit(client, p.tasks[BACKEND], headers=EMPLOYEE)
     review(client, p.tasks[BACKEND], 2, "rework", "Add pagination")
-    client.post(f"/api/tasks/{p.tasks[TEST_PLAN]}/run-agent", headers=MANAGER)
     return p
 
 
@@ -71,16 +64,19 @@ def test_entries_have_readable_descriptions_names_and_links(client, session_fact
     by_action = {}
     for e in entries:
         by_action.setdefault(e["action"], e)
-    approved = by_action["approval.approved"]
-    assert approved["description"].startswith("Elena Petrova approved 9 assignments for '")
-    assert "2 overridden" in approved["description"] and approved["link"] == f"/projects/{p.id}"
+    created = by_action["project.created"]
+    assert created["description"] == "Elena Petrova created project 'Customer Feedback Portal'"
+    assert created["link"] == f"/projects/{p.id}"
+    added = [e for e in entries if e["action"] == "task.created" and e["entity_id"] == p.tasks[BACKEND]][0]
+    assert added["description"] == f"Elena Petrova added the task '{BACKEND}'"
+    assert by_action["project.allocated"]["description"] == (
+        "Suggested people for the open tasks of 'Customer Feedback Portal'")
     assigned = [e for e in entries if e["action"] == "task.assigned" and e["entity_id"] == p.tasks[BACKEND]][0]
-    assert assigned["description"] == f"Elena Petrova assigned '{BACKEND}' to Aisha Okonkwo (override)"
+    assert assigned["description"] == f"Elena Petrova assigned '{BACKEND}' to Aisha Okonkwo (not the top suggestion)"
+    recommended = [e for e in entries if e["action"] == "task.assigned" and e["entity_id"] == p.tasks[REQUIREMENTS]][0]
+    assert recommended["description"] == f"Elena Petrova assigned '{REQUIREMENTS}' to Mei Lin"
     reviewed = [e for e in entries if e["action"] == "task.reviewed" and e["entity_id"] == p.tasks[REQUIREMENTS]][0]
     assert reviewed["description"] == f"Elena Petrova accepted '{REQUIREMENTS}' (rating 4/5)"
-    assert by_action["agent.run_started"]["actor_name"] == "Elena Petrova"
-    assert by_action["agent.run_finished"]["actor_type"] == "agent" and by_action["agent.run_finished"]["actor_name"] == "QA Planner Agent"
-    assert by_action["evaluation.generated"]["description"].startswith(f"An evaluation of '{REQUIREMENTS}' was created (")
     assert by_action["memory.lesson_created"]["description"] == f"A lesson was saved from '{REQUIREMENTS}'"
     assert by_action["seed.completed"]["description"] == "Demo data was loaded"
     assert all(e["description"] and e["area"] != "other" for e in entries)
@@ -93,7 +89,7 @@ def test_filters_by_area_actor_project_and_entity(client, session_factory):
     for area, prefixes in AREAS.items():
         entries = audit(client, area=area, limit=200)["entries"]
         assert all(e["action"].startswith(prefixes) for e in entries), area
-    assert {e["actor_type"] for e in audit(client, actor_type="agent", limit=200)["entries"]} == {"agent"}
+    assert {e["actor_type"] for e in audit(client, actor_type="system", limit=200)["entries"]} == {"system"}
     project_entries = audit(client, project_id=p.id, limit=200)["entries"]
     task_ids = set(p.tasks.values())
     assert project_entries and all(
@@ -101,10 +97,10 @@ def test_filters_by_area_actor_project_and_entity(client, session_factory):
         for e in project_entries)
     one_task = audit(client, entity_type="task", entity_id=p.tasks[BACKEND], limit=200)["entries"]
     assert [e["action"] for e in reversed(one_task)] == [
-        "task.assigned", "task.started", "task.submitted", "task.reviewed"]
+        "task.created", "task.assigned", "task.started", "task.submitted", "task.reviewed"]
     assert audit(client, project_id=999999)["total"] == 0
     assert client.get("/api/audit", headers=MANAGER, params={"area": "secrets"}).status_code == 422
-    assert client.get("/api/audit", headers=MANAGER, params={"actor_type": "robot"}).status_code == 422
+    assert client.get("/api/audit", headers=MANAGER, params={"actor_type": "agent"}).status_code == 422
 
 
 def test_text_search_and_dates(client, session_factory):
@@ -134,25 +130,21 @@ def test_employees_never_see_private_activity_on_the_dashboard(client, session_f
     busy_project(client, session_factory)
     lesson_id = client.get("/api/memory", headers=MANAGER).json()["results"][0]["id"]
     client.post(f"/api/memory/{lesson_id}/archive", headers=MANAGER, json={"reason": "Private reason here"})
-    evaluation_id = client.get("/api/evaluations", headers=MANAGER).json()[0]["id"]
-    client.post(f"/api/evaluations/{evaluation_id}/review", headers=MANAGER,
-                json={"decision": "adjust", "adjusted_overall": 0.5, "note": "Private evaluation note"})
 
     manager_feed = client.get("/api/dashboard", headers=MANAGER).json()["recent_activity"]
     employee_feed = client.get("/api/dashboard", headers=EMPLOYEE).json()["recent_activity"]
-    assert any(a["action"].startswith(("evaluation.", "memory.lesson_archived")) for a in manager_feed)
+    assert any(a["action"].startswith(("task.reviewed", "memory.lesson_archived")) for a in manager_feed)
     for a in employee_feed:
         assert visible_to_employees(a["action"]), a["action"]
         assert "rating" not in a["description"] and "Private" not in a["description"]
-    assert all(not a["action"].startswith("agent.tool_") for a in manager_feed + employee_feed)
     assert all(a["description"] for a in employee_feed) and len(employee_feed) == 10
 
 
 def test_private_action_rules():
-    for action in ("evaluation.generated", "evaluation.adjusted", "task.reviewed",
-                   "memory.lesson_archived", "memory.lesson_restored"):
+    for action in ("task.reviewed", "memory.lesson_archived", "memory.lesson_restored",
+                   "invite.created", "role.updated", "plan.licence_redeemed"):
         assert not visible_to_employees(action), action
-    for action in ("project.created", "approval.approved", "task.assigned", "task.submitted",
-                   "agent.run_finished", "memory.lesson_created"):
+    for action in ("project.created", "task.created", "task.assigned", "task.submitted",
+                   "memory.lesson_created", "member.joined"):
         assert visible_to_employees(action), action
-    assert area_of("sensitive_tool.approved") == "approvals" and area_of("weird.thing") == "other"
+    assert area_of("task.assigned") == "tasks" and area_of("weird.thing") == "other"

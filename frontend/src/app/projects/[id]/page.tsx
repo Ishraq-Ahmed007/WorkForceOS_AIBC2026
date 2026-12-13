@@ -6,14 +6,12 @@ import { Suspense, useState } from "react";
 
 import { useSession } from "@/components/session-provider";
 import { TaskActions, reviewBody, type TaskActionHandlers } from "@/components/task-actions";
-import { TaskWork } from "@/components/task-work";
-import { Badge, Button, Card, ErrorState, LoadingState, PageHeader, ScoreBar, cx, pct, type Tone } from "@/components/ui";
+import { Badge, Button, Card, ErrorState, LoadingState, PageHeader, ScoreBar, cx, inputClass, pct, type Tone } from "@/components/ui";
 import { ApiError, apiPost } from "@/lib/api";
 import { apiDate } from "@/lib/dates";
-import { stageInfo } from "@/lib/stages";
 import type {
-  AgentSummary,
   EmployeeSummary,
+  Organization,
   ProjectDetail,
   ProjectProposals,
   ProjectTask,
@@ -31,13 +29,16 @@ export default function ProjectPage() {
   );
 }
 
-const keyOf = (type: string, id: number) => `${type}:${id}`;
-const recommendedKey = (t: TaskProposals) =>
-  t.proposals[0] ? keyOf(t.proposals[0].candidate_type, t.proposals[0].candidate_id) : "";
+const TASK_STATUS: Record<string, { label: string; tone: Tone }> = {
+  todo: { label: "To do", tone: "slate" },
+  in_progress: { label: "In progress", tone: "blue" },
+  review: { label: "In review", tone: "amber" },
+  done: { label: "Done", tone: "green" },
+};
 
 const PROPOSAL_STATUS: Record<string, { label: string; tone: Tone } | undefined> = {
-  approved: { label: "Approved", tone: "green" },
-  overridden: { label: "Overridden by manager", tone: "amber" },
+  approved: { label: "Chosen", tone: "green" },
+  overridden: { label: "Someone else was chosen", tone: "amber" },
   rejected: { label: "Not chosen", tone: "slate" },
 };
 
@@ -46,92 +47,56 @@ function ProjectContent() {
   const { me, can } = useSession();
   const project = useApi<ProjectDetail>(`/api/projects/${id}`);
   const recs = useApi<ProjectProposals>(`/api/projects/${id}/proposals`);
-
   const isManager = can("projects.manage");
-  const stage = recs.data?.pipeline_stage ?? "";
-  const approval = recs.data?.approval ?? null;
-  const awaiting = stage === "awaiting_approval" && approval?.status === "pending";
-  const canDecide = isManager && awaiting;
-  const canRerun = isManager && ["allocate", "request_approval", "awaiting_approval"].includes(stage);
+  const active = project.data?.status === "active";
+  // Everyone in the workspace (for "assign someone else") and the workspace's skills (for new tasks).
+  const employees = useApi<EmployeeSummary[]>(isManager && active ? "/api/employees" : null);
+  const org = useApi<Organization>(isManager && active ? "/api/organization" : null);
 
-  // Everyone in the organization, for manual overrides (only loaded when a manager can decide).
-  const employees = useApi<EmployeeSummary[]>(canDecide ? "/api/employees" : null);
-  const agents = useApi<AgentSummary[]>(canDecide ? "/api/agents" : null);
-
-  const [choices, setChoices] = useState<Record<number, string>>({});
-  const [reasons, setReasons] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [rejectOpen, setRejectOpen] = useState(false);
-  const [rejectReason, setRejectReason] = useState("");
+  const [adding, setAdding] = useState(false);
 
   if (project.error) return <ErrorState error={project.error} />;
   if (recs.error) return <ErrorState error={recs.error} />;
   if (!project.data || !recs.data) return <LoadingState />;
 
   const p = project.data;
-  const taskById = new Map(p.tasks.map((t) => [t.id, t]));
-  const open = recs.data.tasks.filter((t) => t.assignee_id === null && t.status !== "done");
-  const selected = (t: TaskProposals) => choices[t.task_id] ?? recommendedKey(t);
-  const isOverride = (t: TaskProposals) => selected(t) !== "" && selected(t) !== recommendedKey(t);
-  const missingChoice = open.filter((t) => selected(t) === "");
-  const missingReason = open.filter((t) => isOverride(t) && (reasons[t.task_id] ?? "").trim().length < 3);
-  const overrideCount = open.filter(isOverride).length;
+  const recByTask = new Map(recs.data.tasks.map((t) => [t.task_id, t]));
 
-  async function run(action: () => Promise<unknown>) {
-    if (busy) return; // guards against double clicks; the backend also rejects duplicates
+  async function run(action: () => Promise<unknown>): Promise<boolean> {
+    if (busy) return false; // guards against double clicks; the backend also rejects duplicates
     setBusy(true);
     setActionError(null);
     try {
       await action();
-      setChoices({});
-      setReasons({});
-      setRejectOpen(false);
-      setRejectReason("");
+      return true;
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : String(err));
+      return false;
     } finally {
       setBusy(false);
       project.reload();
       recs.reload();
+      employees.reload();
     }
   }
 
-  const approve = () =>
-    run(() =>
-      apiPost(`/api/projects/${id}/approve`, {
-        approval_id: approval!.id,
-        overrides: open.filter(isOverride).map((t) => {
-          const [candidate_type, candidate_id] = selected(t).split(":");
-          return { task_id: t.task_id, candidate_type, candidate_id: Number(candidate_id), reason: reasons[t.task_id].trim() };
-        }),
-      }),
-    );
-  const reject = () =>
-    run(() => apiPost(`/api/projects/${id}/reject`, { approval_id: approval!.id, reason: rejectReason.trim() }));
-  const rerun = () => run(() => apiPost(`/api/projects/${id}/allocate`));
+  // Adding a task refreshes the suggestions for every unassigned task (they are balanced together).
+  const addTask = (body: NewTask) =>
+    run(async () => {
+      await apiPost(`/api/projects/${id}/tasks`, body);
+      await apiPost(`/api/projects/${id}/allocate`);
+    });
+  const refreshSuggestions = () => run(() => apiPost(`/api/projects/${id}/allocate`));
+  const assign = (taskId: number, employeeId: number, reason?: string) =>
+    run(() => apiPost(`/api/tasks/${taskId}/assign`, { employee_id: employeeId, ...(reason ? { reason } : {}) }));
 
-  // AI agent work (only after the assignments were approved)
-  const canManageWork = isManager && p.pipeline_stage === "execute";
-  const agentTasks = p.tasks.filter((t) => t.assignee_type === "agent");
-  const readyAgentTasks = agentTasks.filter((t) => t.status === "todo");
-  const runAgent = (taskId: number) => run(() => apiPost(`/api/tasks/${taskId}/run-agent`));
-  const runAll = () => run(() => apiPost(`/api/projects/${id}/execute`));
-  const decideSensitive = (approvalId: number, decision: "approve" | "reject", reason?: string) =>
-    run(() => apiPost(`/api/approvals/${approvalId}/decide`, { decision, ...(reason ? { reason } : {}) }));
-
-  // People's work: start, submit for review, and a manager's review
   const taskHandlers: TaskActionHandlers = {
     onStart: (taskId) => run(() => apiPost(`/api/tasks/${taskId}/start`)),
     onSubmit: (taskId, note) => run(() => apiPost(`/api/tasks/${taskId}/submit`, note ? { note } : {})),
-    onReview: (taskId, review) =>
-      run(() =>
-        apiPost(`/api/tasks/${taskId}/review`, reviewBody(review)),
-      ),
+    onReview: (taskId, review) => run(() => apiPost(`/api/tasks/${taskId}/review`, reviewBody(review))),
   };
-
-  const stageBadge = stageInfo(p.pipeline_stage);
-  const hasRecommendations = recs.data.method !== null;
 
   return (
     <>
@@ -139,129 +104,51 @@ function ProjectContent() {
         ← All projects
       </Link>
       <div className="mt-2">
-        <PageHeader title={p.title} subtitle={`${p.task_count} tasks · ${p.unassigned_task_count} unassigned`}>
-          <Badge tone={stageBadge.tone}>{stageBadge.label}</Badge>
+        <PageHeader
+          title={p.title}
+          subtitle={`${p.task_count} tasks · ${p.open_task_count} open · ${p.unassigned_task_count} unassigned`
+            + (p.deadline ? ` · due ${apiDate(p.deadline).toLocaleDateString()}` : "")}
+        >
+          <div className="flex items-center gap-2">
+            {p.status === "completed" ? <Badge tone="green">Completed</Badge> : <Badge tone="blue">Active</Badge>}
+            {isManager && active && !adding && <Button onClick={() => setAdding(true)}>Add task</Button>}
+          </div>
         </PageHeader>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card title="Goal" className="lg:col-span-2">
-          <p className="text-sm text-slate-800">{p.goal_text}</p>
-          {p.plan && (
-            <div className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-600">
-              <Badge tone={p.plan.mode === "demo" ? "violet" : "blue"}>{p.plan.label}</Badge>
-              {p.plan_summary && <p className="mt-2">{p.plan_summary}</p>}
-            </div>
+        <Card title="About this project" className="lg:col-span-2">
+          {p.description ? (
+            <p className="whitespace-pre-line text-sm text-slate-800">{p.description}</p>
+          ) : (
+            <p className="text-sm text-slate-500">No description.</p>
           )}
         </Card>
-        <Card title="How recommendations are scored">
-          {hasRecommendations ? (
-            <div className="space-y-2 text-xs text-slate-600">
-              <p className="font-mono text-[11px] text-slate-800">
-                score = 0.55 × skill match + 0.25 × capacity left after the task + 0.20 × availability
-              </p>
-              <p>Every score is between 0 and 1. Same inputs always give the same result.</p>
-              <p>Explanations: {recs.data.explanation_source}.</p>
-              <p>Past evaluations and personal attributes are never used.</p>
-            </div>
-          ) : (
-            <p className="text-xs text-slate-600">This project has no recommendations (it was not planned by WorkforceOS).</p>
-          )}
+        <Card title="How people are suggested">
+          <div className="space-y-2 text-xs text-slate-600">
+            <p className="font-mono text-[11px] text-slate-800">
+              score = 0.55 × skill match + 0.25 × capacity left after the task + 0.20 × availability
+            </p>
+            <p>Suggestions never assign anyone: a person who manages projects chooses.</p>
+            <p>Past reviews and personal details are never used.</p>
+            {isManager && active && p.unassigned_task_count > 0 && (
+              <Button variant="secondary" onClick={refreshSuggestions} disabled={busy}>
+                Refresh suggestions
+              </Button>
+            )}
+          </div>
         </Card>
       </div>
 
-      {/* ---------------------------------------------------------------- approval panel */}
-      {(hasRecommendations || canRerun) && (
-        <section
-          className={cx(
-            "mt-6 rounded-xl border p-5 shadow-sm",
-            awaiting ? "border-amber-300 bg-amber-50" : approval?.status === "approved" ? "border-emerald-200 bg-emerald-50" : "border-slate-200 bg-white",
-          )}
-          aria-label="Approval"
-        >
-          {awaiting ? (
-            <>
-              <h2 className="text-sm font-semibold text-slate-900">Waiting for manager approval</h2>
-              <p className="mt-1 text-sm text-slate-700">
-                The assignments below are recommendations. <strong>Nothing is assigned until a manager approves.</strong>
-              </p>
-            </>
-          ) : approval?.status === "approved" ? (
-            <p className="text-sm text-emerald-900">
-              <strong>Approved</strong> by {approval.decided_by_name ?? "a manager"}
-              {approval.decided_at ? ` on ${apiDate(approval.decided_at).toLocaleString()}` : ""}. The tasks are assigned.
-            </p>
-          ) : approval?.status === "rejected" ? (
-            <p className="text-sm text-slate-800">
-              <strong>Rejected</strong> by {approval.decided_by_name ?? "a manager"}: “{approval.reason}”. Nothing was assigned.
-            </p>
-          ) : (
-            <p className="text-sm text-slate-700">Recommendations are not ready for approval yet.</p>
-          )}
-
-          {canDecide && (
-            <div className="mt-4 space-y-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <Button onClick={approve} disabled={busy || missingChoice.length > 0 || missingReason.length > 0}>
-                  {busy ? "Working…" : `Approve ${open.length} assignments`}
-                </Button>
-                <Button variant="danger" onClick={() => setRejectOpen((v) => !v)} disabled={busy}>
-                  Reject all
-                </Button>
-                <span className="text-xs text-slate-600">
-                  {overrideCount === 0 ? "Using every recommendation." : `${overrideCount} manual override${overrideCount > 1 ? "s" : ""}.`}
-                </span>
-              </div>
-              {missingChoice.length > 0 && (
-                <p className="text-xs text-amber-800">Choose an assignee for: {missingChoice.map((t) => t.title).join(", ")}.</p>
-              )}
-              {missingReason.length > 0 && <p className="text-xs text-amber-800">Add a reason for each override.</p>}
-              {rejectOpen && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    value={rejectReason}
-                    onChange={(e) => setRejectReason(e.target.value)}
-                    placeholder="Reason for rejecting (required)"
-                    maxLength={500}
-                    aria-label="Reason for rejecting"
-                    className="w-full max-w-md rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                  />
-                  <Button variant="danger" onClick={reject} disabled={busy || rejectReason.trim().length < 3}>
-                    Confirm rejection
-                  </Button>
-                </div>
-              )}
-            </div>
-          )}
-          {!isManager && awaiting && <p className="mt-2 text-xs text-slate-600">Only people who manage projects can approve or reject.</p>}
-          {canRerun && (
-            <div className="mt-3">
-              <Button variant="secondary" onClick={rerun} disabled={busy}>
-                {hasRecommendations ? "Re-run recommendations" : "Run recommendations"}
-              </Button>
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* ------------------------------------------------------------------ AI agent work */}
-      {p.pipeline_stage === "execute" && agentTasks.length > 0 && (
-        <section className="mt-6 rounded-xl border border-violet-200 bg-violet-50 p-5 shadow-sm" aria-label="AI agent work">
-          <h2 className="text-sm font-semibold text-slate-900">AI agent work</h2>
-          <p className="mt-1 text-sm text-slate-700">
-            {agentTasks.length} task{agentTasks.length === 1 ? " is" : "s are"} assigned to AI agents. Agents act only through
-            permission-checked tools, save text documents, and hand their work to a human for review. Sensitive tools are never
-            executed without approval.
-          </p>
-          {canManageWork && readyAgentTasks.length > 0 && (
-            <div className="mt-3">
-              <Button onClick={runAll} disabled={busy}>
-                {busy ? "Working…" : `Run all ready AI agent tasks (${readyAgentTasks.length})`}
-              </Button>
-            </div>
-          )}
-          {!isManager && readyAgentTasks.length > 0 && <p className="mt-2 text-xs text-slate-600">Only people who manage projects can start AI agents.</p>}
-        </section>
+      {adding && (
+        <AddTaskForm
+          skills={org.data?.skills ?? null}
+          busy={busy}
+          onCancel={() => setAdding(false)}
+          onAdd={async (body) => {
+            if (await addTask(body)) setAdding(false);
+          }}
+        />
       )}
 
       {actionError && (
@@ -270,43 +157,25 @@ function ProjectContent() {
         </p>
       )}
 
-      {/* ------------------------------------------------------------------------ tasks */}
       <div className="mt-6 space-y-4">
-        {recs.data.tasks.map((t) => (
+        {p.tasks.length === 0 && (
+          <Card>
+            <p className="py-4 text-center text-sm text-slate-500">
+              No tasks yet.{isManager && active ? " Add the first task to see who fits it." : ""}
+            </p>
+          </Card>
+        )}
+        {p.tasks.map((t) => (
           <TaskCard
-            key={t.task_id}
-            rec={t}
-            task={taskById.get(t.task_id)}
-            work={
-              taskById.get(t.task_id) && (
-                <TaskWork
-                  task={taskById.get(t.task_id)!}
-                  canManage={canManageWork}
-                  busy={busy}
-                  actions={
-                    <TaskActions
-                      task={taskById.get(t.task_id)!}
-                      me={me}
-                      canWork={p.pipeline_stage === "execute"}
-                      busy={busy}
-                      handlers={taskHandlers}
-                    />
-                  }
-                  onEvaluate={can("evaluations.manage") ? () => run(() => apiPost(`/api/tasks/${t.task_id}/evaluate`)) : undefined}
-                  onCreateLesson={can("memory.manage") ? () => run(() => apiPost(`/api/tasks/${t.task_id}/lesson`)) : undefined}
-                  onRunAgent={() => runAgent(t.task_id)}
-                  onDecide={decideSensitive}
-                />
-              )
-            }
-            decidable={canDecide && t.assignee_id === null}
-            selected={selected(t)}
-            reason={reasons[t.task_id] ?? ""}
-            needsReason={isOverride(t)}
+            key={t.id}
+            task={t}
+            rec={recByTask.get(t.id)}
+            canAssign={isManager && active && t.assignee_id === null}
             employees={employees.data ?? []}
-            agents={agents.data ?? []}
-            onSelect={(value) => setChoices((c) => ({ ...c, [t.task_id]: value }))}
-            onReason={(value) => setReasons((r) => ({ ...r, [t.task_id]: value }))}
+            busy={busy}
+            onAssign={(employeeId, reason) => assign(t.id, employeeId, reason)}
+            onCreateLesson={can("memory.manage") ? () => run(() => apiPost(`/api/tasks/${t.id}/lesson`)) : undefined}
+            actions={<TaskActions task={t} me={me} canWork={active} busy={busy} handlers={taskHandlers} />}
           />
         ))}
       </div>
@@ -314,140 +183,239 @@ function ProjectContent() {
   );
 }
 
-function TaskCard(props: {
-  rec: TaskProposals;
-  task: ProjectTask | undefined;
-  work: React.ReactNode; // status, agent run and saved documents
-  decidable: boolean;
-  selected: string;
-  reason: string;
-  needsReason: boolean;
-  employees: EmployeeSummary[];
-  agents: AgentSummary[];
-  onSelect: (value: string) => void;
-  onReason: (value: string) => void;
+// ------------------------------------------------------------------ add task
+interface NewTask {
+  title: string;
+  description: string;
+  required_skills: string[];
+  estimated_hours: number;
+  priority: "low" | "medium" | "high";
+  due_date?: string;
+}
+
+function AddTaskForm({ skills, busy, onAdd, onCancel }: {
+  skills: string[] | null; // null while loading
+  busy: boolean;
+  onAdd: (body: NewTask) => void;
+  onCancel: () => void;
 }) {
-  const { rec, task, decidable } = props;
-  const proposed = new Set(rec.proposals.map((p) => keyOf(p.candidate_type, p.candidate_id)));
-  const otherEmployees = props.employees.filter((e) => !proposed.has(keyOf("human", e.id)));
-  const otherAgents = props.agents.filter((a) => a.status === "active" && !proposed.has(keyOf("agent", a.id)));
-  const excluded = Object.entries(rec.excluded);
-  const selectId = `assign-${rec.task_id}`;
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [hours, setHours] = useState("4");
+  const [priority, setPriority] = useState<NewTask["priority"]>("medium");
+  const [due, setDue] = useState("");
+  const toggle = (s: string) => setChosen((c) => (c.includes(s) ? c.filter((x) => x !== s) : [...c, s]));
+  const valid = title.trim().length >= 2 && Number(hours) > 0;
+
+  return (
+    <Card title="Add a task" className="mt-6">
+      <form
+        className="grid gap-4 sm:grid-cols-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!valid) return;
+          onAdd({ title, description, required_skills: chosen, estimated_hours: Number(hours), priority, ...(due ? { due_date: due } : {}) });
+        }}
+      >
+        <label className="text-sm font-medium text-slate-700 sm:col-span-4">
+          Task
+          <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200}
+                 placeholder="e.g. Edit the training video" autoFocus required />
+        </label>
+        <label className="text-sm font-medium text-slate-700 sm:col-span-4">
+          Details <span className="font-normal text-slate-400">(optional)</span>
+          <textarea className={inputClass} rows={2} maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} />
+        </label>
+        <label className="text-sm font-medium text-slate-700">
+          Hours
+          <input type="number" min={0.5} max={500} step={0.5} className={inputClass} value={hours} onChange={(e) => setHours(e.target.value)} />
+        </label>
+        <label className="text-sm font-medium text-slate-700">
+          Priority
+          <select className={inputClass} value={priority} onChange={(e) => setPriority(e.target.value as NewTask["priority"])}>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+          </select>
+        </label>
+        <label className="text-sm font-medium text-slate-700 sm:col-span-2">
+          Due <span className="font-normal text-slate-400">(optional, else the project deadline)</span>
+          <input type="date" className={inputClass} value={due} onChange={(e) => setDue(e.target.value)} />
+        </label>
+        <fieldset className="sm:col-span-4">
+          <legend className="text-sm font-medium text-slate-700">Skills needed</legend>
+          {!skills || skills.length === 0 ? (
+            <p className="mt-1 text-xs text-slate-500">{skills ? "No skills in this workspace yet." : "Loading skills…"}</p>
+          ) : (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {skills.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  aria-pressed={chosen.includes(s)}
+                  onClick={() => toggle(s)}
+                  className={cx(
+                    "rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset",
+                    chosen.includes(s) ? "bg-indigo-600 text-white ring-indigo-600" : "bg-white text-slate-700 ring-slate-300 hover:bg-slate-50",
+                  )}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          )}
+        </fieldset>
+        <div className="flex gap-2 sm:col-span-4">
+          <Button type="submit" disabled={busy || !valid}>{busy ? "Adding…" : "Add task"}</Button>
+          <Button variant="secondary" onClick={onCancel} disabled={busy}>Cancel</Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+// ----------------------------------------------------------------- task card
+function TaskCard(props: {
+  task: ProjectTask;
+  rec: TaskProposals | undefined;
+  canAssign: boolean;
+  employees: EmployeeSummary[];
+  busy: boolean;
+  onAssign: (employeeId: number, reason?: string) => void;
+  onCreateLesson?: () => void;
+  actions: React.ReactNode;
+}) {
+  const { task, rec, canAssign, busy } = props;
+  const status = TASK_STATUS[task.status] ?? { label: task.status, tone: "slate" as Tone };
+  const proposals = rec?.proposals ?? [];
+  const excluded = Object.entries(rec?.excluded ?? {});
 
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="font-semibold text-slate-900">{rec.title}</h3>
-          {task?.description && <p className="mt-0.5 text-sm text-slate-600">{task.description}</p>}
+          <h3 className="font-semibold text-slate-900">{task.title}</h3>
+          {task.description && <p className="mt-0.5 text-sm text-slate-600">{task.description}</p>}
           <div className="mt-2 flex flex-wrap items-center gap-1">
-            {rec.required_skills.map((s) => (
+            {task.required_skills.map((s) => (
               <Badge key={s} tone="blue">{s}</Badge>
             ))}
-            <Badge>{rec.estimated_hours} h</Badge>
-            <Badge tone={rec.priority === "high" ? "red" : "slate"}>{rec.priority} priority</Badge>
+            <Badge>{task.estimated_hours} h</Badge>
+            <Badge tone={task.priority === "high" ? "red" : "slate"}>{task.priority} priority</Badge>
+            {task.due_date && <Badge>due {apiDate(task.due_date).toLocaleDateString()}</Badge>}
           </div>
         </div>
-        {task?.assignee_name ? (
-          <Badge tone="green">
-            Assigned: {task.assignee_name}
-            {task.assignee_type === "agent" ? " (AI agent)" : ""}
-          </Badge>
-        ) : (
-          <Badge tone="amber">Unassigned</Badge>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {task.assignee_name ? <Badge tone="green">{task.assignee_name}</Badge> : <Badge tone="amber">Unassigned</Badge>}
+          {task.assignee_id !== null && <Badge tone={status.tone}>{status.label}</Badge>}
+          {task.rework_count > 0 && <Badge tone="amber">Sent back {task.rework_count}×</Badge>}
+        </div>
       </div>
 
-      {/* Once a task is assigned, the comparison is folded away so the work is easier to see. */}
-      {rec.proposals.length > 0 &&
-        (task?.assignee_id ? (
+      {/* Suggestions: shown in full while the task is unassigned, folded away afterwards. */}
+      {proposals.length > 0 &&
+        (task.assignee_id !== null ? (
           <details className="mt-4 rounded-lg border border-slate-200">
             <summary className="cursor-pointer px-3 py-2 text-sm text-slate-700">
-              Why this assignment? ({rec.proposals.length} candidates compared)
+              Who else was suggested? ({proposals.length} compared)
             </summary>
             <ol className="divide-y divide-slate-100 border-t border-slate-200 px-3">
-              {rec.proposals.map((p) => (
+              {proposals.map((p) => (
                 <ProposalRow key={p.id} proposal={p} />
               ))}
             </ol>
           </details>
         ) : (
           <ol className="mt-4 divide-y divide-slate-100 border-t border-slate-100">
-            {rec.proposals.map((p) => (
-              <ProposalRow key={p.id} proposal={p} />
+            {proposals.map((p) => (
+              <ProposalRow
+                key={p.id}
+                proposal={p}
+                action={canAssign && (
+                  <Button variant={p.rank === 1 ? "primary" : "secondary"} onClick={() => props.onAssign(p.candidate_id)} disabled={busy}>
+                    Assign
+                  </Button>
+                )}
+              />
             ))}
           </ol>
         ))}
 
-      {rec.needs_manual_assignment && (
+      {task.assignee_id === null && rec?.needs_manual_assignment && (
         <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          No eligible candidate was found for this task. A manager must choose an assignee manually.
+          Nobody in the workspace has these skills and time. Choose someone below.
         </p>
       )}
-
-      {rec.eligible_count !== null && (
+      {task.assignee_id === null && rec?.eligible_count != null && (
         <p className="mt-3 text-xs text-slate-500">
-          {rec.eligible_count} eligible candidate{rec.eligible_count === 1 ? "" : "s"} considered.
-          {excluded.length > 0 && ` Excluded: ${excluded.map(([why, n]) => `${n} ${why}`).join(", ")}.`}
+          {rec.eligible_count} eligible {rec.eligible_count === 1 ? "person" : "people"} considered.
+          {excluded.length > 0 && ` Left out: ${excluded.map(([why, n]) => `${n} ${why}`).join(", ")}.`}
         </p>
       )}
 
-      {props.work}
-
-      {decidable && (
-        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
-          <label htmlFor={selectId} className="text-sm font-medium text-slate-700">
-            Assign to
-          </label>
-          <select
-            id={selectId}
-            value={props.selected}
-            onChange={(e) => props.onSelect(e.target.value)}
-            className="max-w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
-          >
-            {rec.proposals.length === 0 && <option value="">Choose an assignee…</option>}
-            {rec.proposals.map((p) => (
-              <option key={p.id} value={keyOf(p.candidate_type, p.candidate_id)}>
-                {p.rank === 1 ? "Recommended" : `Alternative #${p.rank}`}: {p.candidate_name} ({p.score.toFixed(2)})
-              </option>
-            ))}
-            {otherEmployees.length > 0 && (
-              <optgroup label="Other employees">
-                {otherEmployees.map((e) => (
-                  <option key={e.id} value={keyOf("human", e.id)}>
-                    {e.name} · {e.title} · {pct(e.workload_ratio)} load
-                    {e.availability_label === "unavailable" ? " · unavailable" : ""}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            {otherAgents.length > 0 && (
-              <optgroup label="Other AI agents">
-                {otherAgents.map((a) => (
-                  <option key={a.id} value={keyOf("agent", a.id)}>
-                    {a.name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </select>
-          {props.needsReason && (
-            <input
-              value={props.reason}
-              onChange={(e) => props.onReason(e.target.value)}
-              placeholder="Reason for overriding (required)"
-              maxLength={500}
-              aria-label={`Reason for overriding the recommendation for ${rec.title}`}
-              className="min-w-0 flex-1 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-sm"
-            />
-          )}
-        </div>
+      {canAssign && (
+        <AssignSomeoneElse
+          taskTitle={task.title}
+          employees={props.employees.filter((e) => !proposals.some((p) => p.candidate_id === e.id))}
+          busy={busy}
+          onAssign={props.onAssign}
+        />
       )}
+
+      {task.assignee_id !== null && <TaskWork task={task} actions={props.actions} busy={busy} onCreateLesson={props.onCreateLesson} />}
     </section>
   );
 }
 
-function ProposalRow({ proposal: p }: { proposal: Proposal }) {
+function AssignSomeoneElse({ taskTitle, employees, busy, onAssign }: {
+  taskTitle: string;
+  employees: EmployeeSummary[];
+  busy: boolean;
+  onAssign: (employeeId: number, reason?: string) => void;
+}) {
+  const [personId, setPersonId] = useState("");
+  const [reason, setReason] = useState("");
+  const selectId = `assign-${taskTitle}`;
+  if (employees.length === 0) return null;
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
+      <label htmlFor={selectId} className="text-sm font-medium text-slate-700">
+        Or assign someone else
+      </label>
+      <select
+        id={selectId}
+        value={personId}
+        onChange={(e) => setPersonId(e.target.value)}
+        className="max-w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
+      >
+        <option value="">Choose a person…</option>
+        {employees.map((e) => (
+          <option key={e.id} value={e.id} disabled={e.availability_label === "unavailable"}>
+            {e.name} · {e.title} · {pct(e.workload_ratio)} load{e.availability_label === "unavailable" ? " · unavailable" : ""}
+          </option>
+        ))}
+      </select>
+      {personId && (
+        <>
+          <input
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Why this person? (optional)"
+            maxLength={1000}
+            aria-label={`Reason for choosing this person for ${taskTitle}`}
+            className="min-w-0 flex-1 basis-48 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+          />
+          <Button onClick={() => onAssign(Number(personId), reason.trim() || undefined)} disabled={busy}>
+            Assign
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
+
+function ProposalRow({ proposal: p, action }: { proposal: Proposal; action?: React.ReactNode }) {
   const status = PROPOSAL_STATUS[p.status];
   const b = p.breakdown;
   return (
@@ -455,19 +423,87 @@ function ProposalRow({ proposal: p }: { proposal: Proposal }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <span className={cx("text-xs font-semibold uppercase tracking-wide", p.rank === 1 ? "text-indigo-700" : "text-slate-500")}>
-            {p.rank === 1 ? "Recommended" : `Alternative #${p.rank}`}
+            {p.rank === 1 ? "Best fit" : `Option ${p.rank}`}
           </span>
           <span className="text-sm font-medium text-slate-900">{p.candidate_name}</span>
-          {p.candidate_type === "agent" && <Badge tone="violet">AI agent</Badge>}
           {b.over_capacity && <Badge tone="red">Over capacity</Badge>}
           {status && <Badge tone={status.tone}>{status.label}</Badge>}
         </div>
-        <ScoreBar score={p.score} />
+        <div className="flex items-center gap-3">
+          <ScoreBar score={p.score} />
+          {action}
+        </div>
       </div>
       <p className="mt-1 text-sm text-slate-600">{p.explanation}</p>
       <p className="mt-1 text-xs tabular-nums text-slate-500">
         Skill match {pct(b.skill_match)} · Capacity left {pct(b.capacity_after)} · Availability {pct(b.availability)}
       </p>
     </li>
+  );
+}
+
+// ------------------------------------------------------------- work on a task
+function TaskWork({ task, actions, busy, onCreateLesson }: {
+  task: ProjectTask;
+  actions: React.ReactNode;
+  busy: boolean;
+  onCreateLesson?: () => void;
+}) {
+  return (
+    <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
+      {actions}
+
+      {task.reviews.length > 0 && (
+        <ul className="space-y-1">
+          {task.reviews.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm">
+              <Badge tone={r.outcome === "accepted" ? "green" : "amber"}>
+                {r.outcome === "accepted" ? "Accepted" : "Sent back for rework"}
+              </Badge>
+              {r.details_visible ? (
+                <span className="text-slate-800">
+                  Rating {r.rating}/5{r.comment ? ` · “${r.comment}”` : ""}
+                </span>
+              ) : (
+                <span className="text-slate-500">Rating and comment are visible only to reviewers and the assignee.</span>
+              )}
+              <span className="text-xs text-slate-500">
+                by {r.reviewer_name ?? "a reviewer"} · {apiDate(r.created_at).toLocaleString()}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {task.lesson_id ? (
+        <p className="text-sm text-slate-700">
+          <strong>Organizational memory:</strong>{" "}
+          <Link href={`/memory?lesson=${task.lesson_id}`} className="text-indigo-700 hover:underline">
+            lesson saved from this work
+          </Link>
+          {task.lesson_archived && " (archived)"}
+        </p>
+      ) : (
+        task.status === "done" && onCreateLesson && (
+          <Button variant="secondary" onClick={onCreateLesson} disabled={busy}>
+            Save lesson to memory
+          </Button>
+        )
+      )}
+
+      {task.artifacts.map((a) => (
+        <details key={a.id} className="rounded-lg border border-slate-200 bg-slate-50">
+          <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-slate-800">
+            Document: {a.title}
+            <span className="ml-2 font-normal text-slate-500">
+              by {a.produced_by_name ?? "unknown"} · {apiDate(a.created_at).toLocaleString()}
+            </span>
+          </summary>
+          <pre className="max-h-96 overflow-auto whitespace-pre-wrap border-t border-slate-200 bg-white px-3 py-3 text-xs leading-relaxed text-slate-800">
+            {a.content}
+          </pre>
+        </details>
+      ))}
+    </div>
   );
 }

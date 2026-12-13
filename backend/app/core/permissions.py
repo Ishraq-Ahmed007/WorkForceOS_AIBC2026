@@ -3,8 +3,7 @@ permissions are the union of their roles' permissions).
 
 * The workspace OWNER always has every permission and can't be removed.
 * Every member, whatever their roles, can: see the workspace, its people and
-  projects, work on their own tasks, see their own evaluations and record
-  their own leave. Everything else needs a permission below.
+  projects, work on their own tasks and record their own leave. Everything else needs a permission below.
 * Nobody can hand out a permission they don't hold themselves (only the owner
   can grant anything), so roles can't be used to escalate privileges.
 """
@@ -18,7 +17,6 @@ DATA_VIEW = "data.view"
 AUDIT_VIEW = "audit.view"
 PROJECTS_MANAGE = "projects.manage"
 TASKS_REVIEW = "tasks.review"
-EVALUATIONS_MANAGE = "evaluations.manage"
 MEMORY_MANAGE = "memory.manage"
 LEAVE_MANAGE = "leave.manage"
 
@@ -31,9 +29,8 @@ CATALOG: dict[str, str] = {
     ROLES_MANAGE: "Create, edit and delete roles",
     DATA_VIEW: "See the Data section and export the workspace's data",
     AUDIT_VIEW: "Read the audit log",
-    PROJECTS_MANAGE: "Create projects, approve assignments and run AI agents",
+    PROJECTS_MANAGE: "Create projects and tasks, and assign people to them",
     TASKS_REVIEW: "Review other people's work and act on tasks on their behalf",
-    EVALUATIONS_MANAGE: "See everyone's evaluations and decide on them",
     MEMORY_MANAGE: "Save, archive and restore organizational lessons",
     LEAVE_MANAGE: "Record anyone's leave and manage handovers",
 }
@@ -43,7 +40,7 @@ ALL: frozenset[str] = frozenset(CATALOG)
 DEFAULT_ROLES: list[dict] = [
     {"name": "Admin", "color": "#b91c1c", "permissions": sorted(ALL - {BILLING_MANAGE}), "is_default": False},
     {"name": "Manager", "color": "#1d4ed8", "permissions": sorted({
-        PROJECTS_MANAGE, TASKS_REVIEW, EVALUATIONS_MANAGE, MEMORY_MANAGE, LEAVE_MANAGE,
+        PROJECTS_MANAGE, TASKS_REVIEW, MEMORY_MANAGE, LEAVE_MANAGE,
         AUDIT_VIEW, MEMBERS_INVITE, DATA_VIEW}), "is_default": False},
     {"name": "Member", "color": "#475569", "permissions": [], "is_default": True},
 ]

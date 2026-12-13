@@ -14,7 +14,7 @@ import secrets
 from datetime import timedelta
 from typing import Optional
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
@@ -22,7 +22,6 @@ from app.core import permissions as P
 from app.db import as_utc, utcnow
 from app.deps import RequestContext, member_permissions
 from app.industry.loader import load_industry_package
-from app.modules.agents.models import AIAgent
 from app.modules.audit import service as audit
 from app.modules.employees.models import Employee, Skill
 from app.modules.identity.models import Account, AuthSession
@@ -113,13 +112,10 @@ def create_default_roles(db: Session, org_id: int) -> dict[str, Role]:
 
 
 def add_starter_content(db: Session, org_id: int, package_name: str) -> None:
-    """Skills, departments and AI agents from the industry package (no people, no projects)."""
+    """Skills and departments from the industry package (no people, no projects)."""
     pkg = load_industry_package(package_name)
     db.add_all([Skill(org_id=org_id, name=s.name, category=s.category) for s in pkg.skills])
     db.add_all([Department(org_id=org_id, name=d) for d in pkg.departments])
-    for a in pkg.demo_organization.agents:
-        db.add(AIAgent(org_id=org_id, name=a.name, description=a.description,
-                       capabilities=a.capabilities, allowed_tools=a.allowed_tools))
     db.flush()
 
 
@@ -153,7 +149,7 @@ def memberships(db: Session, account_id: int) -> list[tuple[User, Organization]]
     return list(db.execute(
         select(User, Organization).join(Organization, Organization.id == User.org_id)
         .where(User.account_id == account_id, User.status == "active").order_by(Organization.name)
-    ).tuples())
+    ).all())
 
 
 def switch_workspace(db: Session, session: AuthSession, account_id: int, org_id: int) -> User:

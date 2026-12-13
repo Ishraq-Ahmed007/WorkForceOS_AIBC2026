@@ -1,8 +1,8 @@
 """Audit log: record entries (append-only) and read them back for managers.
 
 Entries are never edited or deleted through the application. Reading is
-organization-scoped in the query itself and is for managers only (entries can
-contain ratings and evaluation scores).
+workspace-scoped in the query itself and needs audit.view (entries can contain
+review ratings and matching scores).
 """
 from datetime import datetime
 from typing import Any, Optional
@@ -46,7 +46,7 @@ class AuditEntryOut(BaseModel):
     created_at: datetime
     area: str
     action: str
-    actor_type: str  # user | agent | system
+    actor_type: str  # user | system
     actor_id: Optional[int]
     actor_name: str
     entity_type: str
@@ -79,7 +79,6 @@ class AuditNames:
     """Names of everything in ONE organization, for readable descriptions."""
 
     def __init__(self, db: Session, org_id: int):
-        from app.modules.agents.models import AIAgent
         from app.modules.employees.models import Employee
         from app.modules.memory.models import MemoryItem
         from app.modules.orgs.models import User
@@ -90,7 +89,6 @@ class AuditNames:
             return db.execute(select(model.id, *cols).where(model.org_id == org_id)).all()
 
         self.users = {i: n for i, n in rows(User, User.name)}
-        self.agents = {i: n for i, n in rows(AIAgent, AIAgent.name)}
         self.employees = {i: n for i, n in rows(Employee, Employee.name)}
         self.projects = {i: t for i, t in rows(Project, Project.title)}
         self.tasks = {i: (t, p) for i, t, p in rows(Task, Task.title, Task.project_id)}
@@ -102,8 +100,6 @@ class AuditNames:
     def actor(self, e: AuditLog) -> str:
         if e.actor_type == "user":
             return self.users.get(e.actor_id, "A user")
-        if e.actor_type == "agent":
-            return self.agents.get(e.actor_id, "An AI agent")
         return "System"
 
     def entity(self, e: AuditLog) -> tuple[Optional[str], Optional[str]]:
@@ -122,9 +118,7 @@ class AuditNames:
             return self.roles[e.entity_id], "/settings/roles"
         return None, None
 
-    def assignee(self, kind: Optional[str], ident: Optional[int]) -> str:
-        if kind == "agent":
-            return f"{self.agents.get(ident, 'an AI agent')} (AI agent)"
+    def person(self, ident: Optional[int]) -> str:
         return self.employees.get(ident, "a team member")
 
 
@@ -138,36 +132,15 @@ def describe(e: AuditLog, names: AuditNames) -> str:
     text = {
         "seed.completed": "Demo data was loaded",
         "project.created": f"{who} created project {what}",
-        "project.planned": f"Planned {what}: {d.get('task_count', '?')} tasks"
-                           + (f" ({d['provenance']['label']})" if isinstance(d.get("provenance"), dict) else ""),
-        "project.allocated": f"Recommended assignees for {what} ({d.get('method', 'scoring')})",
+        "project.allocated": f"Suggested people for the open tasks of {what}",
         "project.completed": f"Project {what} was completed: every task accepted",
-        "approval.requested": f"Assignments for {what} are waiting for a manager's approval",
-        "approval.approved": f"{who} approved {d.get('assigned', '?')} assignments for {what}"
-                             + (f", {d['overrides']} overridden" if d.get("overrides") else ""),
-        "approval.rejected": f"{who} rejected the recommendations for {what}"
-                             + (f": \"{d['reason']}\"" if d.get("reason") else ""),
-        "task.assigned": f"{who} assigned {what} to {names.assignee(d.get('assignee_type'), d.get('assignee_id'))}"
-                         + (" (override)" if d.get("source") == "override" else ""),
+        "task.created": f"{who} added the task {what}",
+        "task.assigned": f"{who} assigned {what} to {names.person(d.get('employee_id', d.get('assignee_id')))}"
+                         + (" (not the top suggestion)" if d.get("source") == "override" else ""),
         "task.started": f"{who} started {what}" + (" on the assignee's behalf" if d.get("on_behalf_of_employee_id") else ""),
         "task.submitted": f"{who} submitted {what} for review" + (" on the assignee's behalf" if d.get("on_behalf_of_employee_id") else ""),
         "task.reviewed": f"{who} {'accepted' if d.get('outcome') == 'accepted' else 'sent back'} {what}"
                          + (f" (rating {d['rating']}/5)" if d.get("rating") else ""),
-        "agent.run_started": f"{who} started {d.get('agent', 'an AI agent')} on {what}",
-        "agent.run_finished": f"{who} finished {what} ({d.get('status', 'done')})",
-        "agent.run_failed": f"{who} failed on {what}; its changes were undone",
-        "agent.tool_ok": f"{who} used {d.get('tool', 'a tool')} on {what}",
-        "agent.tool_denied": f"{who} was denied {d.get('tool', 'a tool')} on {what}",
-        "agent.tool_error": f"{who}'s call to {d.get('tool', 'a tool')} on {what} was refused",
-        "agent.tool_approval_required": f"{who} asked to use the sensitive tool {d.get('tool', '')} on {what}; not executed",
-        "sensitive_tool.approved": f"{who} approved the sensitive tool request {d.get('tool', '')} on {what}",
-        "sensitive_tool.rejected": f"{who} rejected the sensitive tool request {d.get('tool', '')} on {what}",
-        "evaluation.generated": f"An evaluation of {what} was created"
-                                + (f" ({d['overall']:.0%})" if isinstance(d.get("overall"), (int, float)) else " (insufficient evidence)"),
-        "evaluation.accepted": f"{who} accepted the evaluation of {what}",
-        "evaluation.adjusted": f"{who} adjusted the evaluation of {what}"
-                               + (f" to {d['adjusted_overall']:.0%}" if isinstance(d.get("adjusted_overall"), (int, float)) else ""),
-        "evaluation.dismissed": f"{who} dismissed the evaluation of {what}",
         "memory.lesson_created": f"A lesson was saved from {what}"
                                  + (f" ({d['redactions']} item(s) redacted)" if d.get("redactions") else ""),
         "memory.lesson_archived": f"{who} archived lesson {what}" + (f": \"{d['reason']}\"" if d.get("reason") else ""),

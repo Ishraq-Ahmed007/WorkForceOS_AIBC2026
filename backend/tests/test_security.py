@@ -19,16 +19,14 @@ import pytest
 from sqlalchemy import func, select, text
 
 from app.main import app
-from app.modules.agents.models import AIAgent
 from app.modules.employees.models import Employee
-from tests.conftest import EMPLOYEE, MANAGER, NOBODY, ORBIT
-from tests.test_task_workflow import BACKEND, GOAL, REQUIREMENTS, TEST_PLAN, approve_project, lookup, to_review
+from tests.conftest import EMPLOYEE, MANAGER, NOBODY, ORBIT, SAMPLE_DESCRIPTION
+from tests.test_task_workflow import BACKEND, REQUIREMENTS, lookup, staffed_project, to_review
 
 with warnings.catch_warnings():
     warnings.simplefilter("ignore")
     from fastapi.testclient import TestClient
 
-DEPLOY = "Prepare deployment pipeline"
 PUBLIC_ROUTES = {("GET", "/api/health"), ("GET", "/api/ai/status"),
                  ("POST", "/api/auth/register"), ("POST", "/api/auth/login")}
 # Need a login, but act on the caller's own account (not on workspace data), so the
@@ -39,19 +37,14 @@ ACCOUNT_ROUTES = {("POST", "/api/auth/logout"), ("POST", "/api/auth/password"), 
 
 # Valid bodies, so a refusal can only come from the access rules (never from validation).
 BODIES = {
-    "/api/projects": {"goal_text": GOAL},
+    "/api/projects": {"title": "Sweep project", "description": SAMPLE_DESCRIPTION},
+    "/api/projects/{project_id}/tasks": {"title": "Sweep task"},
     "/api/projects/{project_id}/allocate": {},
-    "/api/projects/{project_id}/approve": {"approval_id": 1},
-    "/api/projects/{project_id}/reject": {"approval_id": 1, "reason": "Security sweep"},
-    "/api/projects/{project_id}/execute": {},
+    "/api/tasks/{task_id}/assign": {"employee_id": 1},
     "/api/tasks/{task_id}/start": {},
     "/api/tasks/{task_id}/submit": {},
     "/api/tasks/{task_id}/review": {"rating": 4, "outcome": "accepted"},
-    "/api/tasks/{task_id}/run-agent": {},
-    "/api/tasks/{task_id}/evaluate": {},
     "/api/tasks/{task_id}/lesson": {},
-    "/api/approvals/{approval_id}/decide": {"decision": "approve"},
-    "/api/evaluations/{evaluation_id}/review": {"decision": "accept"},
     "/api/memory/{memory_id}/archive": {"reason": "Security sweep"},
     "/api/memory/{memory_id}/restore": {"reason": "Security sweep"},
     "/api/auth/register": {"email": "sweep@example.com", "password": "sweep-password-1", "name": "Sweep"},
@@ -86,15 +79,10 @@ def routes() -> list[tuple[str, str]]:
 
 @pytest.fixture
 def world(client, session_factory):
-    """Nova data of every kind: projects, tasks, an evaluation, a lesson, a pending sensitive request."""
-    p = approve_project(client, session_factory, {
-        BACKEND: ("human", lookup(session_factory, Employee, "Aisha Okonkwo")),
-        TEST_PLAN: ("agent", lookup(session_factory, AIAgent, "QA Planner Agent")),
-    })
+    """Nova data of every kind: projects, tasks, suggestions, reviews, a lesson, an invite, roles."""
+    p = staffed_project(client, session_factory, {BACKEND: "Aisha Okonkwo"})
     to_review(client, p.tasks[REQUIREMENTS])
     client.post(f"/api/tasks/{p.tasks[REQUIREMENTS]}/review", headers=MANAGER, json={"rating": 4, "outcome": "accepted"})
-    deploy_run = client.post(f"/api/tasks/{p.tasks[DEPLOY]}/run-agent", headers=MANAGER).json()
-    evaluation_id = client.get("/api/evaluations", headers=MANAGER).json()[0]["id"]
     memory_id = client.get("/api/memory", headers=MANAGER).json()["results"][0]["id"]
     invite_id = client.post("/api/invites", headers=MANAGER, json={"note": "for the sweep"}).json()["id"]
     me = client.get("/api/me", headers=MANAGER).json()
@@ -103,9 +91,7 @@ def world(client, session_factory):
     ids = {
         "project_id": p.id, "task_id": p.tasks[REQUIREMENTS],
         "employee_id": lookup(session_factory, Employee, "Priya Sharma"),
-        "agent_id": lookup(session_factory, AIAgent, "QA Planner Agent"),
-        "approval_id": deploy_run["sensitive_requests"][0]["approval_id"],
-        "evaluation_id": evaluation_id, "memory_id": memory_id,
+        "memory_id": memory_id,
         "invite_id": invite_id, "member_id": aisha["id"], "role_id": manager_role["id"],
         "org_id": me["organization"]["id"],
     }
@@ -127,20 +113,21 @@ def call(client, method, path, ids, headers):
 
 
 def snapshot(session_factory) -> dict:
-    """Row count of every table, plus every task status and project stage."""
+    """Row count of every table, plus every task's status and assignee and every project's status."""
     with session_factory() as db:
         tables = [r[0] for r in db.execute(text("SELECT name FROM sqlite_master WHERE type='table'"))]
         counts = {t: db.execute(text(f'SELECT COUNT(*) FROM "{t}"')).scalar_one() for t in tables}
-        counts["task_states"] = db.execute(text("SELECT GROUP_CONCAT(id || ':' || status) FROM tasks")).scalar_one()
-        counts["stages"] = db.execute(text("SELECT GROUP_CONCAT(id || ':' || pipeline_stage) FROM projects")).scalar_one()
-        counts["approvals"] = db.execute(text("SELECT GROUP_CONCAT(id || ':' || status) FROM approval_requests")).scalar_one()
+        counts["task_states"] = db.execute(text(
+            "SELECT GROUP_CONCAT(id || ':' || status || ':' || COALESCE(assignee_id, '-')) FROM tasks")).scalar_one()
+        counts["projects"] = db.execute(text("SELECT GROUP_CONCAT(id || ':' || status) FROM projects")).scalar_one()
+        counts["proposals"] = db.execute(text("SELECT GROUP_CONCAT(id || ':' || status) FROM assignment_proposals")).scalar_one()
         return counts
 
 
 # ------------------------------------------------------------ coverage guard
 def test_every_route_is_covered_by_this_sweep():
     all_routes = routes()
-    assert len(all_routes) == 56, "A route was added or removed: update the security sweep tables."
+    assert len(all_routes) == 48, "A route was added or removed: update the security sweep tables."
     for method, path in all_routes:
         if method == "POST":
             assert path in BODIES, f"Add a body for {path} to BODIES"
@@ -162,12 +149,12 @@ def test_another_organization_gets_404_on_every_route_with_an_id(client, session
         res = call(client, method, path, world.ids, ORBIT)
         assert res.status_code == 404, f"{method} {path} -> {res.status_code}: {res.text[:200]}"
         checked.append(path)
-    assert len(checked) == 24  # 4 reads + 20 actions that take an id
+    assert len(checked) == 18  # 3 reads + 15 actions that take an id
     assert snapshot(session_factory) == before  # nothing was read into or changed by the other org
 
 
 def test_list_endpoints_leak_nothing_to_another_organization(client, world):
-    nova_markers = ["Nova", "Priya", "Elena", "Aisha", "Partner API", "QA Planner", "DocsWriter", GOAL[:20]]
+    nova_markers = ["Nova", "Priya", "Elena", "Aisha", "Customer Feedback", "Mobile App", SAMPLE_DESCRIPTION[:20]]
     for method, path in routes():
         if method != "GET" or "{" in path or (method, path) in PUBLIC_ROUTES:
             continue
@@ -180,7 +167,7 @@ def test_list_endpoints_leak_nothing_to_another_organization(client, world):
 def test_ids_are_never_trusted_from_the_client(client, world):
     headers = {**MANAGER, "X-Org-Id": "2", "X-Organization": "2"}
     assert client.get("/api/me", headers=headers).json()["organization"]["name"] == "Nova Software Inc."
-    res = client.post("/api/projects", headers=MANAGER, json={"goal_text": GOAL, "org_id": 2})
+    res = client.post("/api/projects", headers=MANAGER, json={"title": "Sneaky", "org_id": 2})
     assert res.status_code == 422  # unknown fields are rejected, so an org can't be chosen
 
 
@@ -244,7 +231,8 @@ def test_clear_errors_for_bad_requests(client, session_factory, world):
     before = snapshot(session_factory)
     bad_json = client.post("/api/projects", headers={**MANAGER, "Content-Type": "application/json"}, content=b"{not json")
     assert bad_json.status_code == 422
-    assert client.post("/api/projects", headers=MANAGER, json={"goal_text": "x" * 2001}).status_code == 422
+    assert client.post("/api/projects", headers=MANAGER, json={"title": "x" * 201}).status_code == 422
+    assert client.post("/api/projects", headers=MANAGER, json={"title": "Ok", "description": "x" * 5001}).status_code == 422
     assert client.post("/api/projects", headers=MANAGER, json=["not", "an", "object"]).status_code == 422
     assert snapshot(session_factory) == before
 
@@ -253,7 +241,6 @@ def test_clear_errors_for_bad_requests(client, session_factory, world):
     ("/api/memory", {"q": "x" * 301}),
     ("/api/memory", {"skill": "x" * 101}),
     ("/api/memory", {"kind": "secrets"}),
-    ("/api/evaluations", {"review_status": "everything"}),
     ("/api/audit", {"entity_type": "user"}),
     ("/api/audit", {"q": "x" * 201}),
     ("/api/employees", {"department_id": "1 OR 1=1"}),
@@ -297,10 +284,10 @@ def test_cookie_requests_from_other_websites_are_refused(client, session_factory
     """Cross-site request forgery: another site can't use a member's login cookie to change things."""
     client.cookies.set("axs_session", "test-token-elena")
     before = snapshot(session_factory)
-    evil = client.post("/api/projects", headers={"Origin": "https://evil.example"}, json={"goal_text": GOAL})
+    evil = client.post("/api/projects", headers={"Origin": "https://evil.example"}, json={"title": "Forged"})
     assert evil.status_code == 403
     assert snapshot(session_factory) == before
     assert client.get("/api/me", headers={"Origin": "https://evil.example"}).status_code == 200  # reading is harmless
-    ok = client.post("/api/projects", headers={"Origin": "http://localhost:3000"}, json={"goal_text": GOAL})
+    ok = client.post("/api/projects", headers={"Origin": "http://localhost:3000"}, json={"title": "Real project"})
     assert ok.status_code == 201
     client.cookies.clear()
