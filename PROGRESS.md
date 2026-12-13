@@ -16,7 +16,7 @@ in **[docs/AgentAxis_AI_Structure.pdf](docs/AgentAxis_AI_Structure.pdf)** (sourc
 | P4 frontend: log in, sign up, welcome (join or create), account, Settings (workspace, members and invites, roles, plan), workspace switcher, permission-based pages (`143d5a2`) | ✅ Done, browser-tested |
 | R1 clean-up: remove the WorkforceOS parts that don't fit the proposal; projects take tasks added by hand until PromiseDesk lands (`ebb0111`), then every AI-agent leftover | ✅ Done, browser-tested; `agentaxis.db` upgraded |
 | R2 step 1: public landing page at `/` (animated, honest feature labels, plans); the workspace home moves to `/dashboard` | ✅ Done, browser-tested |
-| R2 rest: design system and motion across the app, page transitions, command palette, dark mode, toasts | ✅ Done, browser-tested |
+| R2 rest: design system and motion across the app, page transitions, command palette, dark mode, toasts (`a5d4cd2`) | ✅ Done, browser-tested |
 | R3 onward (PromiseDesk, ChangeRelay, Handover AI, Data section, local Ollama + RAG, assistant chat): see the structure PDF | ⏳ Next |
 
 ### R1 clean-up (2026-12-13)
@@ -800,3 +800,4 @@ databases were deleted on 2026-12-13 with the owner's approval. They are in git 
 - `a3768af` refactor: remove every remaining trace of AI agents (AgentAxis R1 follow-up)
 - `9a7057e` feat: public landing page; the workspace home moves to /dashboard (AgentAxis R2, step 1)
 - `246ef26` chore: the old WorkforceOS demo databases were deleted (owner approved); docs updated
+- `a5d4cd2` feat: the whole app redesigned: design system, dark mode, command palette, toasts, page transitions (AgentAxis R2)
