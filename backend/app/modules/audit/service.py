@@ -95,6 +95,9 @@ class AuditNames:
         self.projects = {i: t for i, t in rows(Project, Project.title)}
         self.tasks = {i: (t, p) for i, t, p in rows(Task, Task.title, Task.project_id)}
         self.lessons = {i: t for i, t in rows(MemoryItem, MemoryItem.title)}
+        from app.modules.workspaces.models import Role
+
+        self.roles = {i: n for i, n in rows(Role, Role.name)}
 
     def actor(self, e: AuditLog) -> str:
         if e.actor_type == "user":
@@ -112,7 +115,11 @@ class AuditNames:
         if e.entity_type == "memory" and e.entity_id in self.lessons:
             return self.lessons[e.entity_id], f"/memory?lesson={e.entity_id}"
         if e.entity_type == "organization":
-            return "the organization", None
+            return "the workspace", None
+        if e.entity_type == "member" and e.entity_id in self.users:
+            return self.users[e.entity_id], "/settings/members"
+        if e.entity_type == "role" and e.entity_id in self.roles:
+            return self.roles[e.entity_id], "/settings/roles"
         return None, None
 
     def assignee(self, kind: Optional[str], ident: Optional[int]) -> str:
@@ -165,6 +172,22 @@ def describe(e: AuditLog, names: AuditNames) -> str:
                                  + (f" ({d['redactions']} item(s) redacted)" if d.get("redactions") else ""),
         "memory.lesson_archived": f"{who} archived lesson {what}" + (f": \"{d['reason']}\"" if d.get("reason") else ""),
         "memory.lesson_restored": f"{who} restored lesson {what}" + (f": \"{d['reason']}\"" if d.get("reason") else ""),
+        "workspace.created": f"{who} created the workspace \"{d.get('name', '')}\"",
+        "workspace.renamed": f"{who} renamed the workspace from \"{d.get('before', '')}\" to \"{d.get('after', '')}\"",
+        "member.joined": f"{who} joined the workspace with invite key …{d.get('hint', '')}"
+                         + (f" as {', '.join(d['roles'])}" if d.get("roles") else ""),
+        "member.left": f"{who} left the workspace",
+        "member.removed": f"{who} removed {d.get('name', 'a member')} from the workspace",
+        "member.roles_changed": f"{who} changed the roles of {names.users.get(e.entity_id, 'a member')} to "
+                                + (", ".join(d.get("after") or []) or "no roles"),
+        "invite.created": f"{who} created invite key …{d.get('hint', '')}"
+                          + (f" ({d['note']})" if d.get("note") else ""),
+        "invite.revoked": f"{who} revoked invite key …{d.get('hint', '')}",
+        "role.created": f"{who} created the role \"{d.get('name', '')}\"",
+        "role.updated": f"{who} changed the role {names.roles.get(e.entity_id, '#' + str(e.entity_id))}",
+        "role.deleted": f"{who} deleted the role \"{d.get('name', '')}\"",
+        "plan.licence_redeemed": f"{who} switched the workspace to the {str(d.get('plan', '')).title()} plan "
+                                 f"for {d.get('months', '?')} month(s)",
     }.get(a)
     return text or f"{who}: {a.replace('.', ' ').replace('_', ' ')} on {what}"
 

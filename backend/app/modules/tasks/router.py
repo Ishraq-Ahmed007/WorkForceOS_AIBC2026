@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 
 from app.ai import agent_runner
 from app.ai.service import AIService
-from app.deps import RequestContext, get_current_context, get_db, require_manager
+from app.core import permissions as P
+from app.deps import RequestContext, get_current_context, get_db, require_permission
 from app.modules.projects.models import Project
 from app.modules.projects.router import provide_ai_service
 from app.modules.tasks import workflow
@@ -69,7 +70,7 @@ def submit(task_id: int, body: SubmitBody, ctx: RequestContext = Depends(get_cur
 
 
 @router.post("/{task_id}/review", response_model=TaskStateOut)
-def review(task_id: int, body: ReviewBody, ctx: RequestContext = Depends(require_manager),  # managers only
+def review(task_id: int, body: ReviewBody, ctx: RequestContext = Depends(require_permission(P.TASKS_REVIEW)),
            db: Session = Depends(get_db)):
     """Accept the work (task becomes done) or send it back for rework. Never your own work."""
     return _apply(db, lambda: workflow.review_task(db, ctx, task_id, body))
@@ -78,7 +79,7 @@ def review(task_id: int, body: ReviewBody, ctx: RequestContext = Depends(require
 @router.post("/{task_id}/run-agent", response_model=AgentRunOut)
 def run_agent(
     task_id: int,
-    ctx: RequestContext = Depends(require_manager),  # managers only
+    ctx: RequestContext = Depends(require_permission(P.PROJECTS_MANAGE)),
     db: Session = Depends(get_db),
     ai: AIService = Depends(provide_ai_service),
 ):

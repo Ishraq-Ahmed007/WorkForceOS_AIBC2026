@@ -12,6 +12,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.scoping import scoped_select
+from app.core import permissions as P
 from app.deps import RequestContext
 from app.modules.agents.models import AgentRun, AIAgent
 from app.modules.audit import service as audit
@@ -119,7 +120,7 @@ def generate_for_task(db: Session, ctx: RequestContext, task: Task) -> Evaluatio
 
 # ---------------------------------------------------------------------- read
 def can_view(ctx: RequestContext, evaluation: Evaluation) -> bool:
-    return ctx.is_manager or evaluation.subject_type == "agent" or ctx.employee_id == evaluation.subject_id
+    return ctx.can(P.EVALUATIONS_MANAGE) or evaluation.subject_type == "agent" or ctx.employee_id == evaluation.subject_id
 
 
 def _outs(db: Session, ctx: RequestContext, evaluations: list[Evaluation]) -> list[EvaluationOut]:
@@ -163,8 +164,8 @@ def by_task(db: Session, ctx: RequestContext, task_ids: list[int]) -> dict[int, 
 
 # -------------------------------------------------------------------- decide
 def decide(db: Session, ctx: RequestContext, evaluation_id: int, body: DecisionBody) -> EvaluationOut:
-    if not ctx.is_manager:
-        raise EvaluationForbidden("Only managers can review evaluations")
+    if not ctx.can(P.EVALUATIONS_MANAGE):
+        raise EvaluationForbidden("You don't have permission to review evaluations")
     evaluation = db.scalar(scoped_select(Evaluation, ctx).where(Evaluation.id == evaluation_id))
     if evaluation is None:
         raise EvaluationNotFound("Evaluation not found")

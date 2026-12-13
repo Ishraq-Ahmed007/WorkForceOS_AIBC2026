@@ -1,6 +1,6 @@
 from typing import Optional
 
-from sqlalchemy import ForeignKey, String
+from sqlalchemy import Boolean, ForeignKey, Index, String, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base, IdMixin, OrgScopedMixin
@@ -23,15 +23,20 @@ class Department(OrgScopedMixin, Base):
 
 
 class User(OrgScopedMixin, Base):
-    """Demo user. `demo_key` is what the frontend's user switcher sends.
+    """A MEMBER of one workspace: links a login Account to an organization.
 
-    DEMO SECURITY ONLY: there are no passwords. The backend looks up the
-    user (and therefore the organization) from this key.
+    * Permissions come from the member's roles (app.modules.workspaces) or,
+      for the workspace owner, are all granted.
+    * employee_id points at the member's work profile (skills, capacity),
+      which is what matching, workload and handovers use.
+    * status "removed" keeps history readable while blocking all access.
     """
 
     __tablename__ = "users"
+    __table_args__ = (Index("uq_users_org_account", "org_id", "account_id", unique=True),)
 
-    demo_key: Mapped[str] = mapped_column(String(50), unique=True, index=True)
+    account_id: Mapped[Optional[int]] = mapped_column(ForeignKey("accounts.id"), nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(100))
-    role: Mapped[str] = mapped_column(String(20))  # manager | employee
+    is_owner: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    status: Mapped[str] = mapped_column(String(20), default="active", server_default="active")  # active | removed
     employee_id: Mapped[Optional[int]] = mapped_column(ForeignKey("employees.id"), nullable=True)

@@ -41,9 +41,10 @@ class AgentDef(BaseModel):
 
 
 class UserDef(BaseModel):
-    demo_key: str
+    handle: str  # sample login: <handle>@<org slug>.example
     name: str
-    role: Literal["manager", "employee"]
+    owner: bool = False
+    roles: list[str] = []  # role names; empty = the default role
     employee: str | None = None
 
 
@@ -98,7 +99,7 @@ class IndustryPackage(BaseModel):
             problems += [f"template {t.title!r}: unknown skill {s!r}" for s in t.required_skills if s not in skills]
         for u in org.users:
             if u.employee and u.employee not in emp_keys:
-                problems.append(f"user {u.demo_key}: unknown employee {u.employee!r}")
+                problems.append(f"user {u.handle}: unknown employee {u.employee!r}")
         for p in org.existing_projects:
             for t in p.tasks:
                 if t.assignee not in emp_keys:

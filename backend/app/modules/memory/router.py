@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.scoping import get_scoped_or_404
-from app.deps import RequestContext, get_current_context, get_db, require_manager
+from app.core import permissions as P
+from app.deps import RequestContext, get_current_context, get_db, require_permission
 from app.modules.memory import service
 from app.modules.memory.search import MemoryFilters
 from app.modules.memory.service import ArchiveBody, LessonOut, MemoryConflict, MemoryNotFound, SearchOut
@@ -43,7 +44,7 @@ def search_memory(
 
 
 @router.post("/tasks/{task_id}/lesson", response_model=LessonOut)
-def create_lesson(task_id: int, ctx: RequestContext = Depends(require_manager), db: Session = Depends(get_db)):
+def create_lesson(task_id: int, ctx: RequestContext = Depends(require_permission(P.MEMORY_MANAGE)), db: Session = Depends(get_db)):
     """Create the lesson of an accepted task that has none (returns the existing one otherwise)."""
     task = get_scoped_or_404(db, Task, task_id, ctx)
     try:
@@ -67,13 +68,13 @@ def _archive(db: Session, ctx: RequestContext, memory_id: int, archived: bool, r
 
 
 @router.post("/memory/{memory_id}/archive", response_model=LessonOut)
-def archive(memory_id: int, body: ArchiveBody, ctx: RequestContext = Depends(require_manager),
+def archive(memory_id: int, body: ArchiveBody, ctx: RequestContext = Depends(require_permission(P.MEMORY_MANAGE)),
             db: Session = Depends(get_db)):
     """Hide a lesson from search and from AI agents (it is kept, and can be restored)."""
     return _archive(db, ctx, memory_id, True, body.reason)
 
 
 @router.post("/memory/{memory_id}/restore", response_model=LessonOut)
-def restore(memory_id: int, body: ArchiveBody, ctx: RequestContext = Depends(require_manager),
+def restore(memory_id: int, body: ArchiveBody, ctx: RequestContext = Depends(require_permission(P.MEMORY_MANAGE)),
             db: Session = Depends(get_db)):
     return _archive(db, ctx, memory_id, False, body.reason)

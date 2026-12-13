@@ -1,10 +1,15 @@
-"""Seed and reset the two DEMO organizations.
+"""Seed and reset the two SAMPLE workspaces (for development and tests).
 
 Usage (run inside backend/, with the virtual environment's python). The
-database is always backend/workforceos.db, whatever folder you start from:
-    python -m app.seed                  # add any missing demo org; never duplicates
-    python -m app.seed --reset          # DRY RUN: shows what would be deleted, changes nothing
-    python -m app.seed --reset --yes    # deletes the demo orgs' records, then re-seeds them
+database is backend/agentaxis.db unless DATABASE_URL says otherwise:
+    python -m app.seed                               # add any missing sample workspace; never duplicates
+    python -m app.seed --sample-password "<pw>"      # ...and let the sample accounts log in with <pw>
+    python -m app.seed --reset                       # DRY RUN: shows what would be deleted, changes nothing
+    python -m app.seed --reset --yes                 # deletes the sample workspaces' records, then re-seeds them
+
+Sample accounts: elena@nova-software.example (owner) and aisha@nova-software.example
+(member) in Nova; orbit@orbit-fintech.example (owner) in Orbit. Without
+--sample-password they have no usable password, so nobody can log in as them.
 
 Demo organizations, identified by their stable slug (never by display name):
   * nova-software  "Nova Software Inc.": the main demo org, from the industry package YAML
@@ -21,7 +26,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Optional, Sequence
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app import models  # noqa: F401
@@ -30,7 +35,11 @@ from app.industry.loader import load_industry_package
 from app.modules.agents.models import AIAgent
 from app.modules.audit import service as audit
 from app.modules.employees.models import Employee, EmployeeSkill, Skill
+from app.modules.identity.models import Account, AuthSession
+from app.modules.identity.passwords import UNUSABLE, hash_password
 from app.modules.orgs.models import Department, Organization, User
+from app.modules.plans.models import Licence, Subscription
+from app.modules.workspaces.models import MemberRole
 from app.modules.projects.models import Project
 from app.modules.tasks.models import Task
 
@@ -43,7 +52,35 @@ class ResetRefused(RuntimeError):
 
 
 # --------------------------------------------------------------------- seeding
-def seed_demo_org(db: Session, package_name: str = "software_company") -> Organization:
+def sample_account(db: Session, email: str, name: str, password: Optional[str]) -> Account:
+    """Reuse the account if it exists (accounts outlive a reset); set the password if one is given."""
+    account = db.scalar(select(Account).where(Account.email == email))
+    if account is None:
+        account = Account(email=email, display_name=name,
+                          password_hash=hash_password(password) if password else UNUSABLE)
+        db.add(account)
+        db.flush()
+    elif password:
+        account.password_hash = hash_password(password)
+    return account
+
+
+def _add_member(db: Session, org: Organization, roles: dict, *, handle: str, name: str, owner: bool,
+                role_names: list[str], employee_id: Optional[int], password: Optional[str]) -> User:
+    account = sample_account(db, f"{handle}@{org.slug}.example", name, password)
+    user = User(org_id=org.id, account_id=account.id, name=name, is_owner=owner, status="active",
+                employee_id=employee_id)
+    db.add(user)
+    db.flush()
+    if not owner:
+        chosen = [roles[n] for n in role_names] or [r for r in roles.values() if r.is_default]
+        db.add_all([MemberRole(org_id=org.id, user_id=user.id, role_id=r.id) for r in chosen])
+    return user
+
+
+def seed_demo_org(db: Session, package_name: str = "software_company", password: Optional[str] = None) -> Organization:
+    from app.modules.workspaces.service import create_default_roles
+
     pkg = load_industry_package(package_name)
     spec = pkg.demo_organization
     now = datetime.now(timezone.utc)
@@ -51,6 +88,9 @@ def seed_demo_org(db: Session, package_name: str = "software_company") -> Organi
     org = Organization(slug=spec.slug, name=spec.name, industry_package=pkg.package)
     db.add(org)
     db.flush()  # flush = send INSERTs now so we get org.id, without committing yet
+    roles = create_default_roles(db, org.id)
+    # the sample workspace runs on the Business plan, so trying things out isn't limited
+    db.add(Subscription(org_id=org.id, plan="business", period_end=None, source="sample"))
 
     skills = {s.name: Skill(org_id=org.id, name=s.name, category=s.category) for s in pkg.skills}
     depts = {name: Department(org_id=org.id, name=name) for name in pkg.departments}
@@ -74,14 +114,10 @@ def seed_demo_org(db: Session, package_name: str = "software_company") -> Organi
         db.add(AIAgent(org_id=org.id, name=a.name, description=a.description,
                        capabilities=a.capabilities, allowed_tools=a.allowed_tools))
 
-    users = []
-    for u in spec.users:
-        user = User(org_id=org.id, demo_key=u.demo_key, name=u.name, role=u.role,
-                    employee_id=employees[u.employee].id if u.employee else None)
-        db.add(user)
-        users.append(user)
-    db.flush()
-    manager = next(u for u in users if u.role == "manager")
+    users = [_add_member(db, org, roles, handle=u.handle, name=u.name, owner=u.owner, role_names=u.roles,
+                         employee_id=employees[u.employee].id if u.employee else None, password=password)
+             for u in spec.users]
+    manager = next(u for u in users if u.is_owner)
 
     for p in spec.existing_projects:
         project = Project(org_id=org.id, title=p.title, goal_text=p.goal_text,
@@ -104,11 +140,16 @@ def seed_demo_org(db: Session, package_name: str = "software_company") -> Organi
     return org
 
 
-def seed_isolation_org(db: Session) -> Organization:
-    """A small second tenant. Its data must never appear for Nova users."""
+def seed_isolation_org(db: Session, password: Optional[str] = None) -> Organization:
+    """A small second workspace. Its data must never appear for Nova members."""
+    from app.modules.plans.service import start_free_plan
+    from app.modules.workspaces.service import create_default_roles
+
     org = Organization(slug=ORBIT_SLUG, name="Orbit Fintech Ltd.", industry_package="software_company")
     db.add(org)
     db.flush()
+    roles = create_default_roles(db, org.id)
+    start_free_plan(db, org.id)
     dept = Department(org_id=org.id, name="Engineering")
     skill = Skill(org_id=org.id, name="Python", category="engineering")
     db.add_all([dept, skill])
@@ -120,13 +161,14 @@ def seed_isolation_org(db: Session) -> Organization:
     db.add(EmployeeSkill(org_id=org.id, employee_id=emp1.id, skill_id=skill.id, level=4))
     db.add(AIAgent(org_id=org.id, name="Orbit Ledger Agent", description="Isolation test agent",
                    capabilities=["Python"], allowed_tools=["read_task_context"]))
-    db.add(User(org_id=org.id, demo_key="orbit-manager", name="Orbit Manager", role="manager", employee_id=emp1.id))
+    _add_member(db, org, roles, handle="orbit", name="Orbit Manager", owner=True, role_names=[],
+                employee_id=emp1.id, password=password)
     audit.record(db, org_id=org.id, action="seed.completed", entity_type="organization", entity_id=org.id)
     db.commit()
     return org
 
 
-DEMO_ORGS: dict[str, Callable[[Session], Organization]] = {
+DEMO_ORGS: dict[str, Callable[..., Organization]] = {
     NOVA_SLUG: seed_demo_org,
     ORBIT_SLUG: seed_isolation_org,
 }
@@ -136,16 +178,16 @@ def get_demo_orgs(db: Session) -> list[Organization]:
     return list(db.scalars(select(Organization).where(Organization.slug.in_(DEMO_ORGS)).order_by(Organization.id)))
 
 
-def seed_missing_demo_orgs(db: Session) -> list[str]:
-    """Seed each demo org whose slug is not present yet. Safe to run repeatedly."""
+def seed_missing_demo_orgs(db: Session, password: Optional[str] = None) -> list[str]:
+    """Seed each sample workspace whose slug is not present yet. Safe to run repeatedly."""
     existing = {o.slug for o in get_demo_orgs(db)}
-    return [seed_fn(db).name for slug, seed_fn in DEMO_ORGS.items() if slug not in existing]
+    return [seed_fn(db, password=password).name for slug, seed_fn in DEMO_ORGS.items() if slug not in existing]
 
 
 # ----------------------------------------------------------------------- reset
 def _org_tables():
-    """Every model table except organizations, children first (all have org_id)."""
-    return [t for t in reversed(Base.metadata.sorted_tables) if t.name != "organizations"]
+    """Every table that belongs to a workspace (has org_id), children first."""
+    return [t for t in reversed(Base.metadata.sorted_tables) if "org_id" in t.c]
 
 
 def count_org_records(db: Session, org_id: int) -> dict[str, int]:
@@ -164,6 +206,9 @@ def reset_demo_orgs(db: Session) -> list[str]:
     ensure_sqlite(db)
     removed = []
     for org in get_demo_orgs(db):
+        # global rows that merely point at the workspace are unlinked, not deleted
+        db.execute(update(AuthSession).where(AuthSession.active_org_id == org.id).values(active_org_id=None))
+        db.execute(update(Licence).where(Licence.redeemed_org_id == org.id).values(redeemed_org_id=None))
         for table in _org_tables():
             db.execute(delete(table).where(table.c.org_id == org.id))
         db.execute(delete(Organization.__table__).where(Organization.id == org.id))
@@ -185,7 +230,9 @@ def _print_preview(db: Session) -> None:
 
 
 def main(argv: Optional[Sequence[str]] = None, session_factory: sessionmaker = SessionLocal) -> int:
-    parser = argparse.ArgumentParser(description="Seed or reset the WorkforceOS demo organizations")
+    parser = argparse.ArgumentParser(description="Seed or reset the AgentAxis sample workspaces")
+    parser.add_argument("--sample-password", default=None,
+                        help="password for the sample accounts (at least 8 characters); without it they can't log in")
     parser.add_argument("--reset", action="store_true", help="delete and re-seed the demo organizations (needs --yes)")
     parser.add_argument("--yes", action="store_true", help="confirm a destructive --reset")
     args = parser.parse_args(argv)
@@ -217,7 +264,18 @@ def main(argv: Optional[Sequence[str]] = None, session_factory: sessionmaker = S
             removed = reset_demo_orgs(db)
             print(f"Deleted: {', '.join(removed) or 'nothing'}")
 
-        seeded = seed_missing_demo_orgs(db)
+        if args.sample_password is not None:
+            from app.modules.identity.passwords import check_strength
+
+            try:
+                check_strength(args.sample_password)
+            except ValueError as exc:
+                print(f"--sample-password: {exc}")
+                return 2
+            for account in db.scalars(select(Account).where(Account.email.like("%.example"))):
+                account.password_hash = hash_password(args.sample_password)  # also for existing sample accounts
+            db.commit()
+        seeded = seed_missing_demo_orgs(db, password=args.sample_password)
         print(f"Seeded: {', '.join(seeded)}" if seeded else "Demo organizations already present; nothing to seed.")
         return 0
 

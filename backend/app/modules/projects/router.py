@@ -6,7 +6,8 @@ from app.ai.agent_runner import AgentRunNotAllowed
 from app.ai.pipeline import PipelineState, ProjectPipeline
 from app.ai.planner import PlanValidationError
 from app.ai.service import AIService, AIUnavailable, get_ai_service
-from app.deps import RequestContext, get_current_context, get_db, require_manager
+from app.core import permissions as P
+from app.deps import RequestContext, get_current_context, get_db, require_permission
 from app.modules.agents.models import AgentRun
 from app.modules.allocation.service import AllocationNotAllowed, ProjectProposalsOut, get_project_proposals
 from app.modules.approvals import service as approvals
@@ -26,7 +27,7 @@ def provide_ai_service() -> AIService:
 @router.post("", response_model=ProjectDetail, status_code=status.HTTP_201_CREATED)
 def create_project(
     body: ProjectCreate,
-    ctx: RequestContext = Depends(require_manager),  # managers only
+    ctx: RequestContext = Depends(require_permission(P.PROJECTS_MANAGE)),
     db: Session = Depends(get_db),
     ai: AIService = Depends(provide_ai_service),
 ):
@@ -35,6 +36,9 @@ def create_project(
     Runs the `plan`, `allocate` and `request_approval` stages, each in its own
     transaction. Tasks stay UNASSIGNED until a manager approves.
     """
+    from app.modules.plans.service import check_can_add_project
+
+    check_can_add_project(db, ctx.org_id)  # 402 when the plan's active-project limit is reached
     pipeline = ProjectPipeline(db, ctx, ai)
     try:
         state = pipeline.plan(goal_text=body.goal_text, title=body.title, deadline=body.deadline)
@@ -65,7 +69,7 @@ def get_proposals(project_id: int, ctx: RequestContext = Depends(get_current_con
 @router.post("/{project_id}/allocate", response_model=ProjectProposalsOut)
 def reallocate(
     project_id: int,
-    ctx: RequestContext = Depends(require_manager),
+    ctx: RequestContext = Depends(require_permission(P.PROJECTS_MANAGE)),
     db: Session = Depends(get_db),
     ai: AIService = Depends(provide_ai_service),
 ):
@@ -92,7 +96,7 @@ class ExecuteOut(BaseModel):
 @router.post("/{project_id}/execute", response_model=ExecuteOut)
 def execute_agent_tasks(
     project_id: int,
-    ctx: RequestContext = Depends(require_manager),  # managers only
+    ctx: RequestContext = Depends(require_permission(P.PROJECTS_MANAGE)),
     db: Session = Depends(get_db),
     ai: AIService = Depends(provide_ai_service),
 ):
@@ -126,7 +130,7 @@ def _decide(db: Session, action) -> None:
 def approve_assignments(
     project_id: int,
     body: ApproveBody,
-    ctx: RequestContext = Depends(require_manager),  # managers only
+    ctx: RequestContext = Depends(require_permission(P.PROJECTS_MANAGE)),
     db: Session = Depends(get_db),
 ):
     """Approve the reviewed recommendations (optionally overriding some). Assigns the tasks."""
@@ -138,7 +142,7 @@ def approve_assignments(
 def reject_assignments(
     project_id: int,
     body: RejectBody,
-    ctx: RequestContext = Depends(require_manager),  # managers only
+    ctx: RequestContext = Depends(require_permission(P.PROJECTS_MANAGE)),
     db: Session = Depends(get_db),
 ):
     """Decline all recommendations. Nothing is assigned; recommendations can be re-run."""

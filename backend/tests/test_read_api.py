@@ -9,7 +9,7 @@ from app.modules.agents.models import AIAgent
 from app.modules.employees.models import Employee
 from app.modules.orgs.models import Organization
 from app.seed import NOVA_SLUG, ORBIT_SLUG
-from tests.conftest import EMPLOYEE, MANAGER, ORBIT
+from tests.conftest import EMPLOYEE, MANAGER, NOBODY, ORBIT
 
 
 @pytest.fixture
@@ -35,19 +35,19 @@ def ids(session_factory):
 def test_missing_or_unknown_user_is_rejected(client):
     for path in ("/api/me", "/api/dashboard", "/api/employees", "/api/agents", "/api/organization"):
         assert client.get(path).status_code == 401
-        assert client.get(path, headers={"X-Demo-User": "nobody"}).status_code == 401
+        assert client.get(path, headers=NOBODY).status_code == 401
 
 
 def test_demo_manager_access(client):
     me = client.get("/api/me", headers=MANAGER).json()
-    assert me["user"]["role"] == "manager" and me["user"]["name"] == "Elena Petrova"
+    assert me["user"]["is_owner"] and me["user"]["name"] == "Elena Petrova"
     assert me["organization"]["name"] == "Nova Software Inc."
     assert me["demo_ai_mode"] is True
 
 
 def test_employee_access(client, ids):
     me = client.get("/api/me", headers=EMPLOYEE).json()
-    assert me["user"]["role"] == "employee" and me["user"]["employee_id"] == ids["aisha"]
+    assert not me["user"]["is_owner"] and me["user"]["permissions"] == [] and me["user"]["employee_id"] == ids["aisha"]
     for path in ("/api/dashboard", "/api/employees", "/api/agents", "/api/organization"):
         assert client.get(path, headers=EMPLOYEE).status_code == 200
 

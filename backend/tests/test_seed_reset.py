@@ -21,7 +21,7 @@ from app.seed import NOVA_SLUG, ORBIT_SLUG, ResetRefused, main, reset_demo_orgs,
 from tests.conftest import alembic_config
 
 REPO_ROOT = BACKEND_DIR.parent
-EXPECTED_DB = f"sqlite:///{(BACKEND_DIR / 'workforceos.db').as_posix()}"
+EXPECTED_DB = f"sqlite:///{(BACKEND_DIR / 'agentaxis.db').as_posix()}"
 
 
 def table_counts(session_factory) -> dict[str, int]:
@@ -43,8 +43,8 @@ def count(db, model, org_id):
 def test_relative_sqlite_path_is_anchored_to_backend(tmp_path, monkeypatch):
     for cwd in (tmp_path, REPO_ROOT, BACKEND_DIR):
         monkeypatch.chdir(cwd)
-        assert resolve_sqlite_url("sqlite:///./workforceos.db") == EXPECTED_DB
-        assert Settings(database_url="sqlite:///./workforceos.db").database_url == EXPECTED_DB
+        assert resolve_sqlite_url("sqlite:///./agentaxis.db") == EXPECTED_DB
+        assert Settings(database_url="sqlite:///./agentaxis.db").database_url == EXPECTED_DB
 
 
 def test_non_relative_urls_unchanged():
@@ -55,7 +55,7 @@ def test_non_relative_urls_unchanged():
 
 
 def test_settings_resolve_same_db_from_repo_root():
-    """A fresh process started in the repo root resolves backend/workforceos.db."""
+    """A fresh process started in the repo root resolves backend/agentaxis.db."""
     env = {**os.environ, "PYTHONPATH": str(BACKEND_DIR)}
     env.pop("DATABASE_URL", None)
     out = subprocess.run(

@@ -18,6 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.scoping import scoped_select
+from app.core import permissions as P
 from app.deps import RequestContext
 from app.modules.audit import service as audit
 from app.modules.memory.lessons import DeliveredDoc, LessonInputs, build_lesson, takeaways
@@ -145,8 +146,8 @@ def _out(hit: SearchHit) -> LessonOut:
 
 def search(db: Session, ctx: RequestContext, query: Optional[str], filters: MemoryFilters,
            engine: MemorySearch = DEFAULT_SEARCH, limit: int = 50) -> SearchOut:
-    if not ctx.is_manager:
-        filters.include_archived = False  # archived lessons are a manager-only view
+    if not ctx.can(P.MEMORY_MANAGE):
+        filters.include_archived = False  # archived lessons: only for people who manage memory
     result = engine.search(db, ctx.org_id, query, filters, limit)
     return SearchOut(results=[_out(h) for h in result.hits], total=len(result.hits),
                      query_terms=result.terms, message=result.message)

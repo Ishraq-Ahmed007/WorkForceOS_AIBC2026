@@ -33,14 +33,29 @@ def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
     connectable = make_engine(DATABASE_URL)
     with connectable.connect() as connection:
+        is_sqlite = connection.dialect.name == "sqlite"
+        if is_sqlite:
+            # SQLite rebuilds a table to change it ("batch mode"). Rebuilding a table that
+            # other tables point at (like users) fails while foreign keys are enforced, so
+            # enforcement is paused for the migration (SQLite's documented procedure) and
+            # the whole database is checked for broken references before finishing.
+            connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+            connection.commit()
         context.configure(
             connection=connection,
             target_metadata=target_metadata,
             # SQLite can't ALTER most things; batch mode rebuilds tables instead.
-            render_as_batch=connection.dialect.name == "sqlite",
+            render_as_batch=is_sqlite,
         )
         with context.begin_transaction():
             context.run_migrations()
+            if is_sqlite:
+                broken = connection.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
+                if broken:
+                    raise RuntimeError(f"Migration left {len(broken)} broken reference(s), e.g. {broken[:3]}; "
+                                       "nothing more was changed. Restore your backup.")
+        if is_sqlite:
+            connection.exec_driver_sql("PRAGMA foreign_keys=ON")
 
 
 if context.is_offline_mode():

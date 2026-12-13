@@ -26,7 +26,7 @@ from app.modules.projects.models import Project
 from app.modules.projects.router import provide_ai_service
 from app.modules.tasks.models import Task, TaskArtifact
 from app.seed import ORBIT_SLUG
-from tests.conftest import EMPLOYEE, MANAGER, ORBIT
+from tests.conftest import EMPLOYEE, MANAGER, ORBIT, ctx_of, member_of
 
 GOAL = "Launch a partner API service with a reporting dashboard and deploy it to production."
 TEST_PLAN = "Write test plan and test cases"
@@ -246,8 +246,8 @@ def test_stale_second_start_loses_the_atomic_claim(client, session_factory, appr
     """Two managers click "Run": B still sees the task as 'todo', but only one claim can succeed."""
     task_id = approved.tasks[DOCS]
     with session_factory() as db_a, session_factory() as db_b:
-        manager = db_a.scalar(select(User).where(User.demo_key == "manager"))
-        ctx = RequestContext(org_id=manager.org_id, user_id=manager.id, role="manager", employee_id=manager.employee_id)
+        manager = member_of(db_a, "manager")
+        ctx = ctx_of(db_a, "manager")
         stale_task = db_b.get(Task, task_id)
         db_b.commit()  # end B's read; the loaded object stays in B's session
 

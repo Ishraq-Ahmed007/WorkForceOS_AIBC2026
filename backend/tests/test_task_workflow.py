@@ -18,7 +18,7 @@ from app.modules.orgs.models import User
 from app.modules.tasks import workflow
 from app.modules.tasks.models import Task, TaskReview
 from app.modules.tasks.workflow import ReviewBody, WorkflowConflict
-from tests.conftest import EMPLOYEE, MANAGER, ORBIT
+from tests.conftest import EMPLOYEE, MANAGER, ORBIT, ctx_of, member_of
 
 GOAL = "Launch a partner API service with a reporting dashboard and deploy it to production."
 REQUIREMENTS = "Clarify requirements and acceptance criteria"  # recommended: Mei Lin
@@ -107,7 +107,7 @@ def test_assignee_starts_and_submits_their_own_task(client, session_factory, app
     assert note["content"] == "Endpoints implemented and unit tested."  # written by the assignee: no "on behalf" line
 
     with session_factory() as db:
-        employee_user = db.scalar(select(User.id).where(User.demo_key == "employee"))
+        employee_user = member_of(db, "employee").id
         entries = db.scalars(select(AuditLog).where(AuditLog.entity_type == "task", AuditLog.entity_id == task_id,
                                                     AuditLog.action.in_(["task.started", "task.submitted"]))
                              .order_by(AuditLog.id)).all()
@@ -229,8 +229,8 @@ def test_stale_concurrent_review_loses_the_atomic_claim(client, session_factory)
     """Two managers review the same task; the second still sees it 'in review', but only one review counts."""
     task_id = seeded_task(session_factory, SEEDED_IN_REVIEW).id
     with session_factory() as db_a, session_factory() as db_b:
-        manager = db_a.scalar(select(User).where(User.demo_key == "manager"))
-        ctx = RequestContext(org_id=manager.org_id, user_id=manager.id, role="manager", employee_id=manager.employee_id)
+        manager = member_of(db_a, "manager")
+        ctx = ctx_of(db_a, "manager")
         stale = db_b.get(Task, task_id)
         db_b.commit()  # end B's read; the loaded object stays in B's session
 

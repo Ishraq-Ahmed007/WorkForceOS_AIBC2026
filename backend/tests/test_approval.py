@@ -17,7 +17,7 @@ from app.modules.employees.models import Employee
 from app.modules.orgs.models import User
 from app.modules.projects.models import Project
 from app.modules.tasks.models import AssignmentProposal, Task
-from tests.conftest import EMPLOYEE, MANAGER, ORBIT
+from tests.conftest import EMPLOYEE, MANAGER, ORBIT, ctx_of, member_of
 
 GOAL = "Build a customer feedback portal with login and analytics by Friday."
 TEST_PLAN = "Write test plan and test cases"
@@ -223,8 +223,8 @@ def test_stale_concurrent_request_loses_the_atomic_claim(client, session_factory
     project, _, approval_id = pending
     pid = project["id"]
     with session_factory() as db_a, session_factory() as db_b:
-        manager = db_a.scalar(select(User).where(User.demo_key == "manager"))
-        ctx = RequestContext(org_id=manager.org_id, user_id=manager.id, role="manager", employee_id=manager.employee_id)
+        manager = member_of(db_a, "manager")
+        ctx = ctx_of(db_a, "manager")
         stale_project = db_b.get(Project, pid)  # B loads the project while it still awaits approval
         db_b.commit()  # end B's read; the loaded object stays in B's session
 
@@ -366,7 +366,7 @@ def test_full_decision_trail_is_audited(client, session_factory, pending):
     project, _, approval_id = pending
     approve(client, project["id"], approval_id)
     with session_factory() as db:
-        manager_id = db.scalar(select(User.id).where(User.demo_key == "manager"))
+        manager_id = member_of(db, "manager").id
         project_trail = db.scalars(select(AuditLog).where(
             AuditLog.entity_type == "project", AuditLog.entity_id == project["id"]).order_by(AuditLog.id)).all()
         assignments = db.scalars(select(AuditLog).where(AuditLog.action == "task.assigned")).all()

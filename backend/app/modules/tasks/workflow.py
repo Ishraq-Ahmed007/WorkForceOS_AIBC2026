@@ -26,6 +26,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.scoping import get_scoped_or_404, scoped_select
+from app.core import permissions as P
 from app.deps import RequestContext
 from app.modules.audit import service as audit
 from app.modules.employees.models import Employee
@@ -80,8 +81,8 @@ def _require_human_task(ctx: RequestContext, task: Task) -> None:
         raise WorkflowConflict("This task belongs to an AI agent. Use 'Run AI agent' instead.")
     if task.assignee_type != "human" or task.assignee_id is None:
         raise WorkflowConflict("This task is not assigned to anyone yet")
-    if not ctx.is_manager and ctx.employee_id != task.assignee_id:
-        raise WorkflowForbidden("Only the assignee or a manager can update this task")
+    if not ctx.can(P.TASKS_REVIEW) and ctx.employee_id != task.assignee_id:
+        raise WorkflowForbidden("Only the assignee or someone who reviews work can update this task")
 
 
 def _move(db: Session, ctx: RequestContext, task: Task, expected: str, new: str, **values) -> None:
@@ -136,8 +137,8 @@ def submit_task(db: Session, ctx: RequestContext, task_id: int, body: SubmitBody
 
 def review_task(db: Session, ctx: RequestContext, task_id: int, body: ReviewBody) -> Task:
     """A manager accepts the work (-> done) or sends it back (-> in_progress, or todo for an agent)."""
-    if not ctx.is_manager:
-        raise WorkflowForbidden("Only managers can review work")
+    if not ctx.can(P.TASKS_REVIEW):
+        raise WorkflowForbidden("You don't have permission to review work")
     task, project = _load(db, ctx, task_id)
     if task.assignee_type == "human" and ctx.employee_id is not None and ctx.employee_id == task.assignee_id:
         raise WorkflowForbidden("You can't review your own work. Another manager has to review it.")

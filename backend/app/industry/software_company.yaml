@@ -156,9 +156,11 @@ demo_organization:
       allowed_tools: [read_task_context, search_memory, save_task_artifact, update_task_status, request_deployment]
 
   # DEMO SECURITY ONLY: the frontend switcher sends these keys.
+  # Sample accounts (email = <handle>@<slug>.example). The owner gets every
+  # permission; members get the roles listed (default: Member).
   users:
-    - { demo_key: manager, name: Elena Petrova, role: manager, employee: elena }
-    - { demo_key: employee, name: Aisha Okonkwo, role: employee, employee: aisha }
+    - { handle: elena, name: Elena Petrova, owner: true, employee: elena }
+    - { handle: aisha, name: Aisha Okonkwo, employee: aisha }
 
   # Ongoing work, so employees have realistic, different workloads.
   existing_projects:

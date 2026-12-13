@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.scoping import get_scoped_or_404, scoped_select
+from app.core import permissions as P
 from app.deps import RequestContext
 from app.modules.employees.models import Employee, EmployeeSkill, Skill
 from app.modules.employees.schemas import AssignedTask, EmployeeProfile, EmployeeSummary, SkillLevel
@@ -74,7 +75,7 @@ def list_employees(db: Session, ctx: RequestContext, department_id: Optional[int
 
 
 def can_view_evaluations(ctx: RequestContext, employee_id: int) -> bool:
-    return ctx.is_manager or ctx.employee_id == employee_id
+    return ctx.can(P.EVALUATIONS_MANAGE) or ctx.employee_id == employee_id
 
 
 def get_employee_profile(db: Session, ctx: RequestContext, employee_id: int) -> EmployeeProfile:

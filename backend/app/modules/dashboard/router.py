@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.ai.service import get_ai_status
 from app.core.scoping import scoped_select
+from app.core import permissions as P
 from app.deps import RequestContext, get_current_context, get_db
 from app.modules.agents.models import AIAgent
 from app.modules.approvals.models import ApprovalRequest
@@ -112,11 +113,11 @@ def dashboard(ctx: RequestContext = Depends(get_current_context), db: Session = 
     # Recent activity: individual agent tool calls are left out (too detailed for a dashboard; they are in
     # the audit log). Employees never see private evaluation, review or lesson-archive activity.
     feed = scoped_select(AuditLog, ctx).where(~AuditLog.action.startswith("agent.tool_"))
-    if not ctx.is_manager:
+    if not ctx.can(P.AUDIT_VIEW):
         feed = feed.where(~or_(*[AuditLog.action.startswith(p) for p in PRIVATE_PREFIXES]))
     activity = list(db.scalars(feed.order_by(AuditLog.id.desc()).limit(10)))
     names = AuditNames(db, ctx.org_id) if activity else None
-    approvals = list(db.scalars(pending_q.order_by(ApprovalRequest.id.desc()))) if ctx.is_manager else []
+    approvals = list(db.scalars(pending_q.order_by(ApprovalRequest.id.desc()))) if ctx.can(P.PROJECTS_MANAGE) else []
     project_titles = {p.id: p.title for p in db.scalars(scoped_select(Project, ctx).where(
         Project.id.in_([a.ref_id for a in approvals if a.ref_type == "project"])))} if approvals else {}
 

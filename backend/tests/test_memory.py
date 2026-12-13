@@ -27,7 +27,7 @@ from app.modules.orgs.models import Organization, User
 from app.modules.projects.models import Project
 from app.modules.tasks.models import Task
 from app.seed import ORBIT_SLUG
-from tests.conftest import EMPLOYEE, MANAGER, ORBIT, alembic_config
+from tests.conftest import EMPLOYEE, MANAGER, ORBIT, alembic_config, ctx_of
 from tests.test_task_workflow import (
     BACKEND, REQUIREMENTS, TEST_PLAN, approve_project, lookup, review, start, submit, to_review)
 
@@ -40,10 +40,9 @@ def count(session_factory, model, *where):
         return db.scalar(select(func.count()).select_from(model).where(*where))
 
 
-def ctx_for(session_factory, demo_key="manager") -> RequestContext:
+def ctx_for(session_factory, who="manager") -> RequestContext:
     with session_factory() as db:
-        u = db.scalar(select(User).where(User.demo_key == demo_key))
-        return RequestContext(org_id=u.org_id, user_id=u.id, role=u.role, employee_id=u.employee_id)
+        return ctx_of(db, who)
 
 
 def search(client, headers=MANAGER, **params):

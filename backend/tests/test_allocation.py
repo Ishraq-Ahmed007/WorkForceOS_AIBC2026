@@ -14,7 +14,7 @@ from app.modules.evaluations.models import Evaluation
 from app.modules.orgs.models import User
 from app.modules.projects.models import Project
 from app.modules.tasks.models import AssignmentProposal, Task
-from tests.conftest import EMPLOYEE, MANAGER, ORBIT
+from tests.conftest import EMPLOYEE, MANAGER, ORBIT, ctx_of, member_of
 
 GOAL = "Build a customer feedback portal with login and analytics by Friday."
 
@@ -195,8 +195,8 @@ def test_documented_priya_overload_example(client, session_factory):
     """docs/ALLOCATION.md: authentication would take Priya to (24 + 8 + 10) / 40 = 105%."""
     create_project(client)
     with session_factory() as db:
-        manager = db.scalar(select(User).where(User.demo_key == "manager"))
-        ctx = RequestContext(org_id=manager.org_id, user_id=manager.id, role="manager", employee_id=manager.employee_id)
+        manager = member_of(db, "manager")
+        ctx = ctx_of(db, "manager")
         tasks = db.scalars(select(Task).where(Task.org_id == ctx.org_id, Task.assignee_id.is_(None))
                            .order_by(Task.id)).all()
         needs = [TaskNeed(t.id, t.title, t.required_skills, t.estimated_hours, t.priority) for t in tasks]

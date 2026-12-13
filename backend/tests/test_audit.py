@@ -12,7 +12,7 @@ from app.modules.agents.models import AIAgent
 from app.modules.audit.models import AuditLog
 from app.modules.audit.visibility import AREAS, area_of, visible_to_employees
 from app.modules.employees.models import Employee
-from tests.conftest import EMPLOYEE, MANAGER, ORBIT
+from tests.conftest import EMPLOYEE, MANAGER, NOBODY, ORBIT
 from tests.test_task_workflow import (
     BACKEND, REQUIREMENTS, TEST_PLAN, approve_project, lookup, review, start, submit, to_review)
 
@@ -42,7 +42,7 @@ def busy_project(client, session_factory):
 def test_only_managers_can_read_the_audit_log(client):
     assert client.get("/api/audit", headers=EMPLOYEE).status_code == 403
     assert client.get("/api/audit").status_code == 401
-    assert client.get("/api/audit", headers={"X-Demo-User": "nobody"}).status_code == 401
+    assert client.get("/api/audit", headers=NOBODY).status_code == 401
     assert audit(client)["total"] >= 1  # at least the seed entry
 
 

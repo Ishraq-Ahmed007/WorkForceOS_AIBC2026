@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.scoping import get_scoped_or_404
-from app.deps import RequestContext, get_current_context, get_db, require_manager
+from app.core import permissions as P
+from app.deps import RequestContext, get_current_context, get_db, require_permission
 from app.modules.evaluations import service
 from app.modules.evaluations.service import (
     DecisionBody, EvaluationConflict, EvaluationForbidden, EvaluationInvalid, EvaluationNotFound, EvaluationOut)
@@ -44,7 +45,7 @@ def list_evaluations(review_status: Optional[Literal["pending_review", "accepted
 
 
 @router.post("/tasks/{task_id}/evaluate", response_model=EvaluationOut)
-def evaluate_task(task_id: int, ctx: RequestContext = Depends(require_manager), db: Session = Depends(get_db)):
+def evaluate_task(task_id: int, ctx: RequestContext = Depends(require_permission(P.EVALUATIONS_MANAGE)), db: Session = Depends(get_db)):
     """Create the evaluation of a done task that has none yet (returns the existing one otherwise)."""
     def action() -> EvaluationOut:
         task = get_scoped_or_404(db, Task, task_id, ctx)
@@ -53,7 +54,7 @@ def evaluate_task(task_id: int, ctx: RequestContext = Depends(require_manager), 
 
 
 @router.post("/evaluations/{evaluation_id}/review", response_model=EvaluationOut)
-def review_evaluation(evaluation_id: int, body: DecisionBody, ctx: RequestContext = Depends(require_manager),
+def review_evaluation(evaluation_id: int, body: DecisionBody, ctx: RequestContext = Depends(require_permission(P.EVALUATIONS_MANAGE)),
                       db: Session = Depends(get_db)):
     """A manager accepts, adjusts (with a reason) or dismisses (with a reason) an evaluation."""
     return _apply(db, lambda: service.decide(db, ctx, evaluation_id, body))

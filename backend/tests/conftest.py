@@ -74,9 +74,34 @@ def session_factory(db_url: str):
     engine.dispose()
 
 
-MANAGER = {"X-Demo-User": "manager"}
-EMPLOYEE = {"X-Demo-User": "employee"}
-ORBIT = {"X-Demo-User": "orbit-manager"}
+# Logged-in sample members (sessions are created by create_test_sessions for every `client`).
+#   MANAGER  = Elena Petrova, owner of Nova Software Inc. (every permission)
+#   EMPLOYEE = Aisha Okonkwo, member of Nova (default "Member" role: no extra permissions)
+#   ORBIT    = the owner of Orbit Fintech Ltd., a second workspace (isolation tests)
+TEST_TOKENS = {
+    "elena@nova-software.example": "test-token-elena",
+    "aisha@nova-software.example": "test-token-aisha",
+    "orbit@orbit-fintech.example": "test-token-orbit",
+}
+MANAGER = {"Authorization": "Bearer test-token-elena"}
+EMPLOYEE = {"Authorization": "Bearer test-token-aisha"}
+ORBIT = {"Authorization": "Bearer test-token-orbit"}
+NOBODY = {"Authorization": "Bearer not-a-real-token"}
+
+
+def create_test_sessions(db) -> None:
+    """A session (fixed token, active workspace chosen) for each sample account."""
+    from sqlalchemy import select
+
+    from app.modules.identity.models import Account
+    from app.modules.identity.service import create_session
+    from app.modules.orgs.models import User
+
+    for email, token in TEST_TOKENS.items():
+        account = db.scalar(select(Account).where(Account.email == email))
+        org_id = db.scalar(select(User.org_id).where(User.account_id == account.id))
+        create_session(db, account, active_org_id=org_id, token=token)
+    db.commit()
 
 
 @pytest.fixture
@@ -90,10 +115,14 @@ def client(session_factory):
 
     from app.deps import get_db
     from app.main import app
+    from app.modules.identity.service import login_limiter, join_limiter
     from app.seed import seed_missing_demo_orgs
 
     with session_factory() as db:
         seed_missing_demo_orgs(db)
+        create_test_sessions(db)
+    login_limiter.reset()
+    join_limiter.reset()
 
     def _override_db():
         db = session_factory()
@@ -105,3 +134,24 @@ def client(session_factory):
     app.dependency_overrides[get_db] = _override_db
     yield TestClient(app)
     app.dependency_overrides.clear()
+
+
+HANDLES = {"manager": "elena@nova-software.example", "employee": "aisha@nova-software.example",
+           "orbit-manager": "orbit@orbit-fintech.example"}
+
+
+def member_of(db, who: str = "manager"):
+    """The workspace member (users row) of a sample account: 'manager', 'employee' or 'orbit-manager'."""
+    from sqlalchemy import select
+
+    from app.modules.identity.models import Account
+    from app.modules.orgs.models import User
+
+    return db.scalar(select(User).join(Account, Account.id == User.account_id).where(Account.email == HANDLES[who]))
+
+
+def ctx_of(db, who: str = "manager"):
+    """The RequestContext the API would build for this sample member."""
+    from app.deps import context_for
+
+    return context_for(db, member_of(db, who))

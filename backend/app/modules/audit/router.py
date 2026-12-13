@@ -4,7 +4,8 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.deps import RequestContext, get_db, require_manager
+from app.core import permissions as P
+from app.deps import RequestContext, get_db, require_permission
 from app.modules.audit.service import AuditFilters, AuditPage, list_entries
 
 router = APIRouter(prefix="/api/audit", tags=["audit"])
@@ -12,17 +13,17 @@ router = APIRouter(prefix="/api/audit", tags=["audit"])
 
 @router.get("", response_model=AuditPage)
 def audit_log(
-    area: Optional[Literal["projects", "approvals", "tasks", "agents", "evaluations", "memory", "system"]] = None,
+    area: Optional[Literal["projects", "approvals", "tasks", "agents", "evaluations", "memory", "workspace", "system"]] = None,
     actor_type: Optional[Literal["user", "agent", "system"]] = None,
     project_id: Optional[int] = None,
-    entity_type: Optional[Literal["project", "task", "memory", "organization"]] = None,
+    entity_type: Optional[Literal["project", "task", "memory", "organization", "member", "role", "invite"]] = None,
     entity_id: Optional[int] = None,
     created_from: Optional[date] = None,
     created_to: Optional[date] = None,
     q: Optional[str] = Query(default=None, max_length=200),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
-    ctx: RequestContext = Depends(require_manager),  # managers only: entries can contain ratings and scores
+    ctx: RequestContext = Depends(require_permission(P.AUDIT_VIEW)),  # entries can contain ratings and scores
     db: Session = Depends(get_db),
 ):
     """The organization's audit trail, newest first. Read-only; entries are never edited or deleted."""

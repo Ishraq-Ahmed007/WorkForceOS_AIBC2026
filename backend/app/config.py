@@ -27,7 +27,9 @@ def resolve_sqlite_url(url: str) -> str:
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", extra="ignore")
 
-    database_url: str = "sqlite:///./workforceos.db"
+    # A NEW database file for the AgentAxis product. The old demo databases
+    # (workforceos*.db) are left untouched.
+    database_url: str = "sqlite:///./agentaxis.db"
 
     # demo | anthropic | openai_compat  (see app/ai/service.py for how this is resolved)
     llm_provider: str = "demo"
@@ -38,7 +40,14 @@ class Settings(BaseSettings):
     openai_compat_api_key: SecretStr = SecretStr("")
     openai_compat_model: str = ""
 
+    # Where the web app runs. Comma-separated if there are several.
     frontend_origin: str = "http://localhost:3000"
+    # Send the login cookie over HTTPS only. Turn on (true) whenever the app is served over HTTPS.
+    cookie_secure: bool = False
+
+    @property
+    def allowed_origins(self) -> list[str]:
+        return [o.strip().rstrip("/") for o in self.frontend_origin.split(",") if o.strip()]
 
     @field_validator("database_url")
     @classmethod

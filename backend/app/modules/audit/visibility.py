@@ -12,6 +12,7 @@ AREAS: dict[str, tuple[str, ...]] = {
     "agents": ("agent.",),
     "evaluations": ("evaluation.",),
     "memory": ("memory.",),
+    "workspace": ("workspace.", "member.", "invite.", "role.", "plan."),
     "system": ("seed.",),
 }
 
@@ -20,6 +21,7 @@ PRIVATE_PREFIXES: tuple[str, ...] = (
     "evaluation.",  # evaluations of people are private to managers and the person
     "task.reviewed",  # ratings and review comments
     "memory.lesson_archived", "memory.lesson_restored",  # managers' reasons
+    "invite.", "role.", "plan.",  # workspace administration
 )
 
 

@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.scoping import scoped_select
+from app.core import permissions as P
 from app.deps import RequestContext
 from app.modules.agents.models import AgentRun, AIAgent
 from app.modules.approvals.models import ApprovalRequest
@@ -108,7 +109,7 @@ def work_by_task(db: Session, ctx: RequestContext, task_ids: list[int]) -> dict[
     for r in db.scalars(scoped_select(TaskReview, ctx).where(TaskReview.task_id.in_(task_ids))
                         .order_by(TaskReview.id.desc())):
         task = tasks[r.task_id]
-        visible = (ctx.is_manager or task.assignee_type == "agent"
+        visible = (ctx.can(P.TASKS_REVIEW) or task.assignee_type == "agent"
                    or (task.assignee_type == "human" and ctx.employee_id == task.assignee_id))
         work[r.task_id]["reviews"].append(ReviewOut(
             id=r.id, outcome=r.outcome, rating=r.rating if visible else None,

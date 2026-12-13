@@ -2,7 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.deps import RequestContext, get_db, require_manager
+from app.core import permissions as P
+from app.deps import RequestContext, get_db, require_permission
 from app.modules.approvals import service
 from app.modules.approvals.service import ApprovalConflict, ApprovalInvalid, ApprovalNotFound, DecideBody
 
@@ -20,7 +21,7 @@ class DecisionOut(BaseModel):
 def decide(
     approval_id: int,
     body: DecideBody,
-    ctx: RequestContext = Depends(require_manager),  # managers only
+    ctx: RequestContext = Depends(require_permission(P.PROJECTS_MANAGE)),
     db: Session = Depends(get_db),
 ):
     """Approve or reject an AI agent's request to use a sensitive tool."""
