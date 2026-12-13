@@ -25,7 +25,7 @@ def open_hours_by_employee(db: Session, org_id: int) -> dict[int, float]:
     """Sum of estimated hours of each employee's unfinished tasks."""
     rows = db.execute(
         select(Task.assignee_id, func.sum(Task.estimated_hours))
-        .where(Task.org_id == org_id, Task.assignee_type == "human", Task.status.in_(OPEN_STATUSES))
+        .where(Task.org_id == org_id, Task.assignee_id.is_not(None), Task.status.in_(OPEN_STATUSES))
         .group_by(Task.assignee_id)
     ).all()
     return {emp_id: float(hours or 0) for emp_id, hours in rows}

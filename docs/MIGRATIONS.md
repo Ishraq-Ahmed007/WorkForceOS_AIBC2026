@@ -10,6 +10,7 @@ AgentAxis uses **Alembic** to change the database structure step by step. Each s
 | `9bad84e2455e` | Memory lessons: `memory_items.project_id`, `memory_items.archived`, one lesson per task |
 | `10ba21cede44` | Accounts, sessions, roles, invite keys, plans, licence codes (P1/P2) |
 | `2a88c9ab2354` | **R1 clean-up:** removes AI agents, approvals and evaluations; `projects.goal_text` becomes `description` |
+| `6636efff6c52` | Removes the remaining AI-agent traces: agent documents, agent audit entries, lessons from agent work, and the "person or agent" columns |
 
 All commands below run in `backend/`. The database is chosen by `DATABASE_URL` (default: `backend/agentaxis.db`).
 **Always set `DATABASE_URL` explicitly** when you mean a database other than the default.
@@ -18,7 +19,7 @@ All commands below run in `backend/`. The database is chosen by `DATABASE_URL` (
 
 | Database | Revision | Note |
 |---|---|---|
-| `agentaxis.db` (the product database) | `10ba21cede44` | Needs `2a88c9ab2354` before the current code can use it. Upgrade only with the owner's approval. |
+| `agentaxis.db` (the product database) | `6636efff6c52` (head) | Upgraded on 2026-12-13 with the owner's approval; backup `agentaxis.backup-before-r1.db` |
 | `workforceos.db`, `workforceos.browser-test.db` and their backups | older | From the earlier WorkforceOS demo. Not used any more; kept until the owner decides to delete them. |
 | Temporary test databases | head | Created fresh by every test run |
 
@@ -35,13 +36,26 @@ back to roles named Admin or Manager. To get the rows back, restore the backup (
 Tested on copies of real databases (`agentaxis.db` and the old browser-test database): upgrade, `alembic check`
 (model and database match), downgrade, upgrade again. The originals were not changed.
 
+## What `6636efff6c52` changes
+
+After `2a88c9ab2354` only people own tasks, get suggestions and write task documents. This step removes what
+AI agents left behind:
+
+* **Deletes** documents written by AI agents, audit entries made by AI agents, about agent runs or assigning a task
+  to an agent, and memory lessons learned from an AI agent's work. Everything people did is kept.
+* Drops the columns that said "person or AI agent": `tasks.assignee_type`, `assignment_proposals.candidate_type`
+  and `task_artifacts.produced_by_type`.
+
+Downgrade adds the columns back with every row marked as a person's; deleted rows are not restored.
+Covered by `tests/test_seed_reset.py::test_migration_removes_remaining_agent_traces`.
+
 ## Procedure: migrating a database safely
 
 1. **Stop** the server that uses the database (close its window, or Ctrl+C).
 2. **Back up** the file (`*.db` files are git-ignored, so the backup is never committed):
    ```powershell
    cd backend
-   Copy-Item agentaxis.db agentaxis.backup-before-2a88c9ab2354.db
+   Copy-Item agentaxis.db agentaxis.backup-before-upgrade.db
    ```
 3. **Rehearse** on a copy first:
    ```powershell
@@ -54,7 +68,7 @@ Tested on copies of real databases (`agentaxis.db` and the old browser-test data
    ```powershell
    $env:DATABASE_URL = "sqlite:///./agentaxis.db"
    .venv\Scripts\python -m alembic upgrade head
-   .venv\Scripts\python -m alembic current     # should print 2a88c9ab2354 (head)
+   .venv\Scripts\python -m alembic current     # should end with (head)
    Remove-Item Env:DATABASE_URL
    ```
 5. **Start** the server again and open the app.
@@ -64,10 +78,10 @@ Tested on copies of real databases (`agentaxis.db` and the old browser-test data
 **Restore the backup (exact previous state):**
 ```powershell
 cd backend
-Copy-Item agentaxis.backup-before-2a88c9ab2354.db agentaxis.db -Force
+Copy-Item agentaxis.backup-before-upgrade.db agentaxis.db -Force
 ```
 Anything written after the backup is lost. The restored database is at the older revision, so run it with the
-matching older code (`git checkout 143d5a2`), or upgrade it again.
+matching older code (for the backup taken before R1: `git checkout 143d5a2`), or upgrade it again.
 
 **Undo the structure only:** `alembic downgrade 10ba21cede44` (with `DATABASE_URL` set as above). The removed rows
-stay removed.
+stay removed. To undo just the last step, use `alembic downgrade -1`.

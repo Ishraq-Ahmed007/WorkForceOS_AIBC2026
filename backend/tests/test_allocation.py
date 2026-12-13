@@ -14,7 +14,7 @@ from tests.conftest import EMPLOYEE, MANAGER, ORBIT, create_sample_project, ctx_
 
 
 def human(id, name, skills, availability=1.0, capacity=40, open_hours=0.0):
-    return Candidate("human", id, name, {k.lower(): v for k, v in skills.items()}, availability, capacity, open_hours)
+    return Candidate(id, name, {k.lower(): v for k, v in skills.items()}, availability, capacity, open_hours)
 
 
 AUTH = TaskNeed(1, "Implement user authentication", ["Security", "Python"], 10, "high")
@@ -119,14 +119,14 @@ def test_result_is_independent_of_input_order():
     tasks = [AUTH, TaskNeed(2, "Py", ["Python"], 8)]
 
     def summary(results):
-        return [[(s.candidate.type, s.candidate.id, s.score) for s in r.ranked] for r in results]
+        return [[(s.candidate.id, s.score) for s in r.ranked] for r in results]
 
     assert summary(engine.allocate(tasks, people)) == summary(engine.allocate(tasks, list(reversed(people))))
 
 
 def test_engine_inputs_contain_no_review_or_personal_data():
     assert {f.name for f in fields(Candidate)} == {
-        "type", "id", "name", "skills", "availability", "capacity_hours", "open_hours"}
+        "id", "name", "skills", "availability", "capacity_hours", "open_hours"}
 
 
 # -------------------------------------------------------------------- API
@@ -166,7 +166,7 @@ def test_expected_recommendations_on_seeded_team(client):
     assert top("Design user interface") == ["Kwame Mensah", "Marcus Chen"]
     assert top("Write test plan and test cases")[0] == "Ben Oduya"
     docs = tasks["Write user and API documentation"]["proposals"][0]
-    assert docs["candidate_type"] == "human"
+    assert docs["candidate_name"] and "candidate_type" not in docs  # only people are ever suggested
     everyone = {p["candidate_name"] for t in tasks.values() for p in t["proposals"]}
     assert "Olivia Brown" not in everyone  # availability 0
     auth = tasks["Implement user authentication"]["proposals"][0]

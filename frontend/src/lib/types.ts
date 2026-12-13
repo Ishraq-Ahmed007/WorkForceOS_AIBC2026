@@ -225,7 +225,6 @@ export interface ProjectTask {
   priority: string;
   status: string;
   due_date: string | null;
-  assignee_type: "human" | null;
   assignee_id: number | null;
   assignee_name: string | null;
   rework_count: number;
@@ -306,7 +305,6 @@ export interface TaskBoardItem {
   priority: string;
   estimated_hours: number;
   due_date: string | null;
-  assignee_type: "human" | null;
   assignee_id: number | null;
   assignee_name: string | null;
   rework_count: number;
@@ -316,10 +314,9 @@ export interface TaskBoardItem {
 /** A text document saved on a task. It is only ever displayed, never executed. */
 export interface Artifact {
   id: number;
-  kind: "spec" | "test_plan" | "doc" | "note";
+  kind: "note";
   title: string;
   content: string;
-  produced_by_type: "human" | "agent"; // "agent" only on documents from before AI agents were removed
   produced_by_name: string | null;
   created_at: string;
 }
@@ -341,7 +338,6 @@ export interface ScoreBreakdown {
 export interface Proposal {
   id: number;
   rank: number;
-  candidate_type: "human";
   candidate_id: number;
   candidate_name: string;
   score: number;
@@ -357,7 +353,6 @@ export interface TaskProposals {
   estimated_hours: number;
   priority: string;
   status: string;
-  assignee_type: "human" | null;
   assignee_id: number | null;
   eligible_count: number | null;
   excluded: Record<string, number>;

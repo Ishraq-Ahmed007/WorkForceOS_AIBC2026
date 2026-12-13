@@ -348,9 +348,10 @@
         <li>Paid-AI placeholders (Anthropic and OpenAI)</li>
         <li>AI agents and Evaluations pages</li>
         <li>Demo script, rehearsal report and screenshots, agent-safety and evaluation docs</li>
+        <li>Every AI-agent leftover: agent documents, agent audit entries, lessons from agent work, the "person or agent" fields</li>
       </ul></div>
   </div>
-  <div class="note warn"><b>Two judgement calls to confirm.</b> (1) AI agents no longer own tasks. In the proposal, AI helps people: it extracts commitments, drafts from approved notes and writes handover briefs, while a person owns each task. (2) Employee evaluations are removed because the proposal doesn't use them, and rating people is sensitive. Both can be restored from git if you want them back.</div>
+  <div class="note"><b>Confirmed on 13 Dec 2026: AI agents are removed everywhere.</b> In the proposal, AI helps people: it extracts commitments, drafts from approved notes and writes handover briefs, while a person owns each task. Employee evaluations are also removed, because the proposal doesn't use them and rating people is sensitive. Both can be restored from git if ever needed.</div>
   <h3>Tests</h3>
   <p>Tests for removed parts are deleted: agent execution, evaluations, approvals and the planner. Tests for kept parts are updated, and every new feature gets its own tests before it is committed.</p>
 </div>
@@ -448,7 +449,7 @@
     <li>AI content is marked in violet with an "AI" tag. Approved and unapproved items are labelled differently.</li>
     <li>Each AI action counts against the plan's monthly allowance.</li>
   </ul>
-  <h3>Agentic parts</h3>
+  <h3>Assistant and MCP (AI that helps people, never a worker)</h3>
   <p><b>Assistant:</b> understands plain requests, plans the steps, and calls the same tools as the screens (create a request, propose a change, record leave, find a backup, explain a decision). Every change arrives as an action card to confirm.<br>
   <b>MCP server:</b> the same tools for Claude Desktop, Claude Code or any other MCP app. Each person uses their own API token and their own permissions (paid plans).</p>
 </div>
@@ -460,7 +461,7 @@
   <p class="lead">Each milestone ends with its tests passing and a browser check, and is committed locally before the next one starts.</p>
   <table class="road">
     <tr><th>#</th><th>Milestone</th><th>Done when</th></tr>
-    <tr><td>R1</td><td>Clean-up: remove the WorkforceOS parts; projects take manually added tasks until PromiseDesk lands</td><td>All remaining tests pass, and a project can be created, staffed, worked and reviewed in the browser</td></tr>
+    <tr><td>R1 ✓</td><td>Clean-up: remove the WorkforceOS parts; projects take manually added tasks until PromiseDesk lands (done)</td><td>All remaining tests pass, and a project can be created, staffed, worked and reviewed in the browser</td></tr>
     <tr><td>R2</td><td>Design system and new app shell: colours, dark mode, motion, command palette, toasts; existing pages restyled</td><td>Every page uses the new components; animations respect "reduce motion"</td></tr>
     <tr><td>R3</td><td>Clients and PromiseDesk: requests, commitments, feasible dates, client-accepted dates (rules extraction)</td><td>The Thursday message gives two commitments, and the trainer conflict shows Friday</td></tr>
     <tr><td>R4</td><td>Local AI: Ollama provider, embeddings and search index (with your OK to install)</td><td>Extraction and search use Ollama when it's on and fall back cleanly when it's off</td></tr>
@@ -476,7 +477,6 @@
   </table>
   <h3>Open decisions for the owner</h3>
   <ul>
-    <li>Confirm removing AI agents as task owners and employee evaluations (section 7).</li>
     <li>Delete the five old local demo databases (<code>backend/workforceos*.db</code>) or keep them as an archive.</li>
     <li>Bangla in client messages: test how well a small local model reads Bangla before promising it.</li>
     <li>A payment gateway (for example bKash or SSLCommerz) later, once pilot customers renew.</li>

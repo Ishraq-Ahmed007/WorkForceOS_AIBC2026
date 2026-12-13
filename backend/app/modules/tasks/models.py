@@ -19,8 +19,7 @@ class Task(OrgScopedMixin, Base):
     due_date: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="todo")  # todo | in_progress | review | done
     rework_count: Mapped[int] = mapped_column(Integer, default=0)
-    assignee_type: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)  # "human" (people only)
-    assignee_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    assignee_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # an employee; None = unassigned
     completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
@@ -28,8 +27,7 @@ class AssignmentProposal(OrgScopedMixin, Base):
     __tablename__ = "assignment_proposals"
 
     task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id"), index=True)
-    candidate_type: Mapped[str] = mapped_column(String(10))  # "human" (people only)
-    candidate_id: Mapped[int] = mapped_column(Integer)
+    candidate_id: Mapped[int] = mapped_column(Integer)  # an employee
     rank: Mapped[int] = mapped_column(Integer)
     score: Mapped[float] = mapped_column(Float)
     score_breakdown: Mapped[dict] = mapped_column(JSON, default=dict)
@@ -40,14 +38,13 @@ class AssignmentProposal(OrgScopedMixin, Base):
 
 
 class TaskArtifact(OrgScopedMixin, Base):
-    """Text produced for a task (spec, test plan, docs). Never executed."""
+    """Text saved on a task (the completion note written when work is submitted). Never executed."""
 
     __tablename__ = "task_artifacts"
 
     task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id"), index=True)
-    produced_by_type: Mapped[str] = mapped_column(String(10))  # "human"
-    produced_by_id: Mapped[int] = mapped_column(Integer)
-    kind: Mapped[str] = mapped_column(String(20), default="doc")  # spec | test_plan | doc
+    produced_by_id: Mapped[int] = mapped_column(Integer)  # the employee who wrote it
+    kind: Mapped[str] = mapped_column(String(20), default="note")  # note
     content: Mapped[str] = mapped_column(Text)
 
 

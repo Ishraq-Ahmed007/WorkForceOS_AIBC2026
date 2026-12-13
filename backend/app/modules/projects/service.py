@@ -59,7 +59,7 @@ def add_task(db: Session, ctx: RequestContext, project_id: int, body: TaskCreate
     task = Task(org_id=ctx.org_id, project_id=project.id, title=body.title, description=body.description,
                 required_skills=skills, estimated_hours=body.estimated_hours, priority=body.priority,
                 due_date=end_of_day(body.due_date) or project.deadline, status="todo",
-                assignee_type=None, assignee_id=None)
+                assignee_id=None)
     db.add(task)
     db.flush()
     audit.record(db, org_id=ctx.org_id, actor_type="user", actor_id=ctx.user_id, action="task.created",
@@ -105,7 +105,7 @@ def get_project_detail(db: Session, ctx: RequestContext, project_id: int) -> Pro
         tasks=[ProjectTaskOut(
             id=t.id, title=t.title, description=t.description, required_skills=t.required_skills,
             estimated_hours=t.estimated_hours, priority=t.priority, status=t.status, due_date=t.due_date,
-            assignee_type=t.assignee_type, assignee_id=t.assignee_id,
+            assignee_id=t.assignee_id,
             assignee_name=people.get(t.assignee_id) if t.assignee_id else None,
             rework_count=t.rework_count, completed_at=t.completed_at,
             **work[t.id],

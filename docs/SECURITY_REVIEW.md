@@ -15,7 +15,7 @@ This section replaces the parts of the historical review below that no longer ap
 | Privacy | Review ratings and comments are visible only to reviewers and the person concerned; lessons never contain names, ratings or review comments |
 | Known limits | No Content-Security-Policy yet; API docs at `/docs` while the server runs; lesson redaction is pattern-based; SQLite suits one machine |
 
-Backend tests: 161, all passing (`backend/tests`).
+Backend tests: 162, all passing (`backend/tests`).
 
 ---
 

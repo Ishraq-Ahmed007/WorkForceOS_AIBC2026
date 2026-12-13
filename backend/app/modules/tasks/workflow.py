@@ -125,7 +125,7 @@ def assign_task(db: Session, ctx: RequestContext, task_id: int, body: AssignBody
     result = db.execute(
         update(Task)
         .where(Task.id == task.id, Task.org_id == ctx.org_id, Task.assignee_id.is_(None), Task.status == "todo")
-        .values(assignee_type="human", assignee_id=person.id)
+        .values(assignee_id=person.id)
         .execution_options(synchronize_session=False)
     )
     if result.rowcount != 1:
@@ -137,7 +137,7 @@ def assign_task(db: Session, ctx: RequestContext, task_id: int, body: AssignBody
     proposals = list(db.scalars(scoped_select(AssignmentProposal, ctx).where(
         AssignmentProposal.task_id == task.id, AssignmentProposal.status == "proposed")
         .order_by(AssignmentProposal.rank)))
-    chosen = next((p for p in proposals if p.candidate_type == "human" and p.candidate_id == person.id), None)
+    chosen = next((p for p in proposals if p.candidate_id == person.id), None)
     for p in proposals:
         if p is chosen:
             p.status = "approved"
@@ -179,7 +179,7 @@ def submit_task(db: Session, ctx: RequestContext, task_id: int, body: SubmitBody
             writer = db.get(User, ctx.user_id)
             assignee = db.scalar(scoped_select(Employee, ctx).where(Employee.id == task.assignee_id))
             note = f"Recorded by {writer.name} on behalf of {assignee.name if assignee else 'the assignee'}.\n\n{note}"
-        db.add(TaskArtifact(org_id=ctx.org_id, task_id=task.id, produced_by_type="human",
+        db.add(TaskArtifact(org_id=ctx.org_id, task_id=task.id,
                             produced_by_id=task.assignee_id, kind="note", content=note))
     audit.record(db, org_id=ctx.org_id, actor_type="user", actor_id=ctx.user_id, action="task.submitted",
                  entity_type="task", entity_id=task.id, details={"has_note": bool(note), **_behalf(ctx, task)})

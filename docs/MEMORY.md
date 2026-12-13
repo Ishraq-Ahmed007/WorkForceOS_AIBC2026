@@ -21,8 +21,8 @@ Lessons are visible to **everyone in the workspace**, so they only hold shareabl
 | Included | Never included |
 |---|---|
 | Project title, the first line of its description, task title, required skills | Ratings or scores of a person |
-| What was delivered (document titles and their section headings) | Review comments (they are private) |
-| An optional **"Lesson learned"** written by the accepting reviewer | People's names; the text of completion notes |
+| An optional **"Lesson learned"** written by the accepting reviewer | Review comments (they are private) |
+| | People's names; the text of completion notes |
 | | API keys, passwords, tokens, emails, phone numbers |
 
 Before anything is stored, a filter replaces API keys (`sk-…`, `ghp_…`, `AKIA…`), values after

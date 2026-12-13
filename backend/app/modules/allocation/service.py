@@ -11,7 +11,7 @@ Rules:
 from typing import Optional
 
 from pydantic import BaseModel
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from app.core.scoping import get_scoped_or_404, scoped_select
@@ -20,7 +20,7 @@ from app.modules.allocation import engine
 from app.modules.audit import service as audit
 from app.modules.audit.models import AuditLog
 from app.modules.employees.models import Employee
-from app.modules.employees.service import OPEN_STATUSES, skills_by_employee
+from app.modules.employees.service import open_hours_by_employee, skills_by_employee
 from app.modules.projects.models import Project
 from app.modules.tasks.models import AssignmentProposal, Task
 
@@ -33,25 +33,16 @@ class AllocationNotAllowed(RuntimeError):
 
 
 # ---------------------------------------------------------------- loading
-def _open_hours(db: Session, org_id: int) -> dict[int, float]:
-    rows = db.execute(
-        select(Task.assignee_id, func.sum(Task.estimated_hours))
-        .where(Task.org_id == org_id, Task.assignee_type == "human", Task.status.in_(OPEN_STATUSES))
-        .group_by(Task.assignee_id)
-    ).all()
-    return {i: float(h or 0) for i, h in rows}
-
-
 def load_candidates(db: Session, ctx: RequestContext) -> list[engine.Candidate]:
     """The people of the caller's workspace, with only the fields the engine may use."""
     skills = skills_by_employee(db, ctx.org_id)
-    human_hours = _open_hours(db, ctx.org_id)
+    open_hours = open_hours_by_employee(db, ctx.org_id)
     return [
         engine.Candidate(
-            type="human", id=e.id, name=e.name,
+            id=e.id, name=e.name,
             skills={s.name.lower(): s.level for s in skills.get(e.id, [])},
             availability=e.availability, capacity_hours=float(e.weekly_capacity_hours),
-            open_hours=human_hours.get(e.id, 0.0),
+            open_hours=open_hours.get(e.id, 0.0),
         )
         for e in db.scalars(scoped_select(Employee, ctx))
     ]
@@ -88,9 +79,8 @@ def run_allocation(db: Session, ctx: RequestContext, project: Project) -> list[e
     for r in results:
         for rank, s in enumerate(r.ranked, start=1):
             db.add(AssignmentProposal(
-                org_id=ctx.org_id, task_id=r.task.id, candidate_type=s.candidate.type,
-                candidate_id=s.candidate.id, rank=rank, score=s.score,
-                score_breakdown=s.breakdown, explanation=s.explanation, status="proposed",
+                org_id=ctx.org_id, task_id=r.task.id, candidate_id=s.candidate.id, rank=rank,
+                score=s.score, score_breakdown=s.breakdown, explanation=s.explanation, status="proposed",
             ))
 
     audit.record(
@@ -103,7 +93,7 @@ def run_allocation(db: Session, ctx: RequestContext, project: Project) -> list[e
                 str(r.task.id): {
                     "eligible": r.eligible_count,
                     "excluded": r.excluded,
-                    "top": [[s.candidate.type, s.candidate.id, s.score] for s in r.ranked],
+                    "top": [[s.candidate.id, s.score] for s in r.ranked],
                 }
                 for r in results
             },
@@ -117,7 +107,6 @@ def run_allocation(db: Session, ctx: RequestContext, project: Project) -> list[e
 class ProposalOut(BaseModel):
     id: int
     rank: int
-    candidate_type: str
     candidate_id: int
     candidate_name: str
     score: float
@@ -133,7 +122,6 @@ class TaskProposalsOut(BaseModel):
     estimated_hours: float
     priority: str
     status: str
-    assignee_type: Optional[str]
     assignee_id: Optional[int]
     eligible_count: Optional[int]
     excluded: dict[str, int]
@@ -149,8 +137,8 @@ class ProjectProposalsOut(BaseModel):
     tasks: list[TaskProposalsOut]
 
 
-def _candidate_names(db: Session, ctx: RequestContext) -> dict[tuple[str, int], str]:
-    return {("human", e.id): e.name for e in db.scalars(scoped_select(Employee, ctx))}
+def _candidate_names(db: Session, ctx: RequestContext) -> dict[int, str]:
+    return {e.id: e.name for e in db.scalars(scoped_select(Employee, ctx))}
 
 
 def get_project_proposals(db: Session, ctx: RequestContext, project_id: int) -> ProjectProposalsOut:
@@ -179,13 +167,13 @@ def get_project_proposals(db: Session, ctx: RequestContext, project_id: int) -> 
         props = by_task.get(t.id, [])
         out.append(TaskProposalsOut(
             task_id=t.id, title=t.title, required_skills=t.required_skills, estimated_hours=t.estimated_hours,
-            priority=t.priority, status=t.status, assignee_type=t.assignee_type, assignee_id=t.assignee_id,
+            priority=t.priority, status=t.status, assignee_id=t.assignee_id,
             eligible_count=info["eligible"] if info else None,
             excluded=info["excluded"] if info else {},
             needs_manual_assignment=bool(info) and info["eligible"] == 0,
             proposals=[ProposalOut(
-                id=p.id, rank=p.rank, candidate_type=p.candidate_type, candidate_id=p.candidate_id,
-                candidate_name=names.get((p.candidate_type, p.candidate_id), "Unknown"),
+                id=p.id, rank=p.rank, candidate_id=p.candidate_id,
+                candidate_name=names.get(p.candidate_id, "Unknown"),
                 score=p.score, breakdown=p.score_breakdown, explanation=p.explanation, status=p.status,
             ) for p in props],
         ))

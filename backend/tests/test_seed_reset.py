@@ -1,4 +1,5 @@
 """Seed, reset safety, database-path and migration tests (temporary databases only)."""
+import json
 import os
 import subprocess
 import sys
@@ -92,6 +93,67 @@ def test_slug_backfill_for_previously_seeded_db(db_url):
         slugs = dict(conn.execute(text("SELECT name, slug FROM organizations")).all())
     engine.dispose()
     assert slugs == {"Nova Software Inc.": NOVA_SLUG, "Orbit Fintech Ltd.": ORBIT_SLUG, "Someone Else Ltd.": None}
+
+
+def test_migration_removes_remaining_agent_traces(db_url):
+    """6636efff6c52 deletes what AI agents left behind and keeps everything people did."""
+    cfg = alembic_config(db_url)
+    command.upgrade(cfg, "2a88c9ab2354")
+    engine = make_engine(db_url)
+    now = "CURRENT_TIMESTAMP"
+    with engine.begin() as conn:
+        for sql in (
+            f"INSERT INTO organizations (id, name, industry_package, created_at) VALUES (1, 'Org', 'x', {now})",
+            f"INSERT INTO projects (id, org_id, title, status, created_at) VALUES (1, 1, 'P', 'active', {now})",
+            "INSERT INTO tasks (id, org_id, project_id, title, description, required_skills, estimated_hours, priority,"
+            f" status, rework_count, assignee_type, assignee_id, created_at)"
+            f" VALUES (1, 1, 1, 'T', '', '[]', 4, 'medium', 'review', 0, 'human', 7, {now})",
+            "INSERT INTO assignment_proposals (org_id, task_id, candidate_type, candidate_id, rank, score,"
+            f" score_breakdown, explanation, status, created_at) VALUES (1, 1, 'human', 7, 1, 0.9, '{{}}', '', 'approved', {now})",
+        ):
+            conn.execute(text(sql))
+        for who, content in (("human", "A person's note"), ("agent", "An AI agent's spec")):
+            conn.execute(text("INSERT INTO task_artifacts (org_id, task_id, produced_by_type, produced_by_id, kind, content,"
+                              f" created_at) VALUES (1, 1, :who, 7, 'doc', :content, {now})"), {"who": who, "content": content})
+        for actor, action, details in (
+            ("user", "project.created", "{}"),
+            ("agent", "agent.run_finished", "{}"),
+            ("user", "agent.run_started", "{}"),
+            ("user", "task.assigned", '{"assignee_type": "agent", "assignee_id": 2}'),
+            ("user", "task.assigned", '{"assignee_type": "human", "assignee_id": 7}'),
+        ):
+            conn.execute(text("INSERT INTO audit_logs (org_id, actor_type, action, entity_type, details, created_at)"
+                              f" VALUES (1, :actor, :action, 'task', :details, {now})"),
+                         {"actor": actor, "action": action, "details": details})
+        for title, done_by in (("From an agent", "an AI agent"), ("From a person", "a team member")):
+            conn.execute(text(f"INSERT INTO memory_items (org_id, kind, title, content, created_at) VALUES"
+                              f" (1, 'lesson', :title, :content, {now})"),
+                         {"title": title, "content": f"# T\n- **Done by:** {done_by} (accepted by a manager)"})
+
+    def rows(sql):
+        with engine.connect() as conn:
+            return conn.execute(text(sql)).all()
+
+    def columns(table):
+        return {r[1] for r in rows(f"PRAGMA table_info({table})")}
+
+    command.upgrade(cfg, "head")
+    assert rows("SELECT content FROM task_artifacts") == [("A person's note",)]
+    assert [(a, json.loads(d)) for a, d in rows("SELECT action, details FROM audit_logs ORDER BY id")] == [
+        ("project.created", {}), ("task.assigned", {"assignee_type": "human", "assignee_id": 7})]
+    assert rows("SELECT title FROM memory_items") == [("From a person",)]
+    assert rows("SELECT assignee_id, status FROM tasks") == [(7, "review")]
+    assert rows("SELECT candidate_id, status FROM assignment_proposals") == [(7, "approved")]
+    assert "assignee_type" not in columns("tasks")
+    assert "candidate_type" not in columns("assignment_proposals")
+    assert "produced_by_type" not in columns("task_artifacts")
+
+    command.downgrade(cfg, "2a88c9ab2354")  # columns come back, every row marked as a person's
+    assert rows("SELECT assignee_type FROM tasks") == [("human",)]
+    assert rows("SELECT candidate_type FROM assignment_proposals") == [("human",)]
+    assert rows("SELECT produced_by_type FROM task_artifacts") == [("human",)]
+    command.upgrade(cfg, "head")
+    engine.dispose()
 
 
 # ------------------------------------------------------------------ seeding

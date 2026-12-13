@@ -14,7 +14,6 @@ export interface ActionableTask {
   id: number;
   title: string;
   status: string;
-  assignee_type: "human" | null;
   assignee_id: number | null;
   assignee_name: string | null;
 }

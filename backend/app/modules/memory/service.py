@@ -21,11 +21,11 @@ from app.core.scoping import scoped_select
 from app.core import permissions as P
 from app.deps import RequestContext
 from app.modules.audit import service as audit
-from app.modules.memory.lessons import DeliveredDoc, LessonInputs, build_lesson, takeaways
+from app.modules.memory.lessons import LessonInputs, build_lesson, takeaways
 from app.modules.memory.models import MemoryItem
 from app.modules.memory.search import DEFAULT_SEARCH, MemoryFilters, MemorySearch, SearchHit
 from app.modules.projects.models import Project
-from app.modules.tasks.models import Task, TaskArtifact
+from app.modules.tasks.models import Task
 
 LESSON_KIND = "lesson"
 SOURCE_TASK = "task"
@@ -77,14 +77,10 @@ def find_lesson(db: Session, org_id: int, task_id: int) -> Optional[MemoryItem]:
 
 def _inputs(db: Session, task: Task, manager_lesson: str) -> LessonInputs:
     project = db.scalar(select(Project).where(Project.id == task.project_id, Project.org_id == task.org_id))
-    docs = db.scalars(select(TaskArtifact).where(TaskArtifact.org_id == task.org_id, TaskArtifact.task_id == task.id)
-                      .order_by(TaskArtifact.id)).all()
-    from app.modules.tasks.service import artifact_title  # local import: tasks.service imports this package
     return LessonInputs(
         project_title=project.title if project else "",
         project_description=project.description if project else "",
         task_title=task.title, required_skills=list(task.required_skills or []),
-        documents=[DeliveredDoc(title=artifact_title(d.kind, d.content), kind=d.kind, content=d.content) for d in docs],
         manager_lesson=manager_lesson or "")
 
 

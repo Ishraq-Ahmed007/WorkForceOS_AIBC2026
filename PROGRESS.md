@@ -14,7 +14,7 @@ in **[docs/AgentAxis_AI_Structure.pdf](docs/AgentAxis_AI_Structure.pdf)** (sourc
 |---|---|
 | P1/P2 backend: accounts, sessions, workspaces, invite keys, roles and permissions, plans, licence codes (`8bcfc96`) | ✅ Done |
 | P4 frontend: log in, sign up, welcome (join or create), account, Settings (workspace, members and invites, roles, plan), workspace switcher, permission-based pages (`143d5a2`) | ✅ Done, browser-tested |
-| R1 clean-up: remove the WorkforceOS parts that don't fit the proposal; projects take tasks added by hand until PromiseDesk lands (`ebb0111`) | ✅ Done, browser-tested |
+| R1 clean-up: remove the WorkforceOS parts that don't fit the proposal; projects take tasks added by hand until PromiseDesk lands (`ebb0111`), then every AI-agent leftover | ✅ Done, browser-tested; `agentaxis.db` upgraded |
 | R2 frontend redesign: design system, motion and page transitions, command palette, dark mode, toasts | ⏳ Next |
 | R3 onward (PromiseDesk, ChangeRelay, Handover AI, Data section, local Ollama + RAG, assistant chat): see the structure PDF | ⏳ Planned |
 
@@ -42,8 +42,7 @@ agents and evaluations routes.
 **Database:** new migration `2a88c9ab2354` (after `10ba21cede44`). It moves any task owned by an AI agent back to
 "unassigned", deletes agent suggestions, drops the agent, agent-run, approval and evaluation tables, renames a
 project's `goal_text` to `description`, drops `pipeline_stage`, and removes the "evaluations.manage" permission from
-roles. It was tested on copies (upgrade, `alembic check`, downgrade, upgrade again). **`backend/agentaxis.db` is not
-migrated yet:** it holds 4 starter AI-agent rows that the upgrade would delete, so it waits for the owner's approval.
+roles. It was tested on copies (upgrade, `alembic check`, downgrade, upgrade again).
 
 **Checks:**
 - 161 backend tests pass (was 239: the agent, approval, evaluation and planner tests went with their code). No warnings.
@@ -52,6 +51,26 @@ migrated yet:** it holds 4 starter AI-agent rows that the upgrade would delete, 
   queue, creating a project, adding two tasks with suggestions, assigning the best fit, assigning someone else as an
   override, the person starting and submitting, an Employee's limits, the reviewer accepting with a lesson, the task
   board, memory search, the removed pages gone from the menu and `/agents` answering 404. No browser or server errors.
+
+**Follow-up the same day: AI agents removed from everywhere** (the owner: "those agents should be deleted from
+everywhere"):
+- New migration `6636efff6c52` deletes what agents left behind (documents written by agents, audit entries made by
+  agents, about agent runs or assigning a task to an agent, lessons learned from agent work) and drops the columns
+  that said "person or AI agent" (`tasks.assignee_type`, `assignment_proposals.candidate_type`,
+  `task_artifacts.produced_by_type`). The API no longer returns those fields. Covered by a new migration test.
+- The matching engine's candidates have no "type" any more (only people exist).
+- Lessons no longer have the "What was delivered" and "Feedback" sections (they only ever held agents' documents and
+  feedback), and task documents have one kind, the completion note (the agents' spec / test plan kinds are gone).
+- The structure PDF now records the owner's confirmation (section 7) and marks R1 done.
+- **`backend/agentaxis.db` was upgraded to `6636efff6c52` with the owner's approval** (backup first:
+  `backend/agentaxis.backup-before-r1.db`, made with SQLite's backup API, same rows, integrity ok; rehearsed on a copy
+  with upgrade, `alembic check`, downgrade and upgrade). The 4 starter AI agents are gone; the account, workspace,
+  roles, skills and departments are unchanged, and no stored text mentions an agent any more. (The `user_agent`
+  column of login sessions is the browser's name, not an AI agent.) The backend was running during the upgrade (it
+  is the owner's process, not stopped); it must be restarted to use the new code.
+- Checks: 162 backend tests pass; frontend lint, TypeScript check and production build pass. The browser checks were
+  not re-run for this follow-up: the frontend only lost three unused type fields (the TypeScript check confirms
+  nothing used them).
 
 ### Earlier: AgentAxis P1/P2 and P4
 - P4 was tested in real Chrome (headless, scripted) against a throwaway database: 26 checks covering sign-up, creating a
@@ -552,8 +571,8 @@ migrated yet:** it holds 4 starter AI-agent rows that the upgrade would delete, 
   - **Fixed:** a SQLAlchemy deprecation warning (`.tuples()`) in the workspace code.
   - The Next.js production build bakes the backend address (`API_URL`) into its routes. A build made for a test port
     keeps calling that port, so rebuild with the default after testing on another port (done after the R1 checks).
-  - The owner's running backend (started without `--reload`) still runs the pre-R1 code until it is restarted, and
-    then needs `alembic upgrade head` on `agentaxis.db` (owner approval: it deletes the 4 starter AI-agent rows).
+  - The owner's running backend (started without `--reload`) keeps running the pre-R1 code until it is restarted.
+    `agentaxis.db` is already upgraded, so until that restart the old code answers with errors.
   - The backend still doesn't check the database's migration revision at startup.
 - Notes from AgentAxis P4 (2026-12-13):
   - **Fixed:** after logging in from `/login?next=/tasks` the app went to Home, because the page gate redirected a
@@ -642,7 +661,6 @@ migrated yet:** it holds 4 starter AI-agent rows that the upgrade would delete, 
    command palette, dark mode, toasts. Only free libraries.
 2. R3 onward in the order of [docs/AgentAxis_AI_Structure.pdf](docs/AgentAxis_AI_Structure.pdf).
 3. Owner decisions waiting:
-   - migrate `backend/agentaxis.db` to `2a88c9ab2354` (deletes its 4 starter AI-agent rows; back up first);
    - delete the old `workforceos.db`, `workforceos.browser-test.db` and `workforceos.browser-test.before-rehearsal.db`;
    - installing Ollama and its models (asked before it happens).
 4. Code hardening (needs a separate go-ahead): make `/api/health` and startup report a database at the wrong
@@ -662,7 +680,7 @@ cd backend
 cd frontend
 npm run dev                                           # terminal 2, then open http://localhost:3000
 ```
-After pulling R1 (`2a88c9ab2354`), back up `agentaxis.db` before running `alembic upgrade head`; see
+After pulling new migrations, back up `agentaxis.db` before running `alembic upgrade head`; see
 [docs/MIGRATIONS.md](docs/MIGRATIONS.md).
 Open the app, **create an account**, then create a workspace. To add the two sample workspaces (Nova Software with
 `elena@nova-software.example` and `aisha@nova-software.example`, Orbit with `orbit@orbit-fintech.example`), run
@@ -743,3 +761,4 @@ No database exists yet, so the README setup creates a new one: see the
 - `8bcfc96` feat: real accounts, workspaces, invite keys, roles and plans (AgentAxis P1/P2 backend)
 - `143d5a2` feat: accounts and workspace screens: log in, sign up, invites, roles, plan (AgentAxis P4)
 - `ebb0111` refactor: clean up to the proposal's idea: remove AI agents, approvals, evaluations and the planner (AgentAxis R1)
+- refactor: remove every remaining trace of AI agents (AgentAxis R1 follow-up)

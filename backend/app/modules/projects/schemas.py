@@ -62,7 +62,6 @@ class ProjectTaskOut(BaseModel):
     priority: str
     status: str
     due_date: Optional[datetime]
-    assignee_type: Optional[str]
     assignee_id: Optional[int]
     assignee_name: Optional[str]
     rework_count: int = 0

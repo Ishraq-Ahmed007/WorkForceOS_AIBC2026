@@ -195,8 +195,8 @@ def test_assignee_starts_and_submits_their_own_task(client, session_factory, app
 
     task = task_view(client, approved.id, BACKEND)
     [note] = task["artifacts"]
-    assert (note["kind"], note["title"], note["produced_by_type"], note["produced_by_name"]) == (
-        "note", "Completion note", "human", "Aisha Okonkwo")
+    assert (note["kind"], note["title"], note["produced_by_name"]) == ("note", "Completion note", "Aisha Okonkwo")
+    assert "produced_by_type" not in note
     assert note["content"] == "Endpoints implemented and unit tested."  # written by the assignee: no "on behalf" line
 
     with session_factory() as db:
@@ -432,7 +432,8 @@ def test_task_board_lists_tasks_and_filters_my_tasks(client, approved):
     first = everything[0]
     assert first["project_id"] == approved.id  # newest project first
     backend = next(t for t in everything if t["title"] == BACKEND)
-    assert (backend["assignee_name"], backend["assignee_type"], backend["status"]) == ("Aisha Okonkwo", "human", "todo")
+    assert (backend["assignee_name"], backend["status"]) == ("Aisha Okonkwo", "todo")
+    assert "assignee_type" not in backend
 
     mine = client.get("/api/tasks", headers=EMPLOYEE, params={"mine": "true"}).json()
     assert [t["title"] for t in mine] == [BACKEND]  # Aisha's only task

@@ -14,8 +14,7 @@ from app.modules.orgs.models import User
 from app.modules.projects.models import Project
 from app.modules.tasks.models import Task, TaskArtifact, TaskReview
 
-KIND_LABELS = {"spec": "Technical specification", "test_plan": "Test plan", "doc": "Document",
-               "note": "Completion note"}
+KIND_LABELS = {"note": "Completion note"}
 
 
 class ReviewOut(BaseModel):
@@ -40,7 +39,6 @@ class TaskBoardItem(BaseModel):
     priority: str
     estimated_hours: float
     due_date: Optional[datetime]
-    assignee_type: Optional[str]
     assignee_id: Optional[int]
     assignee_name: Optional[str]
     rework_count: int
@@ -52,7 +50,6 @@ class ArtifactOut(BaseModel):
     kind: str
     title: str
     content: str  # plain text / Markdown. Never executed.
-    produced_by_type: str
     produced_by_name: Optional[str]
     created_at: datetime
 
@@ -86,8 +83,7 @@ def work_by_task(db: Session, ctx: RequestContext, task_ids: list[int]) -> dict[
                         .order_by(TaskArtifact.id.desc())):
         work[a.task_id]["artifacts"].append(ArtifactOut(
             id=a.id, kind=a.kind, title=artifact_title(a.kind, a.content), content=a.content,
-            produced_by_type=a.produced_by_type,
-            produced_by_name=employees.get(a.produced_by_id) if a.produced_by_type == "human" else None,
+            produced_by_name=employees.get(a.produced_by_id),
             created_at=a.created_at))
     return work
 
@@ -108,7 +104,7 @@ def list_tasks(db: Session, ctx: RequestContext, mine: bool = False) -> list[Tas
             id=t.id, title=t.title, project_id=t.project_id,
             project_title=project.title if project else "",
             status=t.status, priority=t.priority, estimated_hours=t.estimated_hours, due_date=t.due_date,
-            assignee_type=t.assignee_type, assignee_id=t.assignee_id,
+            assignee_id=t.assignee_id,
             assignee_name=employees.get(t.assignee_id) if t.assignee_id else None,
             rework_count=t.rework_count, completed_at=t.completed_at))
     return items

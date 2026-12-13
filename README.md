@@ -125,7 +125,7 @@ edit the copy (it is git-ignored). If the server runs somewhere other than `http
 
 ```powershell
 cd backend
-.venv\Scripts\python -m pytest -q        # 161 tests, about 2 minutes; temporary databases, no network
+.venv\Scripts\python -m pytest -q        # 162 tests, about 2 minutes; temporary databases, no network
 ```
 
 ```powershell

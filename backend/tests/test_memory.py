@@ -17,7 +17,7 @@ from app.db import make_engine
 from app.deps import RequestContext
 from app.modules.audit.models import AuditLog
 from app.modules.memory import service as memory_service
-from app.modules.memory.lessons import DEMO_NOTICE, DeliveredDoc, LessonInputs, build_lesson, takeaways
+from app.modules.memory.lessons import DEMO_NOTICE, LessonInputs, build_lesson, takeaways
 from app.modules.memory.models import MemoryItem
 from app.modules.memory.redaction import REDACTED, redact
 from app.modules.memory.search import KeywordMemorySearch, MemoryFilters, query_terms
@@ -79,18 +79,14 @@ def test_lesson_contains_shareable_facts_only():
     built = build_lesson(LessonInputs(
         project_title="Partner API Launch", project_description="Launch a partner API.\nSecond line is left out.",
         task_title="Write test plan", required_skills=["Testing/QA"],
-        documents=[DeliveredDoc("Test plan: Write test plan", "test_plan", "# T\n## Scope\nx\n## Exit criteria\ny"),
-                   DeliveredDoc("Completion note", "note", "Recorded by Elena Petrova on behalf of Mei Lin.\n\nDone.")],
         manager_lesson="Write load-test scenarios before the API is frozen."))
     c = built.content
     assert c.startswith("# Lesson: Write test plan") and DEMO_NOTICE in c
     assert "Partner API Launch" in c and "Testing/QA" in c and "a team member" in c
     assert "- **About the project:** Launch a partner API." in c and "Second line" not in c
-    assert "- Test plan: Write test plan (sections: Scope, Exit criteria)" in c
     assert "Write load-test scenarios before the API is frozen." in c
-    assert "Elena" not in c and "Mei" not in c and "Completion note" not in c  # notes and names are not copied
-    assert takeaways(c) == ["Write load-test scenarios before the API is frozen.",
-                            "Test plan: Write test plan (sections: Scope, Exit criteria)"]
+    assert "## What was delivered" not in c and "agent" not in c.lower()  # only what people did
+    assert takeaways(c) == ["Write load-test scenarios before the API is frozen."]
 
 
 def test_redaction_removes_secrets_and_contact_details():

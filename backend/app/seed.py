@@ -124,7 +124,7 @@ def seed_demo_org(db: Session, package_name: str = "software_company", password:
                 org_id=org.id, project_id=project.id, title=t.title,
                 required_skills=t.required_skills, estimated_hours=t.estimated_hours,
                 priority=t.priority, status=t.status,
-                assignee_type="human", assignee_id=employees[t.assignee].id,
+                assignee_id=employees[t.assignee].id,
                 due_date=now + timedelta(days=7),
                 completed_at=now if t.status == "done" else None,
             ))

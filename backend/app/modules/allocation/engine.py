@@ -46,7 +46,6 @@ FAIRNESS
    Ratings of people and personal attributes are never inputs.
 """
 from dataclasses import dataclass, field, replace
-from typing import Literal
 
 WEIGHTS = {"skill_match": 0.55, "capacity_after": 0.25, "availability": 0.20}
 MAX_SKILL_LEVEL = 5
@@ -54,14 +53,10 @@ TOP_N = 3
 METHOD = "deterministic_scoring_v1"
 PRIORITY_ORDER = {"high": 0, "medium": 1, "low": 2}
 
-CandidateType = Literal["human"]  # stored on suggestions; only people are matched
-
-
 @dataclass(frozen=True)
 class Candidate:
     """Everything the engine is allowed to know about a person. Nothing else."""
 
-    type: CandidateType
     id: int
     name: str
     skills: dict[str, int]  # lowercase skill name -> level 1..5
@@ -167,7 +162,7 @@ def explain(s: Scored, rank: int, best_score: float) -> str:
 # -------------------------------------------------------------- allocation
 def allocate(tasks: list[TaskNeed], candidates: list[Candidate], top_n: int = TOP_N) -> list[TaskAllocation]:
     """Rank candidates for every task, balancing tentative workload across the run."""
-    pool = {(c.type, c.id): c for c in sorted(candidates, key=lambda c: (c.type, c.id))}
+    pool = {c.id: c for c in sorted(candidates, key=lambda c: c.id)}
     ordered = sorted(enumerate(tasks), key=lambda it: (PRIORITY_ORDER.get(it[1].priority, 1), it[0]))
     results: dict[int, TaskAllocation] = {}
 
@@ -186,7 +181,7 @@ def allocate(tasks: list[TaskNeed], candidates: list[Candidate], top_n: int = TO
             s.explanation = explain(s, rank, top[0].score)
         if top:  # balancing: the recommended candidate tentatively takes on this work
             best = top[0].candidate
-            pool[(best.type, best.id)] = replace(best, open_hours=best.open_hours + task.estimated_hours)
+            pool[best.id] = replace(best, open_hours=best.open_hours + task.estimated_hours)
         results[task.id] = TaskAllocation(task=task, ranked=top, eligible_count=len(scored),
                                           excluded=dict(sorted(excluded.items())))
 
