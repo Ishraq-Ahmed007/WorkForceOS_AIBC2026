@@ -1,23 +1,25 @@
 "use client";
 
 // Organizational memory: lessons from accepted work, searchable by everyone in
-// the workspace. Members with memory.manage can archive a lesson.
+// the workspace. Members with memory.manage can archive a lesson (and undo it).
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 
+import { ArchiveIcon, ChevronDownIcon, MemoryIcon, SearchIcon, UndoIcon } from "@/components/icons";
 import { useSession } from "@/components/session-provider";
-import { Badge, Button, EmptyState, ErrorState, LoadingState, PageHeader, cx } from "@/components/ui";
+import { useToast } from "@/components/toaster";
+import { Badge, Button, Card, EmptyState, ErrorState, LoadingState, Page, PageHeader, controlClass, cx } from "@/components/ui";
 import { ApiError, apiPost } from "@/lib/api";
-import { apiDate } from "@/lib/dates";
+import { apiDate, timeAgo } from "@/lib/dates";
 import type { EmployeeSummary, MemorySearchResult, ProjectSummary } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
 
 // useSearchParams() needs a Suspense boundary in this Next.js version.
 export default function MemoryPage() {
   return (
-    <Suspense fallback={<LoadingState />}>
+    <Suspense fallback={<Page><LoadingState /></Page>}>
       <MemoryContent />
     </Suspense>
   );
@@ -36,12 +38,12 @@ const EMPTY: Filters = { q: "", project: "", skill: "", from: "", to: "", archiv
 
 function MemoryContent() {
   const { me, can } = useSession();
+  const toast = useToast();
   const isManager = can("memory.manage");
   const highlight = Number(useSearchParams().get("lesson")) || null;
   const [draft, setDraft] = useState("");
   const [filters, setFilters] = useState<Filters>(EMPTY);
   const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
 
   const path = useMemo(() => {
     const p = new URLSearchParams();
@@ -64,29 +66,35 @@ function MemoryContent() {
   );
 
   useEffect(() => {
-    if (highlight && memory.data) document.getElementById(`lesson-${highlight}`)?.scrollIntoView({ block: "center" });
+    if (highlight && memory.data) document.getElementById(`lesson-${highlight}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [highlight, memory.data]);
 
   const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
   const active = filters.q || filters.project || filters.skill || filters.from || filters.to || filters.archived;
 
-  async function toggleArchive(id: number, archived: boolean, reason: string) {
+  async function setArchived(id: number, title: string, archive: boolean, reason: string, undoable = true) {
     if (busy) return;
     setBusy(true);
-    setActionError(null);
     try {
-      await apiPost(`/api/memory/${id}/${archived ? "restore" : "archive"}`, { reason });
+      await apiPost(`/api/memory/${id}/${archive ? "archive" : "restore"}`, { reason });
+      toast({
+        title: archive ? "Lesson archived" : "Lesson restored",
+        description: archive ? `“${title}” is hidden from search.` : `“${title}” is searchable again.`,
+        tone: archive ? "info" : "ok",
+        action: undoable
+          ? { label: "Undo", onClick: () => setArchived(id, title, !archive, `Undone right after ${archive ? "archiving" : "restoring"}`, false) }
+          : undefined,
+      });
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : String(err));
+      toast({ tone: "bad", title: "That didn't work", description: err instanceof ApiError ? err.message : String(err) });
     } finally {
       setBusy(false);
       memory.reload();
     }
   }
 
-  const input = "rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm";
   return (
-    <>
+    <Page>
       <PageHeader
         title="Organizational memory"
         subtitle="Lessons saved from accepted work. Everyone in the workspace can search them before starting similar work."
@@ -97,44 +105,48 @@ function MemoryContent() {
           e.preventDefault();
           set({ q: draft.trim() });
         }}
-        className="mb-4 space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+        className="mb-5 rounded-2xl border border-line bg-surface p-4 shadow-card"
         role="search"
       >
         <div className="flex flex-wrap gap-2">
-          <input
-            type="search"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder="Search lessons, e.g. test plan load scenarios"
-            aria-label="Search lessons"
-            className={cx(input, "min-w-0 flex-1 basis-64 px-3")}
-          />
-          <Button type="submit">Search</Button>
+          <div className="relative min-w-0 flex-1 basis-64">
+            <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-3" />
+            <input
+              type="search"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder="Search lessons, e.g. test plan load scenarios"
+              aria-label="Search lessons"
+              className={cx(controlClass, "h-10 w-full pl-9")}
+            />
+          </div>
+          <Button type="submit" className="h-10">Search</Button>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <select value={filters.project} onChange={(e) => set({ project: e.target.value })} aria-label="Filter by project" className={input}>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <select value={filters.project} onChange={(e) => set({ project: e.target.value })} aria-label="Filter by project" className={controlClass}>
             <option value="">All projects</option>
             {projects.data?.map((p) => (
               <option key={p.id} value={p.id}>{p.title}</option>
             ))}
           </select>
-          <select value={filters.skill} onChange={(e) => set({ skill: e.target.value })} aria-label="Filter by skill" className={input}>
+          <select value={filters.skill} onChange={(e) => set({ skill: e.target.value })} aria-label="Filter by skill" className={controlClass}>
             <option value="">All skills</option>
             {skills.map((s) => (
               <option key={s} value={s}>{s}</option>
             ))}
           </select>
-          <label className="flex items-center gap-1 text-xs text-slate-600">
+          <label className="flex items-center gap-1.5 text-xs text-fg-3">
             From
-            <input type="date" value={filters.from} onChange={(e) => set({ from: e.target.value })} aria-label="Created from" className={input} />
+            <input type="date" value={filters.from} onChange={(e) => set({ from: e.target.value })} aria-label="Created from" className={controlClass} />
           </label>
-          <label className="flex items-center gap-1 text-xs text-slate-600">
+          <label className="flex items-center gap-1.5 text-xs text-fg-3">
             To
-            <input type="date" value={filters.to} onChange={(e) => set({ to: e.target.value })} aria-label="Created to" className={input} />
+            <input type="date" value={filters.to} onChange={(e) => set({ to: e.target.value })} aria-label="Created to" className={controlClass} />
           </label>
           {isManager && (
-            <label className="flex items-center gap-1 text-sm text-slate-700">
-              <input type="checkbox" checked={filters.archived} onChange={(e) => set({ archived: e.target.checked })} />
+            <label className="flex items-center gap-2 text-sm text-fg-2">
+              <input type="checkbox" className="h-4 w-4 accent-[var(--aa-brand)]" checked={filters.archived}
+                onChange={(e) => set({ archived: e.target.checked })} />
               Show archived
             </label>
           )}
@@ -145,55 +157,53 @@ function MemoryContent() {
                 setDraft("");
                 setFilters(EMPTY);
               }}
-              className="text-sm text-indigo-700 hover:underline"
+              className="ml-auto text-sm font-medium text-brand-ink hover:underline"
             >
-              Clear
+              Clear filters
             </button>
           )}
         </div>
       </form>
 
-      {actionError && (
-        <p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
-          {actionError}
-        </p>
-      )}
-
       {memory.error ? (
         <ErrorState error={memory.error} />
       ) : !memory.data ? (
-        <LoadingState />
+        <LoadingState rows={2} />
       ) : memory.data.results.length === 0 ? (
-        <EmptyState>
-          {memory.data.message ?? "No lessons yet."} Lessons are saved when a manager accepts finished work.
-        </EmptyState>
+        <Card>
+          <EmptyState icon={<MemoryIcon />} title={active ? "No lessons match" : "No lessons yet"}>
+            {memory.data.message ?? ""} Lessons are saved when a reviewer accepts finished work.
+          </EmptyState>
+        </Card>
       ) : (
         <>
-          <p className="mb-3 text-sm text-slate-600">
+          <p className="mb-3 text-sm text-fg-3">
             {memory.data.total} lesson{memory.data.total === 1 ? "" : "s"}
             {memory.data.query_terms.length > 0 && <> for {memory.data.query_terms.map((t) => `“${t}”`).join(", ")}, most relevant first</>}
             .
           </p>
-          <div className="space-y-4">
-            {memory.data.results.map((l) => (
+          <div className="aa-stagger space-y-4">
+            {memory.data.results.map((l, i) => (
               <LessonCard
                 key={l.id}
+                index={i}
                 lesson={l}
                 highlighted={l.id === highlight}
                 canArchive={!!isManager}
                 busy={busy}
-                onArchive={(reason) => toggleArchive(l.id, l.archived, reason)}
+                onArchive={(reason) => setArchived(l.id, l.title, !l.archived, reason)}
               />
             ))}
           </div>
         </>
       )}
-    </>
+    </Page>
   );
 }
 
-function LessonCard({ lesson: l, highlighted, canArchive, busy, onArchive }: {
+function LessonCard({ lesson: l, index, highlighted, canArchive, busy, onArchive }: {
   lesson: MemorySearchResult["results"][number];
+  index: number;
   highlighted: boolean;
   canArchive: boolean;
   busy: boolean;
@@ -204,22 +214,32 @@ function LessonCard({ lesson: l, highlighted, canArchive, busy, onArchive }: {
   return (
     <article
       id={`lesson-${l.id}`}
-      className={cx("rounded-xl border bg-white p-5 shadow-sm", highlighted ? "border-indigo-400 ring-2 ring-indigo-200" : "border-slate-200", l.archived && "opacity-70")}
+      style={{ "--i": index } as React.CSSProperties}
+      className={cx(
+        "rounded-2xl border bg-surface p-5 shadow-card transition-all duration-300",
+        highlighted ? "border-brand-line ring-4 ring-brand/15" : "border-line",
+        l.archived && "opacity-70",
+      )}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h2 className="font-semibold text-slate-900">{l.title}</h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            From{" "}
-            {l.project_id ? (
-              <Link href={`/projects/${l.project_id}`} className="text-indigo-700 hover:underline">
-                {l.task_title ?? "a task"} · {l.project_title}
-              </Link>
-            ) : (
-              l.task_title ?? "a task"
-            )}{" "}
-            · saved {apiDate(l.created_at).toLocaleDateString()}
-          </p>
+        <div className="flex min-w-0 gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-ok-soft text-ok-ink">
+            <MemoryIcon className="h-4.5 w-4.5" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="font-semibold text-fg">{l.title}</h2>
+            <p className="mt-0.5 text-xs text-fg-3">
+              From{" "}
+              {l.project_id ? (
+                <Link href={`/projects/${l.project_id}`} transitionTypes={["nav-forward"]} className="font-medium text-brand-ink hover:underline">
+                  {l.task_title ?? "a task"} · {l.project_title}
+                </Link>
+              ) : (
+                l.task_title ?? "a task"
+              )}{" "}
+              · saved <time dateTime={l.created_at} title={apiDate(l.created_at).toLocaleString()}>{timeAgo(l.created_at)}</time>
+            </p>
+          </div>
         </div>
         <div className="flex flex-wrap gap-1">
           {l.archived && <Badge tone="slate">Archived</Badge>}
@@ -230,37 +250,52 @@ function LessonCard({ lesson: l, highlighted, canArchive, busy, onArchive }: {
       </div>
 
       {l.takeaways.length > 0 && (
-        <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-800">
+        <ul className="mt-4 space-y-1.5 text-sm text-fg">
           {l.takeaways.map((t) => (
-            <li key={t}>{t}</li>
+            <li key={t} className="flex gap-2.5">
+              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-ok" aria-hidden="true" />
+              {t}
+            </li>
           ))}
         </ul>
       )}
       {l.matched_terms.length > 0 && (
-        <p className="mt-2 text-xs text-slate-500">Matched: {l.matched_terms.join(", ")} · relevance {l.score}</p>
+        <p className="mt-3 text-xs text-fg-3">Matched: {l.matched_terms.join(", ")} · relevance {l.score}</p>
       )}
 
-      <details className="mt-3 rounded-lg border border-slate-200">
-        <summary className="cursor-pointer px-3 py-2 text-sm text-slate-700">Full lesson</summary>
-        <pre className="whitespace-pre-wrap border-t border-slate-200 px-3 py-3 text-xs leading-relaxed text-slate-800">{l.content}</pre>
+      <details className="group mt-4 rounded-xl border border-line bg-surface-2">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-3.5 py-2.5 text-sm font-medium text-fg-2">
+          Full lesson
+          <ChevronDownIcon className="h-4 w-4 transition-transform group-open:rotate-180" />
+        </summary>
+        <pre className="whitespace-pre-wrap border-t border-line px-3.5 py-3 font-sans text-sm leading-relaxed text-fg">{l.content}</pre>
       </details>
 
       {canArchive && (
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Button variant={l.archived ? "secondary" : "danger"} onClick={() => setOpen((v) => !v)} disabled={busy}>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant={l.archived ? "secondary" : "ghost"}
+            icon={l.archived ? <UndoIcon /> : <ArchiveIcon />}
+            onClick={() => setOpen((v) => !v)}
+            disabled={busy}
+            aria-expanded={open}
+          >
             {l.archived ? "Restore" : "Archive"}
           </Button>
           {open && (
-            <>
+            <div className="aa-pop flex min-w-0 flex-1 basis-72 flex-wrap items-center gap-2">
               <input
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="Reason (required)"
                 maxLength={500}
+                autoFocus
                 aria-label={`Reason to ${l.archived ? "restore" : "archive"} ${l.title}`}
-                className="min-w-0 flex-1 basis-48 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                className={cx(controlClass, "min-w-0 flex-1 basis-48")}
               />
               <Button
+                size="sm"
                 variant={l.archived ? "primary" : "danger"}
                 onClick={() => {
                   onArchive(reason.trim());
@@ -271,9 +306,9 @@ function LessonCard({ lesson: l, highlighted, canArchive, busy, onArchive }: {
               >
                 Confirm
               </Button>
-            </>
+            </div>
           )}
-          {!l.archived && <span className="text-xs text-slate-500">Archived lessons are hidden from search.</span>}
+          {!l.archived && !open && <span className="text-xs text-fg-3">Archived lessons are hidden from search.</span>}
         </div>
       )}
     </article>

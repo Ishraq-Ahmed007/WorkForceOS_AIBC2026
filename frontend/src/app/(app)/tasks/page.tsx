@@ -1,107 +1,121 @@
 "use client";
 
-// Task board: every task of the organization in four columns, with the
-// workflow buttons the current user may use.
+// Task board: every task of the workspace in four columns, with the workflow buttons the
+// current user may use. Moving a task is optimistic: its card glides to the next column at
+// once (a shared view transition) and glides back if the server refuses.
 
 import Link from "next/link";
-import { useState } from "react";
+import { ViewTransition, useOptimistic, useState, useTransition } from "react";
 
+import { BoardIcon, ClockIcon, FlagIcon } from "@/components/icons";
 import { useSession } from "@/components/session-provider";
-import { TaskActions, reviewBody, type TaskActionHandlers } from "@/components/task-actions";
-import { Badge, EmptyState, ErrorState, LoadingState, PageHeader, cx } from "@/components/ui";
-import { ApiError, apiPost } from "@/lib/api";
+import { TaskActions, reviewBody, type ReviewInput, type TaskActionHandlers } from "@/components/task-actions";
+import { useToast, type ToastInput } from "@/components/toaster";
+import { Avatar, Badge, Card, EmptyState, ErrorState, LoadingState, Page, PageHeader, Segmented, cx } from "@/components/ui";
+import { ApiError, apiGet, apiPost } from "@/lib/api";
+import { dueText } from "@/lib/dates";
 import type { TaskBoardItem } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
 
 const COLUMNS = [
-  { status: "todo", label: "To do" },
-  { status: "in_progress", label: "In progress" },
-  { status: "review", label: "In review" },
-  { status: "done", label: "Done" },
+  { status: "todo", label: "To do", dot: "bg-fg-3" },
+  { status: "in_progress", label: "In progress", dot: "bg-info" },
+  { status: "review", label: "In review", dot: "bg-warn" },
+  { status: "done", label: "Done", dot: "bg-ok" },
 ];
+
+type Move = { id: number; status: string };
 
 export default function TasksPage() {
   const { me, can } = useSession();
+  const toast = useToast();
   const isManager = can("tasks.review");
   // Employees start on their own tasks, managers on everything. null = not chosen yet.
   const [mineChoice, setMineChoice] = useState<boolean | null>(null);
   const mine = mineChoice ?? (me ? !isManager : false);
-  const tasks = useApi<TaskBoardItem[]>(me ? `/api/tasks${mine ? "?mine=true" : ""}` : null);
-  const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const path = me ? `/api/tasks${mine ? "?mine=true" : ""}` : null;
+  const tasks = useApi<TaskBoardItem[]>(path);
+  const [pending, startTransition] = useTransition();
+  const [board, moveCard] = useOptimistic(tasks.data, (state: TaskBoardItem[] | null, move: Move) =>
+    state?.map((t) => (t.id === move.id ? { ...t, status: move.status } : t)) ?? state);
 
-  async function run(action: () => Promise<unknown>) {
-    if (busy) return; // guards against double clicks; the backend also rejects duplicates
-    setBusy(true);
-    setActionError(null);
-    try {
-      await action();
-    } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : String(err));
-    } finally {
-      setBusy(false);
-      tasks.reload();
-    }
+  /** Move the card now, then ask the server; the fresh board replaces the guess in the same transition. */
+  function act(move: Move, call: () => Promise<unknown>, success: ToastInput) {
+    startTransition(async () => {
+      moveCard(move);
+      try {
+        await call();
+        const fresh = path ? await apiGet<TaskBoardItem[]>(path) : null;
+        startTransition(() => {
+          if (fresh) tasks.mutate(fresh);
+        });
+        toast(success);
+      } catch (err) {
+        toast({ tone: "bad", title: "That didn't work", description: err instanceof ApiError ? err.message : String(err) });
+        startTransition(() => tasks.reload());
+      }
+    });
   }
 
   const handlers: TaskActionHandlers = {
-    onStart: (taskId) => run(() => apiPost(`/api/tasks/${taskId}/start`)),
-    onSubmit: (taskId, note) => run(() => apiPost(`/api/tasks/${taskId}/submit`, note ? { note } : {})),
-    onReview: (taskId, review) =>
-      run(() =>
-        apiPost(`/api/tasks/${taskId}/review`, reviewBody(review)),
-      ),
+    onStart: (taskId) => act({ id: taskId, status: "in_progress" }, () => apiPost(`/api/tasks/${taskId}/start`), { title: "Work started" }),
+    onSubmit: (taskId, note) => act({ id: taskId, status: "review" },
+      () => apiPost(`/api/tasks/${taskId}/submit`, note ? { note } : {}),
+      { title: "Submitted for review", description: "A reviewer will accept it or send it back." }),
+    onReview: (taskId, review: ReviewInput) => act(
+      { id: taskId, status: review.outcome === "accepted" ? "done" : "in_progress" },
+      () => apiPost(`/api/tasks/${taskId}/review`, reviewBody(review)),
+      review.outcome === "accepted"
+        ? { title: "Work accepted", description: review.lesson ? "The lesson was saved to memory." : undefined }
+        : { title: "Sent back for rework", description: "The assignee sees your comment." },
+    ),
   };
 
   return (
-    <>
-      <PageHeader title="Tasks" subtitle="Follow work from To do to Done. Finished work is reviewed by a manager.">
-        <div className="inline-flex overflow-hidden rounded-lg border border-slate-300 text-sm" role="group" aria-label="Which tasks to show">
-          {[
+    <Page>
+      <PageHeader title="Tasks" subtitle="Follow work from To do to Done. Finished work is reviewed by someone else.">
+        <Segmented<boolean>
+          label="Which tasks to show"
+          value={mine}
+          onChange={setMineChoice}
+          options={[
             { value: false, label: "All tasks" },
             { value: true, label: "My tasks" },
-          ].map((option) => (
-            <button
-              key={option.label}
-              type="button"
-              onClick={() => setMineChoice(option.value)}
-              aria-pressed={mine === option.value}
-              className={cx("px-3 py-1.5 font-medium", mine === option.value ? "bg-slate-900 text-white" : "bg-white text-slate-700 hover:bg-slate-50")}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
+          ]}
+        />
       </PageHeader>
-
-      {actionError && (
-        <p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
-          {actionError}
-        </p>
-      )}
 
       {tasks.error ? (
         <ErrorState error={tasks.error} />
-      ) : !tasks.data ? (
-        <LoadingState />
-      ) : tasks.data.length === 0 ? (
-        <EmptyState>{mine ? "No tasks are assigned to you." : "No tasks yet."}</EmptyState>
+      ) : !board ? (
+        <LoadingState rows={1} />
+      ) : board.length === 0 ? (
+        <Card>
+          <EmptyState icon={<BoardIcon />} title={mine ? "Nothing on your plate" : "No tasks yet"}>
+            {mine ? "No tasks are assigned to you." : "Tasks appear here once a project has some."}
+          </EmptyState>
+        </Card>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           {COLUMNS.map((column) => {
-            const items = tasks.data!.filter((t) => t.status === column.status);
+            const items = board.filter((t) => t.status === column.status);
             return (
-              <section key={column.status} className="rounded-xl border border-slate-200 bg-slate-100/60 p-3" aria-label={column.label}>
-                <h2 className="flex items-center justify-between px-1 pb-2 text-sm font-semibold text-slate-700">
-                  {column.label}
-                  <span className="rounded-full bg-white px-2 py-0.5 text-xs tabular-nums text-slate-600 ring-1 ring-slate-200">
-                    {items.length}
+              <section key={column.status} className="flex flex-col rounded-2xl border border-line bg-surface-2/70 p-2.5" aria-label={column.label}>
+                <h2 className="flex items-center justify-between px-1.5 pb-2.5 pt-1 text-sm font-semibold text-fg">
+                  <span className="flex items-center gap-2">
+                    <span className={cx("h-2 w-2 rounded-full", column.dot)} aria-hidden="true" />
+                    {column.label}
                   </span>
+                  <span className="rounded-full bg-surface px-2 py-0.5 text-xs tabular-nums text-fg-3 ring-1 ring-line">{items.length}</span>
                 </h2>
-                <div className="space-y-3">
-                  {items.length === 0 && <p className="px-1 py-4 text-center text-xs text-slate-400">Nothing here</p>}
+                <div className="flex-1 space-y-2.5">
+                  {items.length === 0 && (
+                    <p className="rounded-xl border border-dashed border-line-strong px-1 py-6 text-center text-xs text-fg-3">Nothing here</p>
+                  )}
                   {items.map((t) => (
-                    <TaskCard key={t.id} task={t} me={me} busy={busy} handlers={handlers} />
+                    <ViewTransition key={t.id} name={`task-card-${t.id}`} share="morph" default="none">
+                      <TaskCard task={t} me={me} busy={pending} handlers={handlers} />
+                    </ViewTransition>
                   ))}
                 </div>
               </section>
@@ -109,7 +123,7 @@ export default function TasksPage() {
           })}
         </div>
       )}
-    </>
+    </Page>
   );
 }
 
@@ -120,20 +134,35 @@ function TaskCard({ task: t, me, busy, handlers }: {
   handlers: TaskActionHandlers;
 }) {
   const canWork = t.status !== "done"; // the server refuses work in completed projects
+  const late = t.status !== "done" && t.due_date && dueText(t.due_date).endsWith("late");
   return (
-    <article className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
-      <Link href={`/projects/${t.project_id}`} className="text-sm font-medium text-indigo-700 hover:underline">
+    <article className="rounded-xl border border-line bg-surface p-3 shadow-card transition-shadow hover:shadow-lift">
+      <Link href={`/projects/${t.project_id}`} transitionTypes={["nav-forward"]} className="text-sm font-medium text-fg hover:text-brand-ink hover:underline">
         {t.title}
       </Link>
-      <p className="mt-0.5 truncate text-xs text-slate-500">{t.project_title}</p>
-      <div className="mt-2 flex flex-wrap gap-1">
-        <Badge tone={t.assignee_name ? "slate" : "amber"}>{t.assignee_name ?? "Unassigned"}</Badge>
-        <Badge tone={t.priority === "high" ? "red" : "slate"}>{t.priority}</Badge>
-        <Badge>{t.estimated_hours} h</Badge>
-        {t.rework_count > 0 && <Badge tone="amber">Sent back {t.rework_count}×</Badge>}
+      <p className="mt-0.5 truncate text-xs text-fg-3">{t.project_title}</p>
+      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+        {t.assignee_name ? (
+          <span className="inline-flex items-center gap-1.5 text-xs text-fg-2">
+            <Avatar name={t.assignee_name} size="xs" />
+            {t.assignee_name}
+          </span>
+        ) : (
+          <Badge tone="amber" dot>Unassigned</Badge>
+        )}
+        <span className="ml-auto flex items-center gap-1.5">
+          {t.priority === "high" && <Badge tone="red"><FlagIcon className="h-3 w-3" />High</Badge>}
+          <Badge><ClockIcon className="h-3 w-3" />{t.estimated_hours} h</Badge>
+        </span>
       </div>
+      {(t.rework_count > 0 || late) && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {t.rework_count > 0 && <Badge tone="amber">Sent back {t.rework_count}×</Badge>}
+          {late && t.due_date && <Badge tone="red">{dueText(t.due_date)}</Badge>}
+        </div>
+      )}
       <div className="mt-3 empty:hidden">
-        <TaskActions task={t} me={me} canWork={canWork} busy={busy} handlers={handlers} />
+        <TaskActions task={t} me={me} canWork={canWork} busy={busy} handlers={handlers} compact />
       </div>
     </article>
   );

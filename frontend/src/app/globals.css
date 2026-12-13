@@ -1,15 +1,181 @@
 @import "tailwindcss";
 
+/* Dark mode follows a "dark" class on <html> (set before the first paint by the script in app/layout.tsx). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ------------------------------------------------------------------ design tokens
+   Every colour in the app comes from these variables, so light and dark mode are one switch.
+   Status colours always mean the same thing: ok = on track, warn = at risk, bad = conflict or
+   error, info = in progress, ai = content written by AI. brand = AgentAxis indigo. */
+:root {
+  color-scheme: light;
+  --aa-canvas: #f5f6fa;
+  --aa-surface: #ffffff;
+  --aa-surface-2: #f7f8fb;
+  --aa-surface-3: #edf0f5;
+  --aa-line: #e3e7ee;
+  --aa-line-strong: #cbd2de;
+  --aa-fg: #0f172a;
+  --aa-fg-2: #3d4859;
+  --aa-fg-3: #626d82;
+  --aa-brand: #4f46e5;
+  --aa-brand-hover: #4338ca;
+  --aa-brand-ink: #4338ca;
+  --aa-brand-soft: #eef2ff;
+  --aa-brand-line: #c7d2fe;
+  --aa-ok: #10b981;  --aa-ok-soft: #ecfdf5;  --aa-ok-ink: #047857;  --aa-ok-line: #a7f3d0;
+  --aa-warn: #f59e0b; --aa-warn-soft: #fffbeb; --aa-warn-ink: #a24f06; --aa-warn-line: #fcd88a;
+  --aa-bad: #f43f5e; --aa-bad-soft: #fff1f2; --aa-bad-ink: #be123c; --aa-bad-line: #fecdd3; --aa-bad-strong: #e11d48;
+  --aa-info: #0ea5e9; --aa-info-soft: #f0f9ff; --aa-info-ink: #0369a1; --aa-info-line: #bae6fd;
+  --aa-ai: #8b5cf6;  --aa-ai-soft: #f5f3ff;  --aa-ai-ink: #6d28d9;  --aa-ai-line: #ddd6fe;
+  --aa-shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 3px rgb(15 23 42 / 0.05);
+  --aa-shadow-lift: 0 2px 4px rgb(15 23 42 / 0.04), 0 12px 28px -8px rgb(15 23 42 / 0.14);
+  --aa-shadow-pop: 0 24px 60px -12px rgb(15 23 42 / 0.28), 0 0 0 1px rgb(15 23 42 / 0.06);
+}
+.dark {
+  color-scheme: dark;
+  --aa-canvas: #090b11;
+  --aa-surface: #10131b;
+  --aa-surface-2: #151924;
+  --aa-surface-3: #1c212e;
+  --aa-line: #232937;
+  --aa-line-strong: #343c50;
+  --aa-fg: #e8ebf3;
+  --aa-fg-2: #b6bdcc;
+  --aa-fg-3: #868fa4;
+  --aa-brand: #4f46e5;
+  --aa-brand-hover: #5d55f0;
+  --aa-brand-ink: #a5b4fc;
+  --aa-brand-soft: rgb(99 102 241 / 0.14);
+  --aa-brand-line: rgb(129 140 248 / 0.38);
+  --aa-ok-soft: rgb(16 185 129 / 0.12);  --aa-ok-ink: #6ee7b7;  --aa-ok-line: rgb(52 211 153 / 0.3);
+  --aa-warn-soft: rgb(245 158 11 / 0.12); --aa-warn-ink: #fcd34d; --aa-warn-line: rgb(251 191 36 / 0.3);
+  --aa-bad-soft: rgb(244 63 94 / 0.12);  --aa-bad-ink: #fda4af;  --aa-bad-line: rgb(251 113 133 / 0.32);
+  --aa-info-soft: rgb(14 165 233 / 0.12); --aa-info-ink: #7dd3fc; --aa-info-line: rgb(56 189 248 / 0.3);
+  --aa-ai-soft: rgb(139 92 246 / 0.14);  --aa-ai-ink: #c4b5fd;  --aa-ai-line: rgb(167 139 250 / 0.34);
+  --aa-shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --aa-shadow-lift: 0 2px 4px rgb(0 0 0 / 0.3), 0 14px 32px -10px rgb(0 0 0 / 0.6);
+  --aa-shadow-pop: 0 28px 70px -12px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+
 @theme inline {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", ui-sans-serif, system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", SFMono-Regular, Menlo, Consolas, monospace;
+
+  --color-canvas: var(--aa-canvas);
+  --color-surface: var(--aa-surface);
+  --color-surface-2: var(--aa-surface-2);
+  --color-surface-3: var(--aa-surface-3);
+  --color-line: var(--aa-line);
+  --color-line-strong: var(--aa-line-strong);
+  --color-fg: var(--aa-fg);
+  --color-fg-2: var(--aa-fg-2);
+  --color-fg-3: var(--aa-fg-3);
+  --color-brand: var(--aa-brand);
+  --color-brand-hover: var(--aa-brand-hover);
+  --color-brand-ink: var(--aa-brand-ink);
+  --color-brand-soft: var(--aa-brand-soft);
+  --color-brand-line: var(--aa-brand-line);
+  --color-ok: var(--aa-ok);     --color-ok-soft: var(--aa-ok-soft);     --color-ok-ink: var(--aa-ok-ink);     --color-ok-line: var(--aa-ok-line);
+  --color-warn: var(--aa-warn); --color-warn-soft: var(--aa-warn-soft); --color-warn-ink: var(--aa-warn-ink); --color-warn-line: var(--aa-warn-line);
+  --color-bad: var(--aa-bad);   --color-bad-soft: var(--aa-bad-soft);   --color-bad-ink: var(--aa-bad-ink);   --color-bad-line: var(--aa-bad-line);
+  --color-bad-strong: var(--aa-bad-strong);
+  --color-info: var(--aa-info); --color-info-soft: var(--aa-info-soft); --color-info-ink: var(--aa-info-ink); --color-info-line: var(--aa-info-line);
+  --color-ai: var(--aa-ai);     --color-ai-soft: var(--aa-ai-soft);     --color-ai-ink: var(--aa-ai-ink);     --color-ai-line: var(--aa-ai-line);
+
+  --shadow-card: var(--aa-shadow-card);
+  --shadow-lift: var(--aa-shadow-lift);
+  --shadow-pop: var(--aa-shadow-pop);
 }
 
 body {
-  background: #f8fafc; /* slate-50 */
-  color: #0f172a; /* slate-900 */
+  background: var(--aa-canvas);
+  color: var(--aa-fg);
   font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
 }
+::selection { background: rgb(99 102 241 / 0.25); }
+
+/* ------------------------------------------------------------------ app motion
+   Small, quick and meaningful. All of it stops for "reduce motion" (see the end of this file). */
+@keyframes aa-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes aa-pop {
+  from { opacity: 0; transform: translateY(6px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes aa-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes aa-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes aa-ring { from { stroke-dashoffset: 100; } }
+@keyframes aa-skeleton { to { background-position: -200% 0; } }
+@keyframes aa-spin { to { transform: rotate(360deg); } }
+@keyframes aa-toast-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes aa-toast-out { to { opacity: 0; transform: translateX(24px); } }
+@keyframes aa-toast-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes aa-pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgb(99 102 241 / 0.45); }
+  100% { box-shadow: 0 0 0 10px rgb(99 102 241 / 0); }
+}
+
+/* Lists and grids rise in one after another: give each child style={{ "--i": index }}. */
+.aa-stagger > * { animation: aa-rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; animation-delay: calc(min(var(--i, 0), 12) * 35ms); }
+.aa-rise { animation: aa-rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.aa-pop { animation: aa-pop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.aa-grow { transform-origin: left center; animation: aa-grow 0.9s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.aa-spin { animation: aa-spin 0.8s linear infinite; }
+.aa-ring { animation: aa-ring 1.1s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.aa-pulse { animation: aa-pulse-ring 1.6s ease-out infinite; }
+
+.aa-skeleton {
+  background: linear-gradient(90deg, var(--aa-surface-3) 0%, var(--aa-surface-2) 40%, var(--aa-surface-3) 80%);
+  background-size: 200% 100%;
+  animation: aa-skeleton 1.4s ease-in-out infinite;
+}
+
+.aa-toast { animation: aa-toast-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.aa-toast[data-leaving="true"] { animation: aa-toast-out 0.2s ease-in both; }
+.aa-toast-timer { transform-origin: left center; animation: aa-toast-timer linear both; }
+.aa-toast:hover .aa-toast-timer, .aa-toast:focus-within .aa-toast-timer { animation-play-state: paused; }
+
+/* The command palette (a native <dialog>). */
+dialog.aa-dialog[open] { animation: aa-pop 0.18s cubic-bezier(0.22, 1, 0.36, 1) both; }
+dialog.aa-dialog::backdrop { background: rgb(9 11 17 / 0.45); backdrop-filter: blur(3px); animation: aa-fade 0.18s ease-out both; }
+
+/* ------------------------------------------------------------------ page transitions
+   React's <ViewTransition> (see components/page.tsx). Going deeper slides left, coming back slides
+   right, moving between sections rises gently. The app frame never moves. */
+::view-transition { pointer-events: none; }
+::view-transition-group(root) { animation-duration: 0.2s; }
+
+::view-transition-old(.page-out) { animation: 120ms ease-in both aa-vt-fade-out; }
+::view-transition-new(.page-in) { animation: 260ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both aa-vt-rise; }
+
+::view-transition-old(.nav-forward) { --aa-slide: -40px; animation: 150ms ease-in both aa-vt-fade-out, 340ms ease-in-out both aa-vt-slide-out; }
+::view-transition-new(.nav-forward) { --aa-slide: 40px; animation: 220ms ease-out 120ms both aa-vt-fade-in, 340ms ease-in-out both aa-vt-slide-in; }
+::view-transition-old(.nav-back) { --aa-slide: 40px; animation: 150ms ease-in both aa-vt-fade-out, 340ms ease-in-out both aa-vt-slide-out; }
+::view-transition-new(.nav-back) { --aa-slide: -40px; animation: 220ms ease-out 120ms both aa-vt-fade-in, 340ms ease-in-out both aa-vt-slide-in; }
+
+/* The app frame (sidebar, top bar) stays put while the page changes. */
+::view-transition-group(app-topbar), ::view-transition-group(app-sidebar) { animation: none; z-index: 50; }
+::view-transition-group(nav-pill), ::view-transition-group(settings-tab) { z-index: 51; }
+::view-transition-old(app-topbar), ::view-transition-old(app-sidebar) { display: none; }
+::view-transition-new(app-topbar), ::view-transition-new(app-sidebar) { animation: none; }
+
+/* Shared elements (a project's name in the list becomes the page title, the active menu item glides). */
+::view-transition-group(.morph) { animation-duration: 380ms; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+::view-transition-image-pair(.morph) { animation-name: aa-vt-blur; }
+
+@keyframes aa-vt-fade-out { to { opacity: 0; } }
+@keyframes aa-vt-fade-in { from { opacity: 0; } }
+@keyframes aa-vt-rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes aa-vt-slide-out { to { translate: var(--aa-slide); } }
+@keyframes aa-vt-slide-in { from { translate: var(--aa-slide); } }
+@keyframes aa-vt-blur { 30% { filter: blur(2px); } }
 
 /* ------------------------------------------------------------------ landing page (app/page.tsx)
    Every animation here stops for people who ask their system for reduced motion. */
@@ -81,4 +247,12 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .aa-blob, .aa-fade-up, .aa-ping, .aa-text-gradient { animation: none !important; }
   .reveal { opacity: 1; transform: none; transition: none; }
+  /* the app: no movement; loading placeholders and spinners stay still too */
+  .aa-stagger > *, .aa-rise, .aa-pop, .aa-grow, .aa-ring, .aa-pulse, .aa-skeleton, .aa-toast, .aa-toast[data-leaving="true"],
+  dialog.aa-dialog[open], dialog.aa-dialog::backdrop { animation: none !important; }
+  .aa-spin { animation-duration: 2.4s; }
+  ::view-transition-old(*), ::view-transition-new(*), ::view-transition-group(*), ::view-transition-image-pair(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
 }

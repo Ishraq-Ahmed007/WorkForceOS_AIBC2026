@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { AuthCard } from "@/components/app-shell";
 import { useSession } from "@/components/session-provider";
-import { Button, inputClass } from "@/components/ui";
+import { Button, Field, Notice, inputClass } from "@/components/ui";
 import { ApiError, apiPost } from "@/lib/api";
 
 export default function LoginPage() {
@@ -29,21 +30,20 @@ export default function LoginPage() {
   };
 
   return (
-    <form onSubmit={submit} className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-      <h1 className="text-lg font-semibold text-slate-900">Log in</h1>
-      <label className="mt-4 block text-sm font-medium text-slate-700">
-        Email
-        <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
-      </label>
-      <label className="mt-3 block text-sm font-medium text-slate-700">
-        Password
-        <input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
-      </label>
-      {error && <p role="alert" className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p>}
-      <Button type="submit" disabled={busy} className="mt-5 w-full">{busy ? "Logging in…" : "Log in"}</Button>
-      <p className="mt-4 text-center text-sm text-slate-600">
-        New to AgentAxis? <Link href="/signup" className="font-medium text-indigo-700 hover:underline">Create an account</Link>
+    <AuthCard title="Welcome back" subtitle="Log in to your AgentAxis account.">
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Email">
+          <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
+        </Field>
+        <Field label="Password">
+          <input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
+        </Field>
+        {error && <Notice tone="bad">{error}</Notice>}
+        <Button type="submit" loading={busy} className="h-10 w-full">{busy ? "Logging in…" : "Log in"}</Button>
+      </form>
+      <p className="mt-6 text-center text-sm text-fg-3">
+        New to AgentAxis? <Link href="/signup" className="font-medium text-brand-ink hover:underline">Create an account</Link>
       </p>
-    </form>
+    </AuthCard>
   );
 }

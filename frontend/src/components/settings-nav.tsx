@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, ViewTransition } from "react";
 
 import { cx } from "@/components/ui";
 
@@ -15,20 +15,30 @@ const TABS = [
 
 function Tabs({ pathname }: { pathname: string | null }) {
   return (
-    <nav className="mb-6 flex gap-1 overflow-x-auto border-b border-slate-200" aria-label="Settings">
-      {TABS.map((t) => (
-        <Link
-          key={t.href}
-          href={t.href}
-          aria-current={pathname === t.href ? "page" : undefined}
-          className={cx(
-            "-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium",
-            pathname === t.href ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-600 hover:text-slate-900",
-          )}
-        >
-          {t.label}
-        </Link>
-      ))}
+    <nav className="mb-7 flex gap-1 overflow-x-auto border-b border-line" aria-label="Settings">
+      {TABS.map((t) => {
+        const active = pathname === t.href;
+        return (
+          <Link
+            key={t.href}
+            href={t.href}
+            aria-current={active ? "page" : undefined}
+            className={cx(
+              "relative whitespace-nowrap rounded-t-lg px-3 pb-2.5 pt-2 text-sm font-medium transition-colors",
+              "focus-visible:outline-2 focus-visible:outline-brand",
+              active ? "text-fg" : "text-fg-3 hover:text-fg",
+            )}
+          >
+            {t.label}
+            {/* The underline glides to the chosen tab (a shared view transition). */}
+            {active && (
+              <ViewTransition name="settings-tab" share="morph" default="none">
+                <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-brand" aria-hidden="true" />
+              </ViewTransition>
+            )}
+          </Link>
+        );
+      })}
     </nav>
   );
 }

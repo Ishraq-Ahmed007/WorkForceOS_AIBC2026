@@ -2,17 +2,22 @@
 
 import { useMemo, useState } from "react";
 
+import { useConfirm } from "@/components/confirm";
+import { CheckIcon, CopyIcon, KeyIcon, UsersIcon } from "@/components/icons";
 import { useSession } from "@/components/session-provider";
-import { SettingsNav } from "@/components/settings-nav";
-import { Badge, Button, Card, EmptyState, ErrorState, LoadingState, PageHeader, cx, inputClass } from "@/components/ui";
+import { useToast } from "@/components/toaster";
+import {
+  Avatar, Badge, Button, Card, EmptyState, ErrorState, Field, LoadingState, Notice, Page, cx, inputClass, rowClass, tableClass,
+  tbodyClass, theadClass,
+} from "@/components/ui";
 import { ApiError, apiPost } from "@/lib/api";
-import { apiDate } from "@/lib/dates";
+import { apiDate, shortDate } from "@/lib/dates";
 import { useApi } from "@/lib/use-api";
 import type { Department, EmployeeSummary, InviteInfo, MemberInfo, RoleInfo } from "@/lib/types";
 
 function RoleBadge({ role }: { role: Pick<RoleInfo, "name" | "color"> }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-xs font-medium text-fg-2">
       <span className="h-2 w-2 rounded-full" style={{ backgroundColor: role.color }} />
       {role.name}
     </span>
@@ -31,10 +36,15 @@ function RolePicker({ roles, selected, onChange, mayGrant }: {
     <div className="flex flex-wrap gap-2">
       {roles.map((r) => {
         const allowed = mayGrant(r);
+        const on = selected.includes(r.id);
         return (
           <label key={r.id} title={allowed ? undefined : "This role has permissions you don't have"}
-            className={cx("inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-sm", allowed ? "border-slate-300" : "border-slate-200 opacity-50")}>
-            <input type="checkbox" disabled={!allowed} checked={selected.includes(r.id)}
+            className={cx(
+              "inline-flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm transition-colors",
+              on ? "border-brand-line bg-brand-soft text-fg" : "border-line-strong bg-surface text-fg-2 hover:bg-surface-2",
+              !allowed && "cursor-not-allowed opacity-50",
+            )}>
+            <input type="checkbox" className="h-3.5 w-3.5 accent-[var(--aa-brand)]" disabled={!allowed} checked={on}
               onChange={(e) => onChange(e.target.checked ? [...selected, r.id] : selected.filter((i) => i !== r.id))} />
             <span className="h-2 w-2 rounded-full" style={{ backgroundColor: r.color }} />
             {r.name}
@@ -47,6 +57,8 @@ function RolePicker({ roles, selected, onChange, mayGrant }: {
 
 export default function MembersPage() {
   const { can, me } = useSession();
+  const toast = useToast();
+  const confirm = useConfirm();
   const mayInvite = can("members.invite");
   const mayManage = can("members.manage");
   const members = useApi<MemberInfo[]>("/api/members");
@@ -71,11 +83,12 @@ export default function MembersPage() {
     return (employees.data ?? []).filter((e) => !taken.has(e.id));
   }, [members.data, employees.data]);
 
-  const run = async (fn: () => Promise<unknown>) => {
+  const run = async (fn: () => Promise<unknown>, success?: Parameters<typeof toast>[0]) => {
     setBusy(true);
     setError(null);
     try {
       await fn();
+      if (success) toast(success);
       members.reload();
       invites.reload();
       roles.reload();
@@ -85,6 +98,9 @@ export default function MembersPage() {
       setBusy(false);
     }
   };
+
+  const revoke = (id: number, undo = false) =>
+    run(() => apiPost(`/api/invites/${id}/revoke`), { title: undo ? "Invite key cancelled" : "Invite key revoked", tone: "info" });
 
   const createInvite = (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,6 +114,11 @@ export default function MembersPage() {
       setCreated(inv);
       setCopied(false);
       setForm({ ...form, note: "", title: "", employee_id: "" });
+      toast({
+        title: "Invite key created",
+        description: "Copy it now: it is shown only once.",
+        action: { label: "Undo", onClick: () => { setCreated(null); void revoke(inv.id, true); } },
+      });
     });
   };
 
@@ -105,119 +126,130 @@ export default function MembersPage() {
     try {
       await navigator.clipboard.writeText(code);
       setCopied(true);
+      toast({ title: "Key copied", description: "Send it to the person you're inviting.", tone: "info" });
     } catch {
       setCopied(false);
+      toast({ title: "Couldn't copy", description: "Select the key and copy it by hand.", tone: "bad" });
     }
   };
 
+  const remove = async (m: MemberInfo) => {
+    const ok = await confirm({
+      title: `Remove ${m.name}?`,
+      body: "They lose access to this workspace immediately. Their past work stays.",
+      confirmLabel: "Remove member",
+    });
+    if (ok) void run(() => apiPost(`/api/members/${m.id}/remove`), { title: `${m.name} was removed`, tone: "info" });
+  };
+
   return (
-    <div className="max-w-5xl">
-      <PageHeader title="Settings" subtitle="Invite people with a unique key, then give them roles for their position." />
-      <SettingsNav />
-      {error && <p role="alert" className="mb-4 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p>}
+    <Page>
+      {error && <Notice tone="bad" className="mb-5">{error}</Notice>}
 
       {mayInvite && (
-        <Card title="Invite someone" className="mb-6">
+        <Card title="Invite someone" icon={<KeyIcon />} description="Each key is unique and sets the person's position and roles." className="mb-6">
           {created?.code && (
-            <div className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4" role="status">
-              <p className="text-sm font-medium text-emerald-900">
+            <div className="aa-pop mb-6 rounded-xl border border-ok-line bg-ok-soft p-4" role="status">
+              <p className="text-sm font-semibold text-ok-ink">
                 Invite key created{created.note ? ` (${created.note})` : ""}. Copy it now: it is shown only once.
               </p>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <code className="rounded-lg bg-white px-3 py-2 font-mono text-base tracking-wider text-slate-900 ring-1 ring-emerald-200">{created.code}</code>
-                <Button variant="secondary" onClick={() => copy(created.code!)}>{copied ? "Copied" : "Copy"}</Button>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <code className="rounded-lg border border-ok-line bg-surface px-3.5 py-2 font-mono text-base tracking-wider text-fg">{created.code}</code>
+                <Button variant="secondary" icon={copied ? <CheckIcon /> : <CopyIcon />} onClick={() => copy(created.code!)}>
+                  {copied ? "Copied" : "Copy"}
+                </Button>
               </div>
-              <p className="mt-2 text-xs text-emerald-800">
+              <p className="mt-2.5 text-xs text-ok-ink">
                 They sign up at AgentAxis, choose “Join with a key” and paste it. Valid until {apiDate(created.expires_at).toLocaleDateString()},
                 {created.max_uses === 1 ? " for one person." : ` for up to ${created.max_uses} people.`}
               </p>
             </div>
           )}
           <form onSubmit={createInvite} className="grid gap-4 md:grid-cols-2">
-            <label className="text-sm font-medium text-slate-700">
-              Who is it for? <span className="font-normal text-slate-400">(a note for you)</span>
+            <Field label="Who is it for?" optional="a note for you">
               <input value={form.note} maxLength={120} onChange={(e) => setForm({ ...form, note: e.target.value })}
                 placeholder="e.g. Rafi, video editor" className={inputClass} />
-            </label>
-            <label className="text-sm font-medium text-slate-700">
-              Existing work profile <span className="font-normal text-slate-400">(optional)</span>
+            </Field>
+            <Field label="Existing work profile" optional>
               <select value={form.employee_id} onChange={(e) => setForm({ ...form, employee_id: e.target.value })} className={inputClass}>
                 <option value="">A new profile</option>
                 {freeProfiles.map((e) => <option key={e.id} value={e.id}>{e.name} ({e.title})</option>)}
               </select>
-            </label>
+            </Field>
             {!form.employee_id && (
               <>
-                <label className="text-sm font-medium text-slate-700">
-                  Position
+                <Field label="Position">
                   <input value={form.title} maxLength={100} onChange={(e) => setForm({ ...form, title: e.target.value })}
                     placeholder="e.g. Video Editor" className={inputClass} />
-                </label>
-                <label className="text-sm font-medium text-slate-700">
-                  Department
+                </Field>
+                <Field label="Department">
                   <select value={form.department_id} onChange={(e) => setForm({ ...form, department_id: e.target.value })} className={inputClass}>
                     <option value="">None</option>
                     {departments.data?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                   </select>
-                </label>
+                </Field>
               </>
             )}
             <div className="md:col-span-2">
-              <p className="text-sm font-medium text-slate-700">Roles on joining <span className="font-normal text-slate-400">(none = the default role)</span></p>
+              <p className="text-sm font-medium text-fg-2">Roles on joining <span className="font-normal text-fg-3">(none = the default role)</span></p>
               <div className="mt-2">
                 {roles.data && <RolePicker roles={roles.data} selected={form.role_ids} mayGrant={mayGrant}
                   onChange={(ids) => setForm({ ...form, role_ids: ids })} />}
               </div>
             </div>
-            <label className="text-sm font-medium text-slate-700">
-              Can be used by
+            <Field label="Can be used by">
               <select value={form.employee_id ? 1 : form.max_uses} disabled={!!form.employee_id}
                 onChange={(e) => setForm({ ...form, max_uses: Number(e.target.value) })} className={inputClass}>
                 {[1, 5, 10, 25].map((n) => <option key={n} value={n}>{n === 1 ? "One person" : `Up to ${n} people`}</option>)}
               </select>
-            </label>
-            <label className="text-sm font-medium text-slate-700">
-              Expires after
+            </Field>
+            <Field label="Expires after">
               <select value={form.expires_in_days} onChange={(e) => setForm({ ...form, expires_in_days: Number(e.target.value) })} className={inputClass}>
                 {[1, 3, 7, 14, 30].map((n) => <option key={n} value={n}>{n} day{n > 1 ? "s" : ""}</option>)}
               </select>
-            </label>
+            </Field>
             <div className="md:col-span-2">
-              <Button type="submit" disabled={busy}>Create invite key</Button>
+              <Button type="submit" icon={<KeyIcon />} loading={busy}>Create invite key</Button>
             </div>
           </form>
         </Card>
       )}
 
-      <Card title={`Members${members.data ? ` (${members.data.length})` : ""}`} className="mb-6">
-        {members.loading && <LoadingState />}
-        {members.error && <ErrorState error={members.error} />}
+      <Card title={`Members${members.data ? ` · ${members.data.length}` : ""}`} icon={<UsersIcon />} className="mb-6" flush>
+        {members.loading && !members.data && <div className="p-5"><LoadingState rows={1} /></div>}
+        {members.error && <div className="p-5"><ErrorState error={members.error} /></div>}
         {members.data && (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="text-xs uppercase tracking-wide text-slate-500">
-                <tr><th className="py-2 pr-4">Name</th><th className="py-2 pr-4">Position</th><th className="py-2 pr-4">Roles</th>
-                  <th className="py-2 pr-4">Joined</th>{mayManage && <th className="py-2" />}</tr>
+            <table className={tableClass}>
+              <thead className={theadClass}>
+                <tr><th className="px-5 py-2.5 font-medium">Name</th><th className="px-5 py-2.5 font-medium">Position</th>
+                  <th className="px-5 py-2.5 font-medium">Roles</th><th className="px-5 py-2.5 font-medium">Joined</th>
+                  {mayManage && <th className="px-5 py-2.5" />}</tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className={tbodyClass}>
                 {members.data.map((m) => (
-                  <tr key={m.id} className="align-top">
-                    <td className="py-3 pr-4">
-                      <p className="font-medium text-slate-800">{m.name}</p>
-                      {m.email && <p className="text-xs text-slate-500">{m.email}</p>}
+                  <tr key={m.id} className={cx(rowClass, "align-top")}>
+                    <td className="px-5 py-3">
+                      <span className="flex items-center gap-3">
+                        <Avatar name={m.name} size="md" />
+                        <span className="min-w-0">
+                          <span className="block font-medium text-fg">{m.name}</span>
+                          {m.email && <span className="block text-xs text-fg-3">{m.email}</span>}
+                        </span>
+                      </span>
                     </td>
-                    <td className="py-3 pr-4 text-slate-600">{m.title ?? "–"}{m.department && <span className="text-slate-400"> · {m.department}</span>}</td>
-                    <td className="py-3 pr-4">
+                    <td className="px-5 py-3 text-fg-2">{m.title ?? "–"}{m.department && <span className="text-fg-3"> · {m.department}</span>}</td>
+                    <td className="px-5 py-3">
                       {editing?.id === m.id && roles.data ? (
-                        <div className="space-y-2">
+                        <div className="aa-pop space-y-2">
                           <RolePicker roles={roles.data} selected={editing.role_ids} mayGrant={mayGrant}
                             onChange={(ids) => setEditing({ id: m.id, role_ids: ids })} />
                           <div className="flex gap-2">
-                            <Button disabled={busy} onClick={() => run(async () => {
+                            <Button size="sm" disabled={busy} onClick={() => run(async () => {
                               await apiPost(`/api/members/${m.id}/roles`, { role_ids: editing.role_ids });
                               setEditing(null);
-                            })}>Save roles</Button>
-                            <Button variant="secondary" onClick={() => setEditing(null)}>Cancel</Button>
+                            }, { title: `Roles saved for ${m.name}` })}>Save roles</Button>
+                            <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
                           </div>
                         </div>
                       ) : (
@@ -227,17 +259,13 @@ export default function MembersPage() {
                         </div>
                       )}
                     </td>
-                    <td className="py-3 pr-4 text-slate-500">{apiDate(m.joined_at).toLocaleDateString()}</td>
+                    <td className="whitespace-nowrap px-5 py-3 text-fg-3">{shortDate(m.joined_at)}</td>
                     {mayManage && (
-                      <td className="py-3 text-right">
+                      <td className="px-5 py-3 text-right">
                         {!m.is_owner && m.id !== me?.user.id && editing?.id !== m.id && (
                           <div className="flex justify-end gap-2">
-                            <Button variant="secondary" onClick={() => setEditing({ id: m.id, role_ids: m.roles.map((r) => r.id) })}>Roles</Button>
-                            <Button variant="danger" disabled={busy} onClick={() => {
-                              if (window.confirm(`Remove ${m.name} from the workspace? They lose access immediately.`)) {
-                                void run(() => apiPost(`/api/members/${m.id}/remove`));
-                              }
-                            }}>Remove</Button>
+                            <Button size="sm" variant="secondary" onClick={() => setEditing({ id: m.id, role_ids: m.roles.map((r) => r.id) })}>Roles</Button>
+                            <Button size="sm" variant="danger" disabled={busy} onClick={() => void remove(m)}>Remove</Button>
                           </div>
                         )}
                       </td>
@@ -251,27 +279,28 @@ export default function MembersPage() {
       </Card>
 
       {mayInvite && (
-        <Card title="Invite keys">
-          {invites.data && invites.data.length === 0 && <EmptyState>No invite keys yet.</EmptyState>}
+        <Card title="Invite keys" icon={<KeyIcon />} flush>
+          {invites.data && invites.data.length === 0 && <EmptyState icon={<KeyIcon />}>No invite keys yet.</EmptyState>}
           {invites.data && invites.data.length > 0 && (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="text-xs uppercase tracking-wide text-slate-500">
-                  <tr><th className="py-2 pr-4">Key</th><th className="py-2 pr-4">For</th><th className="py-2 pr-4">Roles</th>
-                    <th className="py-2 pr-4">Used</th><th className="py-2 pr-4">Expires</th><th className="py-2 pr-4">State</th><th /></tr>
+              <table className={tableClass}>
+                <thead className={theadClass}>
+                  <tr><th className="px-5 py-2.5 font-medium">Key</th><th className="px-5 py-2.5 font-medium">For</th>
+                    <th className="px-5 py-2.5 font-medium">Roles</th><th className="px-5 py-2.5 font-medium">Used</th>
+                    <th className="px-5 py-2.5 font-medium">Expires</th><th className="px-5 py-2.5 font-medium">State</th><th /></tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className={tbodyClass}>
                   {invites.data.map((i) => (
-                    <tr key={i.id}>
-                      <td className="py-2 pr-4 font-mono text-slate-700">…{i.hint}</td>
-                      <td className="py-2 pr-4 text-slate-700">{i.employee_name ?? i.note ?? "–"}{i.title && <span className="text-slate-400"> · {i.title}</span>}</td>
-                      <td className="py-2 pr-4 text-slate-600">{i.roles.join(", ") || "Default"}</td>
-                      <td className="py-2 pr-4 tabular-nums text-slate-600">{i.uses}/{i.max_uses}</td>
-                      <td className="py-2 pr-4 text-slate-600">{apiDate(i.expires_at).toLocaleDateString()}</td>
-                      <td className="py-2 pr-4"><Badge tone={STATE_TONE[i.state]}>{i.state}</Badge></td>
-                      <td className="py-2 text-right">
+                    <tr key={i.id} className={rowClass}>
+                      <td className="px-5 py-2.5 font-mono text-fg-2">…{i.hint}</td>
+                      <td className="px-5 py-2.5 text-fg">{i.employee_name ?? i.note ?? "–"}{i.title && <span className="text-fg-3"> · {i.title}</span>}</td>
+                      <td className="px-5 py-2.5 text-fg-2">{i.roles.join(", ") || "Default"}</td>
+                      <td className="px-5 py-2.5 tabular-nums text-fg-2">{i.uses}/{i.max_uses}</td>
+                      <td className="whitespace-nowrap px-5 py-2.5 text-fg-2">{shortDate(i.expires_at)}</td>
+                      <td className="px-5 py-2.5"><Badge tone={STATE_TONE[i.state]} dot>{i.state}</Badge></td>
+                      <td className="px-5 py-2.5 text-right">
                         {i.state === "active" && (
-                          <Button variant="danger" disabled={busy} onClick={() => run(() => apiPost(`/api/invites/${i.id}/revoke`))}>Revoke</Button>
+                          <Button size="sm" variant="danger" disabled={busy} onClick={() => void revoke(i.id)}>Revoke</Button>
                         )}
                       </td>
                     </tr>
@@ -282,6 +311,6 @@ export default function MembersPage() {
           )}
         </Card>
       )}
-    </div>
+    </Page>
   );
 }

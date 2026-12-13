@@ -27,9 +27,9 @@ The full plan, with the five features and the build order, is in
 | Organizational memory | Accepted work becomes a searchable lesson (no names, ratings or secrets) | **Memory** |
 | Audit log | Every important action in plain language, with filters | **Audit log** (needs the audit permission) |
 | Isolation | One workspace never sees another's data; tested on every API route | Everywhere |
+| Look and feel | Light and dark theme (follows your computer, or pick one with the sun/moon button); **Ctrl+K** opens a search for pages, projects, people and actions; notifications with **Undo** where it makes sense; smooth page transitions that stop when your computer asks for reduced motion | Everywhere |
 
-**Coming next** (see the PDF): the animated design carried through every page of the app; clients and **PromiseDesk** (commitments from
-client messages); **ChangeRelay** (move one thing, see what else moves); **Handover AI** (a backup takes over with
+**Coming next** (see the PDF): clients and **PromiseDesk** (commitments from client messages); **ChangeRelay** (move one thing, see what else moves); **Handover AI** (a backup takes over with
 everything they need); "Ask why" answers with links to records; a local, free AI model through Ollama; an MCP server.
 
 ## How it is built
@@ -116,13 +116,16 @@ edit the copy (it is git-ignored). If the server runs somewhere other than `http
 
 1. **Projects → New project.** Give it a name, an optional description and deadline.
 2. **Add task.** Name the work, pick the skills it needs and the hours. The people who fit best appear under the task,
-   each with a score and the reason.
+   each with a score and the reason. (Without skills nobody can be suggested, and you choose the person yourself.)
 3. Click **Assign** next to a person, or choose anyone else under *Or assign someone else* (you can say why).
    Suggestions never assign anyone by themselves.
 4. The person (or a manager on their behalf) clicks **Start work**, then **Submit for review** with a note.
-5. A reviewer picks a rating and clicks **Accept work** (optionally with a lesson learned) or **Send back for rework**
+5. A reviewer picks a star rating and clicks **Accept work** (optionally with a lesson learned) or **Send back for rework**
    with a comment. Ratings are visible only to reviewers and the person concerned.
 6. Accepted work becomes a lesson in **Memory**. Every step is in the **Audit log**.
+
+Tip: press **Ctrl+K** (⌘K on a Mac) on any page to jump to a page, project or person, or press **G** then a letter
+(**H** home, **P** projects, **T** tasks, **E** people, **M** memory, **A** audit log, **S** settings).
 
 ## Running the checks
 

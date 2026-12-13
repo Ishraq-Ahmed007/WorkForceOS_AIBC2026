@@ -1,34 +1,54 @@
 "use client";
 
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense } from "react";
 
+import { BoardIcon, ClockIcon, GaugeIcon, TargetIcon } from "@/components/icons";
 import {
   AvailabilityBadge,
+  Avatar,
   Badge,
   Card,
   EmptyState,
   ErrorState,
   LoadingState,
+  Morph,
+  Page,
   PageHeader,
   SkillLevelDots,
   StatTile,
   WorkloadBar,
   type Tone,
 } from "@/components/ui";
+import { knownName } from "@/lib/hints";
 import type { EmployeeProfile } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
 
-const STATUS_TONE: Record<string, Tone> = { todo: "slate", in_progress: "blue", review: "amber", done: "green" };
+const STATUS: Record<string, { label: string; tone: Tone }> = {
+  todo: { label: "To do", tone: "slate" },
+  in_progress: { label: "In progress", tone: "blue" },
+  review: { label: "In review", tone: "amber" },
+  done: { label: "Done", tone: "green" },
+};
+
+const BACK = { href: "/employees", label: "All people" };
 
 // useParams() suspends during prerendering of this dynamic route, so the
 // content sits inside a Suspense boundary.
 export default function EmployeeProfilePage() {
   return (
-    <Suspense fallback={<LoadingState />}>
+    <Suspense fallback={<Page><LoadingState /></Page>}>
       <EmployeeProfileContent />
     </Suspense>
+  );
+}
+
+function ProfileTitle({ id, name }: { id: string; name: string }) {
+  return (
+    <span className="flex items-center gap-4">
+      <Avatar name={name} size="xl" />
+      <Morph name={`person-name-${id}`}><span className="block w-fit">{name}</span></Morph>
+    </span>
   );
 }
 
@@ -36,59 +56,71 @@ function EmployeeProfileContent() {
   const { id } = useParams<{ id: string }>();
   const { data: e, error, loading } = useApi<EmployeeProfile>(`/api/employees/${id}`);
 
-  if (error) return <ErrorState error={error} />;
-  if (loading || !e) return <LoadingState />;
+  if (error) return <Page><PageHeader title="Person" back={BACK} /><ErrorState error={error} /></Page>;
+  if (loading || !e) {
+    const hinted = knownName(`person:${id}`);
+    return (
+      <Page>
+        <PageHeader title={hinted ? <ProfileTitle id={id} name={hinted} /> : "Loading…"} back={BACK} />
+        <LoadingState rows={1} />
+      </Page>
+    );
+  }
 
+  const open = e.tasks.filter((t) => t.status !== "done");
   return (
-    <>
-      <Link href="/employees" className="text-sm text-indigo-700 hover:underline">
-        ← All employees
-      </Link>
-      <div className="mt-2">
-        <PageHeader title={e.name} subtitle={`${e.title} · ${e.department ?? "No department"}`}>
-          <AvailabilityBadge label={e.availability_label} availability={e.availability} />
-        </PageHeader>
-      </div>
+    <Page>
+      <PageHeader title={<ProfileTitle id={id} name={e.name} />} back={BACK}
+        subtitle={`${e.title} · ${e.department ?? "No department"}`}>
+        <AvailabilityBadge label={e.availability_label} availability={e.availability} />
+      </PageHeader>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatTile label="Weekly capacity" value={`${e.weekly_capacity_hours} h`} />
-        <StatTile label="Open assigned work" value={`${e.assigned_open_hours} h`} />
-        <StatTile label="Workload" value={<WorkloadBar ratio={e.workload_ratio} />} />
-        <StatTile label="Open tasks" value={e.tasks.filter((t) => t.status !== "done").length} />
+        <StatTile index={0} label="Weekly capacity" value={e.weekly_capacity_hours} format="hours" icon={<ClockIcon />} />
+        <StatTile index={1} label="Open assigned work" value={e.assigned_open_hours} format="hours" icon={<BoardIcon />} tone="info" />
+        <StatTile index={2} label="Workload" value={<WorkloadBar ratio={e.workload_ratio} />} icon={<GaugeIcon />}
+          tone={e.workload_ratio >= 0.8 ? "bad" : e.workload_ratio >= 0.5 ? "warn" : "ok"} />
+        <StatTile index={3} label="Open tasks" value={open.length} icon={<TargetIcon />} tone="info" />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
-        <Card title="Skills">
-          <ul className="space-y-3">
-            {e.skills.map((s) => (
-              <li key={s.name} className="flex items-center justify-between gap-3 text-sm">
-                <span className="text-slate-800">{s.name}</span>
-                <SkillLevelDots level={s.level} />
-              </li>
-            ))}
-          </ul>
-        </Card>
-
-        <Card title="Assigned tasks" className="lg:col-span-2">
-          {e.tasks.length === 0 ? (
-            <EmptyState>No tasks assigned.</EmptyState>
+        <Card title="Skills" description="Level 1 (learning) to 5 (expert)">
+          {e.skills.length === 0 ? (
+            <EmptyState>No skills recorded.</EmptyState>
           ) : (
-            <ul className="divide-y divide-slate-100">
-              {e.tasks.map((t) => (
-                <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                  <span className="text-slate-800">{t.title}</span>
-                  <span className="flex items-center gap-2">
-                    <span className="text-xs text-slate-500">{t.estimated_hours} h</span>
-                    <Badge tone={t.priority === "high" ? "red" : "slate"}>{t.priority}</Badge>
-                    <Badge tone={STATUS_TONE[t.status] ?? "slate"}>{t.status.replace("_", " ")}</Badge>
-                  </span>
+            <ul className="aa-stagger space-y-3">
+              {e.skills.map((s, i) => (
+                <li key={s.name} style={{ "--i": i } as React.CSSProperties} className="flex items-center justify-between gap-3 text-sm">
+                  <span className="text-fg">{s.name}</span>
+                  <SkillLevelDots level={s.level} />
                 </li>
               ))}
             </ul>
           )}
         </Card>
 
+        <Card title="Assigned tasks" className="lg:col-span-2">
+          {e.tasks.length === 0 ? (
+            <EmptyState icon={<BoardIcon />}>No tasks assigned.</EmptyState>
+          ) : (
+            <ul className="aa-stagger divide-y divide-line">
+              {e.tasks.map((t, i) => {
+                const status = STATUS[t.status] ?? { label: t.status, tone: "slate" as Tone };
+                return (
+                  <li key={t.id} style={{ "--i": i } as React.CSSProperties} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
+                    <span className="text-fg">{t.title}</span>
+                    <span className="flex items-center gap-2">
+                      <span className="text-xs tabular-nums text-fg-3">{t.estimated_hours} h</span>
+                      {t.priority === "high" && <Badge tone="red">high</Badge>}
+                      <Badge tone={status.tone} dot>{status.label}</Badge>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
       </div>
-    </>
+    </Page>
   );
 }

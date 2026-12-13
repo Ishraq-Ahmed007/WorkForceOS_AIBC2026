@@ -3,29 +3,32 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { KeyIcon, LogOutIcon, UserIcon } from "@/components/icons";
 import { useSession } from "@/components/session-provider";
-import { Button, Card, PageHeader, inputClass } from "@/components/ui";
+import { useToast } from "@/components/toaster";
+import { Avatar, Badge, Button, Card, Field, Notice, Page, PageHeader, inputClass } from "@/components/ui";
 import { ApiError, apiPost } from "@/lib/api";
 
 export default function AccountPage() {
-  const { session, logout } = useSession();
+  const { session, logout, workspaceId } = useSession();
   const router = useRouter();
+  const toast = useToast();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const change = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    setMessage(null);
+    setError(null);
     try {
       await apiPost("/api/auth/password", { current_password: current, new_password: next });
       setCurrent("");
       setNext("");
-      setMessage({ ok: true, text: "Password changed. You were logged out everywhere else." });
+      toast({ title: "Password changed", description: "You were logged out everywhere else." });
     } catch (err) {
-      setMessage({ ok: false, text: err instanceof ApiError ? err.message : String(err) });
+      setError(err instanceof ApiError ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -33,35 +36,50 @@ export default function AccountPage() {
 
   if (!session) return null;
   return (
-    <div className="mx-auto max-w-xl space-y-6">
+    <Page width="max-w-2xl">
       <PageHeader title="Your account" subtitle="Your login is shared by every workspace you belong to." />
-      <Card title="Profile">
-        <dl className="grid grid-cols-3 gap-2 text-sm">
-          <dt className="text-slate-500">Name</dt><dd className="col-span-2 font-medium text-slate-800">{session.account.name}</dd>
-          <dt className="text-slate-500">Email</dt><dd className="col-span-2 font-medium text-slate-800">{session.account.email}</dd>
-          <dt className="text-slate-500">Workspaces</dt>
-          <dd className="col-span-2 text-slate-800">{session.workspaces.map((w) => w.name).join(", ") || "None yet"}</dd>
-        </dl>
-      </Card>
-      <Card title="Change password">
-        <form onSubmit={change}>
-          <label className="block text-sm font-medium text-slate-700">
-            Current password
-            <input type="password" required autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={inputClass} />
-          </label>
-          <label className="mt-3 block text-sm font-medium text-slate-700">
-            New password
-            <input type="password" required minLength={8} maxLength={128} autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} className={inputClass} />
-          </label>
-          {message && (
-            <p role="status" className={`mt-3 rounded-lg px-3 py-2 text-sm ${message.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"}`}>
-              {message.text}
-            </p>
-          )}
-          <Button type="submit" disabled={busy} className="mt-4">{busy ? "Saving…" : "Change password"}</Button>
-        </form>
-      </Card>
-      <Button variant="secondary" onClick={async () => { await logout(); router.replace("/login"); }}>Log out</Button>
-    </div>
+      <div className="space-y-6">
+        <Card title="Profile" icon={<UserIcon />}>
+          <div className="flex items-center gap-4">
+            <Avatar name={session.account.name} size="xl" />
+            <div className="min-w-0">
+              <p className="truncate text-lg font-semibold text-fg">{session.account.name}</p>
+              <p className="truncate text-sm text-fg-3">{session.account.email}</p>
+            </div>
+          </div>
+          <div className="mt-5 border-t border-line pt-4">
+            <p className="text-xs font-medium text-fg-3">Workspaces</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {session.workspaces.length === 0 && <span className="text-sm text-fg-3">None yet</span>}
+              {session.workspaces.map((w) => (
+                <span key={w.id} className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface-2 py-1 pl-1 pr-2.5 text-sm text-fg">
+                  <Avatar name={w.name} size="sm" shape="square" className="rounded-lg" />
+                  {w.name}
+                  {w.is_owner && <Badge tone="violet">Owner</Badge>}
+                  {w.id === workspaceId && <Badge tone="brand">Open now</Badge>}
+                </span>
+              ))}
+            </div>
+          </div>
+        </Card>
+
+        <Card title="Change password" icon={<KeyIcon />} description="Changing it logs you out on every other device.">
+          <form onSubmit={change} className="space-y-4">
+            <Field label="Current password">
+              <input type="password" required autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={inputClass} />
+            </Field>
+            <Field label="New password" hint="At least 8 characters.">
+              <input type="password" required minLength={8} maxLength={128} autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} className={inputClass} />
+            </Field>
+            {error && <Notice tone="bad">{error}</Notice>}
+            <Button type="submit" loading={busy}>{busy ? "Saving…" : "Change password"}</Button>
+          </form>
+        </Card>
+
+        <Button variant="secondary" icon={<LogOutIcon />} onClick={async () => { await logout(); router.replace("/login"); }}>
+          Log out
+        </Button>
+      </div>
+    </Page>
   );
 }

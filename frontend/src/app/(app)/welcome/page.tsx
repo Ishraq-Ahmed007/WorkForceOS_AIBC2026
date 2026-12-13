@@ -7,13 +7,17 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { AuthCard } from "@/components/app-shell";
+import { ChevronLeftIcon, KeyIcon, PlusIcon } from "@/components/icons";
 import { useSession } from "@/components/session-provider";
-import { Button, cx, inputClass } from "@/components/ui";
+import { useToast } from "@/components/toaster";
+import { Button, Field, Notice, Page, Segmented, cx, inputClass } from "@/components/ui";
 import { ApiError, apiPost } from "@/lib/api";
 
 export default function WelcomePage() {
   const { session, status, refresh, logout } = useSession();
   const router = useRouter();
+  const toast = useToast();
   const [mode, setMode] = useState<"join" | "create">("join");
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
@@ -29,6 +33,7 @@ export default function WelcomePage() {
       if (mode === "join") await apiPost("/api/workspaces/join", { code });
       else await apiPost("/api/workspaces", { name, title: title || null });
       await refresh();
+      toast({ title: mode === "join" ? "You joined the workspace" : `${name} is ready`, description: "Welcome aboard." });
       router.replace("/dashboard");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : String(err));
@@ -36,65 +41,61 @@ export default function WelcomePage() {
     }
   };
 
-  const tab = (value: "join" | "create", label: string) => (
-    <button
-      type="button"
-      onClick={() => { setMode(value); setError(null); }}
-      aria-pressed={mode === value}
-      className={cx("flex-1 px-3 py-2 text-sm font-medium", mode === value ? "bg-indigo-600 text-white" : "bg-white text-slate-700 hover:bg-slate-50")}
-    >
-      {label}
-    </button>
-  );
-
+  // In the workspace frame (the "+" in the rail) the card is centred like on the log-in screen.
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-      <h1 className="text-lg font-semibold text-slate-900">
-        {session ? `Welcome, ${session.account.name.split(" ")[0]}` : "Welcome"}
-      </h1>
-      <p className="mt-1 text-sm text-slate-500">Join your team&apos;s workspace, or create a new one for your organization.</p>
+    <Page width="max-w-md">
+      <AuthCard
+        title={session ? `Welcome, ${session.account.name.split(" ")[0]}` : "Welcome"}
+        subtitle="Join your team's workspace, or create a new one for your organization."
+      >
+        <Segmented
+          label="Join or create"
+          className="w-full"
+          value={mode}
+          onChange={(m) => { setMode(m); setError(null); }}
+          options={[
+            { value: "join", label: <span className="inline-flex items-center gap-1.5"><KeyIcon className="h-4 w-4" />Join with a key</span> },
+            { value: "create", label: <span className="inline-flex items-center gap-1.5"><PlusIcon className="h-4 w-4" />Create a workspace</span> },
+          ]}
+        />
 
-      <div className="mt-4 flex overflow-hidden rounded-lg border border-slate-300" role="group" aria-label="Join or create">
-        {tab("join", "Join with a key")}
-        {tab("create", "Create a workspace")}
-      </div>
+        <form onSubmit={act} className="mt-5 space-y-4">
+          {mode === "join" ? (
+            <Field label="Invite key" hint="Your manager creates this key in Settings → Members.">
+              <input required value={code} onChange={(e) => setCode(e.target.value)} placeholder="AXS-XXXX-XXXX-XXXX-XXXX"
+                autoComplete="off" spellCheck={false} className={cx(inputClass, "font-mono uppercase tracking-wide")} />
+            </Field>
+          ) : (
+            <>
+              <Field label="Workspace name">
+                <input required minLength={2} maxLength={100} value={name} onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. Dhaka Pixel Studio" className={inputClass} />
+              </Field>
+              <Field label="Your position" optional>
+                <input maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Founder" className={inputClass} />
+              </Field>
+              <p className="text-xs leading-relaxed text-fg-3">
+                You become the owner. New workspaces start on the Free plan (up to 5 members and 2 active projects).
+              </p>
+            </>
+          )}
+          {error && <Notice tone="bad">{error}</Notice>}
+          <Button type="submit" loading={busy} className="h-10 w-full">
+            {busy ? "Please wait…" : mode === "join" ? "Join workspace" : "Create workspace"}
+          </Button>
+        </form>
 
-      <form onSubmit={act} className="mt-4">
-        {mode === "join" ? (
-          <label className="block text-sm font-medium text-slate-700">
-            Invite key
-            <input required value={code} onChange={(e) => setCode(e.target.value)} placeholder="AXS-XXXX-XXXX-XXXX-XXXX"
-              autoComplete="off" spellCheck={false} className={cx(inputClass, "font-mono uppercase tracking-wide")} />
-            <span className="mt-1 block text-xs font-normal text-slate-500">Your manager creates this key in Settings → Members.</span>
-          </label>
-        ) : (
-          <>
-            <label className="block text-sm font-medium text-slate-700">
-              Workspace name
-              <input required minLength={2} maxLength={100} value={name} onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Dhaka Pixel Studio" className={inputClass} />
-            </label>
-            <label className="mt-3 block text-sm font-medium text-slate-700">
-              Your position <span className="font-normal text-slate-400">(optional)</span>
-              <input maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Founder" className={inputClass} />
-            </label>
-            <p className="mt-2 text-xs text-slate-500">
-              You become the owner. New workspaces start on the Free plan (up to 5 members and 2 active projects).
-            </p>
-          </>
-        )}
-        {error && <p role="alert" className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p>}
-        <Button type="submit" disabled={busy} className="mt-5 w-full">
-          {busy ? "Please wait…" : mode === "join" ? "Join workspace" : "Create workspace"}
-        </Button>
-      </form>
-
-      <div className="mt-5 flex justify-between text-sm">
-        {status === "ready" ? <Link href="/dashboard" className="text-indigo-700 hover:underline">← Back to your workspace</Link> : <span />}
-        <button type="button" onClick={async () => { await logout(); router.replace("/login"); }} className="text-slate-500 hover:text-slate-800">
-          Log out
-        </button>
-      </div>
-    </div>
+        <div className="mt-6 flex items-center justify-between text-sm">
+          {status === "ready" ? (
+            <Link href="/dashboard" className="inline-flex items-center gap-1 font-medium text-brand-ink hover:underline">
+              <ChevronLeftIcon /> Back to your workspace
+            </Link>
+          ) : <span />}
+          <button type="button" onClick={async () => { await logout(); router.replace("/login"); }} className="text-fg-3 hover:text-fg">
+            Log out
+          </button>
+        </div>
+      </AuthCard>
+    </Page>
   );
 }

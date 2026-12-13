@@ -3,7 +3,12 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
-import { AvailabilityBadge, Badge, Card, EmptyState, ErrorState, LoadingState, PageHeader, WorkloadBar } from "@/components/ui";
+import { SearchIcon, UsersIcon } from "@/components/icons";
+import {
+  AvailabilityBadge, Badge, Card, EmptyState, ErrorState, LoadingState, Morph, Page, PageHeader, WorkloadBar, controlClass, cx,
+  rowClass, tableClass, tbodyClass, tdClass, thClass, theadClass, Avatar,
+} from "@/components/ui";
+import { rememberName } from "@/lib/hints";
 import type { Department, EmployeeSummary } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
 
@@ -22,70 +27,81 @@ export default function EmployeesPage() {
   }, [employees.data, search]);
 
   return (
-    <>
-      <PageHeader title="Employees" subtitle="Skills, availability and current workload of your people.">
-        <div className="flex flex-wrap gap-2">
+    <Page>
+      <PageHeader title="People" subtitle="Skills, availability and current workload of everyone in the workspace.">
+        <div className="relative">
+          <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-3" />
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search name, title or skill"
-            className="w-56 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-            aria-label="Search employees"
+            className={cx(controlClass, "w-60 pl-8")}
+            aria-label="Search people"
           />
-          <select
-            value={departmentId}
-            onChange={(e) => setDepartmentId(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
-            aria-label="Filter by department"
-          >
-            <option value="">All departments</option>
-            {departments.data?.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name} ({d.headcount})
-              </option>
-            ))}
-          </select>
         </div>
+        <select
+          value={departmentId}
+          onChange={(e) => setDepartmentId(e.target.value)}
+          className={controlClass}
+          aria-label="Filter by department"
+        >
+          <option value="">All departments</option>
+          {departments.data?.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name} ({d.headcount})
+            </option>
+          ))}
+        </select>
       </PageHeader>
 
       {employees.error ? (
         <ErrorState error={employees.error} />
       ) : employees.loading && !employees.data ? (
-        <LoadingState />
+        <LoadingState rows={2} />
       ) : (
-        <Card>
+        <Card flush>
           {filtered.length === 0 ? (
-            <EmptyState>No employees match.</EmptyState>
+            <EmptyState icon={<UsersIcon />} title="Nobody matches">Try another name, title or skill.</EmptyState>
           ) : (
-            <div className="-m-5 overflow-x-auto">
-              <table className="w-full min-w-[720px] text-left text-sm">
-                <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+            <div className="overflow-x-auto">
+              <table className={cx(tableClass, "min-w-[760px]")}>
+                <thead className={theadClass}>
                   <tr>
-                    <th className="px-5 py-3 font-medium">Employee</th>
-                    <th className="px-5 py-3 font-medium">Department</th>
-                    <th className="px-5 py-3 font-medium">Availability</th>
-                    <th className="px-5 py-3 font-medium">Workload</th>
-                    <th className="px-5 py-3 font-medium">Top skills</th>
+                    <th className={thClass}>Person</th>
+                    <th className={thClass}>Department</th>
+                    <th className={thClass}>Availability</th>
+                    <th className={thClass}>Workload</th>
+                    <th className={thClass}>Top skills</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filtered.map((e) => (
-                    <tr key={e.id} className="hover:bg-slate-50">
-                      <td className="px-5 py-3">
-                        <Link href={`/employees/${e.id}`} className="font-medium text-indigo-700 hover:underline">
-                          {e.name}
+                <tbody className={cx(tbodyClass, "aa-stagger")}>
+                  {filtered.map((e, i) => (
+                    <tr key={e.id} className={rowClass} style={{ "--i": i } as React.CSSProperties}>
+                      <td className={tdClass}>
+                        <Link
+                          href={`/employees/${e.id}`}
+                          transitionTypes={["nav-forward"]}
+                          onClick={() => rememberName(`person:${e.id}`, e.name)}
+                          className="group flex items-center gap-3"
+                        >
+                          <Avatar name={e.name} size="md" />
+                          <span className="min-w-0">
+                            <Morph name={`person-name-${e.id}`}>
+                              <span className="block w-fit font-medium text-fg group-hover:text-brand-ink group-hover:underline">{e.name}</span>
+                            </Morph>
+                            <span className="block text-xs text-fg-3">{e.title}</span>
+                          </span>
                         </Link>
-                        <p className="text-xs text-slate-500">{e.title}</p>
                       </td>
-                      <td className="px-5 py-3 text-slate-700">{e.department}</td>
-                      <td className="px-5 py-3">
+                      <td className={cx(tdClass, "text-fg-2")}>{e.department ?? "—"}</td>
+                      <td className={tdClass}>
                         <AvailabilityBadge label={e.availability_label} availability={e.availability} />
                       </td>
-                      <td className="px-5 py-3">
+                      <td className={tdClass}>
                         <WorkloadBar ratio={e.workload_ratio} />
                       </td>
-                      <td className="px-5 py-3">
+                      <td className={tdClass}>
                         <div className="flex flex-wrap gap-1">
                           {e.skills.slice(0, 3).map((s) => (
                             <Badge key={s.name}>
@@ -102,6 +118,6 @@ export default function EmployeesPage() {
           )}
         </Card>
       )}
-    </>
+    </Page>
   );
 }

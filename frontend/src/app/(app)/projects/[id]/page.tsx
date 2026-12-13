@@ -4,11 +4,19 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
+import {
+  BoardIcon, CalendarIcon, ChevronDownIcon, ClockIcon, DocIcon, FlagIcon, InfoIcon, MemoryIcon, PlusIcon, TargetIcon,
+} from "@/components/icons";
 import { useSession } from "@/components/session-provider";
 import { TaskActions, reviewBody, type TaskActionHandlers } from "@/components/task-actions";
-import { Badge, Button, Card, ErrorState, LoadingState, PageHeader, ScoreBar, cx, inputClass, pct, type Tone } from "@/components/ui";
+import { useToast, type ToastInput } from "@/components/toaster";
+import {
+  Avatar, Badge, Button, Card, EmptyState, ErrorState, Field, LoadingState, Notice, Page, PageHeader, ProgressRing,
+  ScoreBar, controlClass, cx, inputClass, pct, type Tone,
+} from "@/components/ui";
 import { ApiError, apiPost } from "@/lib/api";
-import { apiDate } from "@/lib/dates";
+import { apiDate, dueText, shortDate, timeAgo } from "@/lib/dates";
+import { knownName } from "@/lib/hints";
 import type {
   EmployeeSummary,
   Organization,
@@ -23,7 +31,7 @@ import { useApi } from "@/lib/use-api";
 // useParams() suspends while this dynamic route is prerendered, so the content sits in Suspense.
 export default function ProjectPage() {
   return (
-    <Suspense fallback={<LoadingState />}>
+    <Suspense fallback={<Page><LoadingState /></Page>}>
       <ProjectContent />
     </Suspense>
   );
@@ -42,9 +50,12 @@ const PROPOSAL_STATUS: Record<string, { label: string; tone: Tone } | undefined>
   rejected: { label: "Not chosen", tone: "slate" },
 };
 
+const BACK = { href: "/projects", label: "All projects" };
+
 function ProjectContent() {
   const { id } = useParams<{ id: string }>();
   const { me, can } = useSession();
+  const toast = useToast();
   const project = useApi<ProjectDetail>(`/api/projects/${id}`);
   const recs = useApi<ProjectProposals>(`/api/projects/${id}/proposals`);
   const isManager = can("projects.manage");
@@ -54,25 +65,37 @@ function ProjectContent() {
   const org = useApi<Organization>(isManager && active ? "/api/organization" : null);
 
   const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
-  if (project.error) return <ErrorState error={project.error} />;
-  if (recs.error) return <ErrorState error={recs.error} />;
-  if (!project.data || !recs.data) return <LoadingState />;
+  // The name is known from the list we came from, so the title is drawn at once (and glides in).
+  const titleName = `project-title-${id}`;
+  if (project.error) return <Page><PageHeader title="Project" back={BACK} /><ErrorState error={project.error} /></Page>;
+  if (recs.error) return <Page><PageHeader title="Project" back={BACK} /><ErrorState error={recs.error} /></Page>;
+  if (!project.data || !recs.data) {
+    const hinted = knownName(`project:${id}`);
+    return (
+      <Page>
+        <PageHeader title={hinted ?? "Loading project…"} back={BACK} titleName={hinted ? titleName : undefined} />
+        <LoadingState rows={2} />
+      </Page>
+    );
+  }
 
   const p = project.data;
   const recByTask = new Map(recs.data.tasks.map((t) => [t.task_id, t]));
+  const done = p.task_count - p.open_task_count;
+  const inReview = p.tasks.filter((t) => t.status === "review").length;
 
-  async function run(action: () => Promise<unknown>): Promise<boolean> {
+  /** Run an action; on success show `success`, on failure the server's reason. Always refresh. */
+  async function run(action: () => Promise<unknown>, success?: ToastInput): Promise<boolean> {
     if (busy) return false; // guards against double clicks; the backend also rejects duplicates
     setBusy(true);
-    setActionError(null);
     try {
       await action();
+      if (success) toast(success);
       return true;
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : String(err));
+      toast({ tone: "bad", title: "That didn't work", description: err instanceof ApiError ? err.message : String(err) });
       return false;
     } finally {
       setBusy(false);
@@ -87,56 +110,77 @@ function ProjectContent() {
     run(async () => {
       await apiPost(`/api/projects/${id}/tasks`, body);
       await apiPost(`/api/projects/${id}/allocate`);
+    }, {
+      title: "Task added",
+      description: body.required_skills.length
+        ? "The best-fitting people are suggested below it."
+        : "No skills were picked, so choose who does it below.",
     });
-  const refreshSuggestions = () => run(() => apiPost(`/api/projects/${id}/allocate`));
-  const assign = (taskId: number, employeeId: number, reason?: string) =>
-    run(() => apiPost(`/api/tasks/${taskId}/assign`, { employee_id: employeeId, ...(reason ? { reason } : {}) }));
+  const refreshSuggestions = () => run(() => apiPost(`/api/projects/${id}/allocate`), { title: "Suggestions refreshed", tone: "info" });
+  const assign = (task: ProjectTask, employeeId: number, name: string, reason?: string) =>
+    run(() => apiPost(`/api/tasks/${task.id}/assign`, { employee_id: employeeId, ...(reason ? { reason } : {}) }),
+      { title: `Assigned to ${name}`, description: task.title });
 
   const taskHandlers: TaskActionHandlers = {
-    onStart: (taskId) => run(() => apiPost(`/api/tasks/${taskId}/start`)),
-    onSubmit: (taskId, note) => run(() => apiPost(`/api/tasks/${taskId}/submit`, note ? { note } : {})),
-    onReview: (taskId, review) => run(() => apiPost(`/api/tasks/${taskId}/review`, reviewBody(review))),
+    onStart: (taskId) => run(() => apiPost(`/api/tasks/${taskId}/start`), { title: "Work started" }),
+    onSubmit: (taskId, note) => run(() => apiPost(`/api/tasks/${taskId}/submit`, note ? { note } : {}),
+      { title: "Submitted for review", description: "A reviewer will accept it or send it back." }),
+    onReview: (taskId, review) => run(() => apiPost(`/api/tasks/${taskId}/review`, reviewBody(review)),
+      review.outcome === "accepted"
+        ? { title: "Work accepted", description: review.lesson ? "The lesson was saved to memory." : undefined }
+        : { title: "Sent back for rework", description: "The assignee sees your comment." }),
   };
 
   return (
-    <>
-      <Link href="/projects" className="text-sm text-indigo-700 hover:underline">
-        ← All projects
-      </Link>
-      <div className="mt-2">
-        <PageHeader
-          title={p.title}
-          subtitle={`${p.task_count} tasks · ${p.open_task_count} open · ${p.unassigned_task_count} unassigned`
-            + (p.deadline ? ` · due ${apiDate(p.deadline).toLocaleDateString()}` : "")}
-        >
-          <div className="flex items-center gap-2">
-            {p.status === "completed" ? <Badge tone="green">Completed</Badge> : <Badge tone="blue">Active</Badge>}
-            {isManager && active && !adding && <Button onClick={() => setAdding(true)}>Add task</Button>}
-          </div>
-        </PageHeader>
-      </div>
+    <Page>
+      <PageHeader
+        title={p.title}
+        titleName={titleName}
+        back={BACK}
+        subtitle={p.deadline ? `Due ${shortDate(p.deadline)} · ${p.status === "active" ? dueText(p.deadline) : "completed"}` : "No deadline"}
+      >
+        {p.status === "completed" ? <Badge tone="green" dot>Completed</Badge> : <Badge tone="blue" dot>Active</Badge>}
+        {isManager && active && !adding && <Button icon={<PlusIcon />} onClick={() => setAdding(true)}>Add task</Button>}
+      </PageHeader>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card title="About this project" className="lg:col-span-2">
+        <Card title="About this project" icon={<InfoIcon />} className="lg:col-span-2">
           {p.description ? (
-            <p className="whitespace-pre-line text-sm text-slate-800">{p.description}</p>
+            <p className="whitespace-pre-line text-sm leading-relaxed text-fg">{p.description}</p>
           ) : (
-            <p className="text-sm text-slate-500">No description.</p>
+            <p className="text-sm text-fg-3">No description.</p>
           )}
+          <details className="group mt-5 rounded-xl border border-line bg-surface-2 text-sm">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 font-medium text-fg-2">
+              How people are suggested
+              <ChevronDownIcon className="h-4 w-4 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="space-y-2 border-t border-line px-3.5 py-3 text-xs text-fg-2">
+              <p className="font-mono text-[11px] text-fg">
+                score = 0.55 × skill match + 0.25 × capacity left after the task + 0.20 × availability
+              </p>
+              <p>Suggestions never assign anyone: a person who manages projects chooses.</p>
+              <p>Past reviews and personal details are never used.</p>
+            </div>
+          </details>
         </Card>
-        <Card title="How people are suggested">
-          <div className="space-y-2 text-xs text-slate-600">
-            <p className="font-mono text-[11px] text-slate-800">
-              score = 0.55 × skill match + 0.25 × capacity left after the task + 0.20 × availability
-            </p>
-            <p>Suggestions never assign anyone: a person who manages projects chooses.</p>
-            <p>Past reviews and personal details are never used.</p>
-            {isManager && active && p.unassigned_task_count > 0 && (
-              <Button variant="secondary" onClick={refreshSuggestions} disabled={busy}>
-                Refresh suggestions
-              </Button>
-            )}
+
+        <Card title="Progress" icon={<TargetIcon />}>
+          <div className="flex items-center gap-5">
+            <ProgressRing ratio={p.task_count ? done / p.task_count : 0} tone={p.status === "completed" ? "ok" : "brand"} label="Tasks done" />
+            <dl className="grid flex-1 grid-cols-2 gap-x-4 gap-y-2 text-sm">
+              <dt className="text-fg-3">Tasks</dt><dd className="text-right font-semibold tabular-nums text-fg">{p.task_count}</dd>
+              <dt className="text-fg-3">Open</dt><dd className="text-right font-semibold tabular-nums text-fg">{p.open_task_count}</dd>
+              <dt className="text-fg-3">Unassigned</dt>
+              <dd className={cx("text-right font-semibold tabular-nums", p.unassigned_task_count ? "text-warn-ink" : "text-fg")}>{p.unassigned_task_count}</dd>
+              <dt className="text-fg-3">In review</dt><dd className="text-right font-semibold tabular-nums text-fg">{inReview}</dd>
+            </dl>
           </div>
+          {isManager && active && p.unassigned_task_count > 0 && (
+            <Button variant="secondary" size="sm" onClick={refreshSuggestions} disabled={busy} className="mt-4 w-full">
+              Refresh suggestions
+            </Button>
+          )}
         </Card>
       </div>
 
@@ -151,35 +195,41 @@ function ProjectContent() {
         />
       )}
 
-      {actionError && (
-        <p role="alert" className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
-          {actionError}
-        </p>
-      )}
-
-      <div className="mt-6 space-y-4">
+      <div className="mb-3 mt-8 flex items-center justify-between">
+        <h2 className="flex items-center gap-2 text-sm font-semibold text-fg">
+          <BoardIcon className="h-4 w-4 text-fg-3" /> Tasks <span className="font-normal text-fg-3">{p.tasks.length}</span>
+        </h2>
+      </div>
+      <div className="aa-stagger space-y-4">
         {p.tasks.length === 0 && (
           <Card>
-            <p className="py-4 text-center text-sm text-slate-500">
-              No tasks yet.{isManager && active ? " Add the first task to see who fits it." : ""}
-            </p>
+            <EmptyState
+              icon={<BoardIcon />}
+              title="No tasks yet"
+              action={isManager && active && !adding ? <Button icon={<PlusIcon />} onClick={() => setAdding(true)}>Add the first task</Button> : undefined}
+            >
+              {isManager && active ? "Add the first task to see who fits it." : "A manager adds the tasks."}
+            </EmptyState>
           </Card>
         )}
-        {p.tasks.map((t) => (
+        {p.tasks.map((t, i) => (
           <TaskCard
             key={t.id}
+            index={i}
             task={t}
             rec={recByTask.get(t.id)}
             canAssign={isManager && active && t.assignee_id === null}
             employees={employees.data ?? []}
             busy={busy}
-            onAssign={(employeeId, reason) => assign(t.id, employeeId, reason)}
-            onCreateLesson={can("memory.manage") ? () => run(() => apiPost(`/api/tasks/${t.id}/lesson`)) : undefined}
+            onAssign={(employeeId, name, reason) => assign(t, employeeId, name, reason)}
+            onCreateLesson={can("memory.manage")
+              ? () => run(() => apiPost(`/api/tasks/${t.id}/lesson`), { title: "Lesson saved to memory" })
+              : undefined}
             actions={<TaskActions task={t} me={me} canWork={active} busy={busy} handlers={taskHandlers} />}
           />
         ))}
       </div>
-    </>
+    </Page>
   );
 }
 
@@ -209,7 +259,7 @@ function AddTaskForm({ skills, busy, onAdd, onCancel }: {
   const valid = title.trim().length >= 2 && Number(hours) > 0;
 
   return (
-    <Card title="Add a task" className="mt-6">
+    <Card title="Add a task" icon={<PlusIcon />} className="aa-pop mt-6">
       <form
         className="grid gap-4 sm:grid-cols-4"
         onSubmit={(e) => {
@@ -218,57 +268,57 @@ function AddTaskForm({ skills, busy, onAdd, onCancel }: {
           onAdd({ title, description, required_skills: chosen, estimated_hours: Number(hours), priority, ...(due ? { due_date: due } : {}) });
         }}
       >
-        <label className="text-sm font-medium text-slate-700 sm:col-span-4">
-          Task
+        <Field label="Task" className="sm:col-span-4">
           <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200}
                  placeholder="e.g. Edit the training video" autoFocus required />
-        </label>
-        <label className="text-sm font-medium text-slate-700 sm:col-span-4">
-          Details <span className="font-normal text-slate-400">(optional)</span>
+        </Field>
+        <Field label="Details" optional className="sm:col-span-4">
           <textarea className={inputClass} rows={2} maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} />
-        </label>
-        <label className="text-sm font-medium text-slate-700">
-          Hours
+        </Field>
+        <Field label="Hours">
           <input type="number" min={0.5} max={500} step={0.5} className={inputClass} value={hours} onChange={(e) => setHours(e.target.value)} />
-        </label>
-        <label className="text-sm font-medium text-slate-700">
-          Priority
+        </Field>
+        <Field label="Priority">
           <select className={inputClass} value={priority} onChange={(e) => setPriority(e.target.value as NewTask["priority"])}>
             <option value="high">High</option>
             <option value="medium">Medium</option>
             <option value="low">Low</option>
           </select>
-        </label>
-        <label className="text-sm font-medium text-slate-700 sm:col-span-2">
-          Due <span className="font-normal text-slate-400">(optional, else the project deadline)</span>
+        </Field>
+        <Field label="Due" optional="else the project deadline" className="sm:col-span-2">
           <input type="date" className={inputClass} value={due} onChange={(e) => setDue(e.target.value)} />
-        </label>
+        </Field>
         <fieldset className="sm:col-span-4">
-          <legend className="text-sm font-medium text-slate-700">Skills needed</legend>
+          <legend className="text-sm font-medium text-fg-2">Skills needed</legend>
+          <p className="mt-0.5 text-xs text-fg-3">People are suggested by how well they match these skills.</p>
           {!skills || skills.length === 0 ? (
-            <p className="mt-1 text-xs text-slate-500">{skills ? "No skills in this workspace yet." : "Loading skills…"}</p>
+            <p className="mt-1 text-xs text-fg-3">{skills ? "No skills in this workspace yet." : "Loading skills…"}</p>
           ) : (
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {skills.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  aria-pressed={chosen.includes(s)}
-                  onClick={() => toggle(s)}
-                  className={cx(
-                    "rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset",
-                    chosen.includes(s) ? "bg-indigo-600 text-white ring-indigo-600" : "bg-white text-slate-700 ring-slate-300 hover:bg-slate-50",
-                  )}
-                >
-                  {s}
-                </button>
-              ))}
+              {skills.map((s) => {
+                const on = chosen.includes(s);
+                return (
+                  <button
+                    key={s}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => toggle(s)}
+                    className={cx(
+                      "rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset transition-all duration-150 active:scale-95",
+                      "focus-visible:outline-2 focus-visible:outline-brand",
+                      on ? "bg-brand text-white ring-brand" : "bg-surface text-fg-2 ring-line-strong hover:bg-surface-2 hover:text-fg",
+                    )}
+                  >
+                    {s}
+                  </button>
+                );
+              })}
             </div>
           )}
         </fieldset>
         <div className="flex gap-2 sm:col-span-4">
-          <Button type="submit" disabled={busy || !valid}>{busy ? "Adding…" : "Add task"}</Button>
-          <Button variant="secondary" onClick={onCancel} disabled={busy}>Cancel</Button>
+          <Button type="submit" loading={busy} disabled={!valid}>{busy ? "Adding…" : "Add task"}</Button>
+          <Button variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Button>
         </div>
       </form>
     </Card>
@@ -277,12 +327,13 @@ function AddTaskForm({ skills, busy, onAdd, onCancel }: {
 
 // ----------------------------------------------------------------- task card
 function TaskCard(props: {
+  index: number;
   task: ProjectTask;
   rec: TaskProposals | undefined;
   canAssign: boolean;
   employees: EmployeeSummary[];
   busy: boolean;
-  onAssign: (employeeId: number, reason?: string) => void;
+  onAssign: (employeeId: number, name: string, reason?: string) => void;
   onCreateLesson?: () => void;
   actions: React.ReactNode;
 }) {
@@ -292,23 +343,36 @@ function TaskCard(props: {
   const excluded = Object.entries(rec?.excluded ?? {});
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+    <section
+      style={{ "--i": props.index } as React.CSSProperties}
+      className={cx(
+        "rounded-2xl border bg-surface p-5 shadow-card transition-colors",
+        task.assignee_id === null ? "border-warn-line" : "border-line",
+      )}
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="font-semibold text-slate-900">{task.title}</h3>
-          {task.description && <p className="mt-0.5 text-sm text-slate-600">{task.description}</p>}
-          <div className="mt-2 flex flex-wrap items-center gap-1">
+        <div className="min-w-0 flex-1">
+          <h3 className="font-semibold text-fg">{task.title}</h3>
+          {task.description && <p className="mt-1 text-sm text-fg-2">{task.description}</p>}
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
             {task.required_skills.map((s) => (
               <Badge key={s} tone="blue">{s}</Badge>
             ))}
-            <Badge>{task.estimated_hours} h</Badge>
-            <Badge tone={task.priority === "high" ? "red" : "slate"}>{task.priority} priority</Badge>
-            {task.due_date && <Badge>due {apiDate(task.due_date).toLocaleDateString()}</Badge>}
+            <Badge><ClockIcon className="h-3 w-3" />{task.estimated_hours} h</Badge>
+            {task.priority === "high" ? <Badge tone="red"><FlagIcon className="h-3 w-3" />High priority</Badge> : <Badge>{task.priority} priority</Badge>}
+            {task.due_date && <Badge><CalendarIcon className="h-3 w-3" />due {shortDate(task.due_date)}</Badge>}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {task.assignee_name ? <Badge tone="green">{task.assignee_name}</Badge> : <Badge tone="amber">Unassigned</Badge>}
-          {task.assignee_id !== null && <Badge tone={status.tone}>{status.label}</Badge>}
+          {task.assignee_name ? (
+            <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface-2 py-0.5 pl-0.5 pr-2.5 text-xs font-medium text-fg">
+              <Avatar name={task.assignee_name} size="sm" />
+              {task.assignee_name}
+            </span>
+          ) : (
+            <Badge tone="amber" dot>Unassigned</Badge>
+          )}
+          {task.assignee_id !== null && <Badge tone={status.tone} dot>{status.label}</Badge>}
           {task.rework_count > 0 && <Badge tone="amber">Sent back {task.rework_count}×</Badge>}
         </div>
       </div>
@@ -316,39 +380,46 @@ function TaskCard(props: {
       {/* Suggestions: shown in full while the task is unassigned, folded away afterwards. */}
       {proposals.length > 0 &&
         (task.assignee_id !== null ? (
-          <details className="mt-4 rounded-lg border border-slate-200">
-            <summary className="cursor-pointer px-3 py-2 text-sm text-slate-700">
+          <details className="group mt-4 rounded-xl border border-line">
+            <summary className="flex cursor-pointer list-none items-center justify-between px-3.5 py-2.5 text-sm text-fg-2">
               Who else was suggested? ({proposals.length} compared)
+              <ChevronDownIcon className="h-4 w-4 transition-transform group-open:rotate-180" />
             </summary>
-            <ol className="divide-y divide-slate-100 border-t border-slate-200 px-3">
+            <ol className="divide-y divide-line border-t border-line px-3.5">
               {proposals.map((p) => (
                 <ProposalRow key={p.id} proposal={p} />
               ))}
             </ol>
           </details>
         ) : (
-          <ol className="mt-4 divide-y divide-slate-100 border-t border-slate-100">
-            {proposals.map((p) => (
-              <ProposalRow
-                key={p.id}
-                proposal={p}
-                action={canAssign && (
-                  <Button variant={p.rank === 1 ? "primary" : "secondary"} onClick={() => props.onAssign(p.candidate_id)} disabled={busy}>
-                    Assign
-                  </Button>
-                )}
-              />
-            ))}
-          </ol>
+          <div className="mt-4">
+            <p className="mb-1 text-xs font-medium text-fg-3">Suggested people</p>
+            <ol className="space-y-2">
+              {proposals.map((p) => (
+                <ProposalRow
+                  key={p.id}
+                  proposal={p}
+                  boxed
+                  action={canAssign && (
+                    <Button size="sm" variant={p.rank === 1 ? "primary" : "secondary"} onClick={() => props.onAssign(p.candidate_id, p.candidate_name)} disabled={busy}>
+                      Assign
+                    </Button>
+                  )}
+                />
+              ))}
+            </ol>
+          </div>
         ))}
 
       {task.assignee_id === null && rec?.needs_manual_assignment && (
-        <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          Nobody in the workspace has these skills and time. Choose someone below.
-        </p>
+        <Notice tone="warn" className="mt-4">
+          {task.required_skills.length
+            ? "Nobody in the workspace has these skills and time. Choose someone below."
+            : "No skills were picked for this task, so nobody can be suggested. Choose someone below."}
+        </Notice>
       )}
       {task.assignee_id === null && rec?.eligible_count != null && (
-        <p className="mt-3 text-xs text-slate-500">
+        <p className="mt-3 text-xs text-fg-3">
           {rec.eligible_count} eligible {rec.eligible_count === 1 ? "person" : "people"} considered.
           {excluded.length > 0 && ` Left out: ${excluded.map(([why, n]) => `${n} ${why}`).join(", ")}.`}
         </p>
@@ -372,23 +443,19 @@ function AssignSomeoneElse({ taskTitle, employees, busy, onAssign }: {
   taskTitle: string;
   employees: EmployeeSummary[];
   busy: boolean;
-  onAssign: (employeeId: number, reason?: string) => void;
+  onAssign: (employeeId: number, name: string, reason?: string) => void;
 }) {
   const [personId, setPersonId] = useState("");
   const [reason, setReason] = useState("");
   const selectId = `assign-${taskTitle}`;
   if (employees.length === 0) return null;
+  const person = employees.find((e) => String(e.id) === personId);
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
-      <label htmlFor={selectId} className="text-sm font-medium text-slate-700">
+    <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+      <label htmlFor={selectId} className="text-sm font-medium text-fg-2">
         Or assign someone else
       </label>
-      <select
-        id={selectId}
-        value={personId}
-        onChange={(e) => setPersonId(e.target.value)}
-        className="max-w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
-      >
+      <select id={selectId} value={personId} onChange={(e) => setPersonId(e.target.value)} className={cx(controlClass, "max-w-full")}>
         <option value="">Choose a person…</option>
         {employees.map((e) => (
           <option key={e.id} value={e.id} disabled={e.availability_label === "unavailable"}>
@@ -396,7 +463,7 @@ function AssignSomeoneElse({ taskTitle, employees, busy, onAssign }: {
           </option>
         ))}
       </select>
-      {personId && (
+      {person && (
         <>
           <input
             value={reason}
@@ -404,9 +471,9 @@ function AssignSomeoneElse({ taskTitle, employees, busy, onAssign }: {
             placeholder="Why this person? (optional)"
             maxLength={1000}
             aria-label={`Reason for choosing this person for ${taskTitle}`}
-            className="min-w-0 flex-1 basis-48 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+            className={cx(controlClass, "min-w-0 flex-1 basis-48")}
           />
-          <Button onClick={() => onAssign(Number(personId), reason.trim() || undefined)} disabled={busy}>
+          <Button size="sm" onClick={() => onAssign(person.id, person.name, reason.trim() || undefined)} disabled={busy}>
             Assign
           </Button>
         </>
@@ -415,29 +482,36 @@ function AssignSomeoneElse({ taskTitle, employees, busy, onAssign }: {
   );
 }
 
-function ProposalRow({ proposal: p, action }: { proposal: Proposal; action?: React.ReactNode }) {
+function ProposalRow({ proposal: p, action, boxed }: { proposal: Proposal; action?: React.ReactNode; boxed?: boolean }) {
   const status = PROPOSAL_STATUS[p.status];
   const b = p.breakdown;
+  const best = p.rank === 1;
   return (
-    <li className="py-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className={cx("text-xs font-semibold uppercase tracking-wide", p.rank === 1 ? "text-indigo-700" : "text-slate-500")}>
-            {p.rank === 1 ? "Best fit" : `Option ${p.rank}`}
-          </span>
-          <span className="text-sm font-medium text-slate-900">{p.candidate_name}</span>
-          {b.over_capacity && <Badge tone="red">Over capacity</Badge>}
-          {status && <Badge tone={status.tone}>{status.label}</Badge>}
+    <li className={cx(
+      boxed ? "rounded-xl border p-3 transition-colors" : "py-3",
+      boxed && (best ? "border-brand-line bg-brand-soft/60" : "border-line hover:bg-surface-2"),
+    )}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Avatar name={p.candidate_name} size="md" />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-semibold text-fg">{p.candidate_name}</span>
+              {best ? <Badge tone="brand">Best fit</Badge> : <span className="text-xs font-medium text-fg-3">Option {p.rank}</span>}
+              {b.over_capacity && <Badge tone="red">Over capacity</Badge>}
+              {status && <Badge tone={status.tone}>{status.label}</Badge>}
+            </div>
+            <p className="mt-0.5 text-xs tabular-nums text-fg-3">
+              Skill match {pct(b.skill_match)} · Capacity left {pct(b.capacity_after)} · Availability {pct(b.availability)}
+            </p>
+          </div>
         </div>
         <div className="flex items-center gap-3">
           <ScoreBar score={p.score} />
           {action}
         </div>
       </div>
-      <p className="mt-1 text-sm text-slate-600">{p.explanation}</p>
-      <p className="mt-1 text-xs tabular-nums text-slate-500">
-        Skill match {pct(b.skill_match)} · Capacity left {pct(b.capacity_after)} · Availability {pct(b.availability)}
-      </p>
+      <p className="mt-2 text-sm text-fg-2">{p.explanation}</p>
     </li>
   );
 }
@@ -450,25 +524,27 @@ function TaskWork({ task, actions, busy, onCreateLesson }: {
   onCreateLesson?: () => void;
 }) {
   return (
-    <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
+    <div className="mt-4 space-y-3 border-t border-line pt-4 empty:hidden">
       {actions}
 
       {task.reviews.length > 0 && (
-        <ul className="space-y-1">
+        <ul className="space-y-1.5">
           {task.reviews.map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm">
-              <Badge tone={r.outcome === "accepted" ? "green" : "amber"}>
+            <li key={r.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm">
+              <Badge tone={r.outcome === "accepted" ? "green" : "amber"} dot>
                 {r.outcome === "accepted" ? "Accepted" : "Sent back for rework"}
               </Badge>
               {r.details_visible ? (
-                <span className="text-slate-800">
-                  Rating {r.rating}/5{r.comment ? ` · “${r.comment}”` : ""}
+                <span className="text-fg">
+                  <span className="text-amber-500" aria-hidden="true">{"★".repeat(r.rating ?? 0)}</span>
+                  <span className="sr-only">Rating {r.rating} of 5</span>
+                  {r.comment ? <span className="ml-1.5">“{r.comment}”</span> : ""}
                 </span>
               ) : (
-                <span className="text-slate-500">Rating and comment are visible only to reviewers and the assignee.</span>
+                <span className="text-fg-3">Rating and comment are visible only to reviewers and the assignee.</span>
               )}
-              <span className="text-xs text-slate-500">
-                by {r.reviewer_name ?? "a reviewer"} · {apiDate(r.created_at).toLocaleString()}
+              <span className="ml-auto text-xs text-fg-3">
+                {r.reviewer_name ?? "A reviewer"} · <time dateTime={r.created_at} title={apiDate(r.created_at).toLocaleString()}>{timeAgo(r.created_at)}</time>
               </span>
             </li>
           ))}
@@ -476,30 +552,32 @@ function TaskWork({ task, actions, busy, onCreateLesson }: {
       )}
 
       {task.lesson_id ? (
-        <p className="text-sm text-slate-700">
-          <strong>Organizational memory:</strong>{" "}
-          <Link href={`/memory?lesson=${task.lesson_id}`} className="text-indigo-700 hover:underline">
-            lesson saved from this work
+        <p className="flex items-center gap-2 text-sm text-fg-2">
+          <MemoryIcon className="h-4 w-4 text-ok" />
+          <Link href={`/memory?lesson=${task.lesson_id}`} className="font-medium text-brand-ink hover:underline">
+            Lesson saved to organizational memory
           </Link>
-          {task.lesson_archived && " (archived)"}
+          {task.lesson_archived && <Badge>archived</Badge>}
         </p>
       ) : (
         task.status === "done" && onCreateLesson && (
-          <Button variant="secondary" onClick={onCreateLesson} disabled={busy}>
+          <Button variant="secondary" size="sm" icon={<MemoryIcon className="h-4 w-4" />} onClick={onCreateLesson} disabled={busy}>
             Save lesson to memory
           </Button>
         )
       )}
 
       {task.artifacts.map((a) => (
-        <details key={a.id} className="rounded-lg border border-slate-200 bg-slate-50">
-          <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-slate-800">
-            Document: {a.title}
-            <span className="ml-2 font-normal text-slate-500">
-              by {a.produced_by_name ?? "unknown"} · {apiDate(a.created_at).toLocaleString()}
+        <details key={a.id} className="group rounded-xl border border-line bg-surface-2">
+          <summary className="flex cursor-pointer list-none items-center gap-2 px-3.5 py-2.5 text-sm">
+            <DocIcon className="h-4 w-4 text-fg-3" />
+            <span className="font-medium text-fg">{a.title}</span>
+            <span className="truncate text-xs text-fg-3">
+              by {a.produced_by_name ?? "unknown"} · {timeAgo(a.created_at)}
             </span>
+            <ChevronDownIcon className="ml-auto h-4 w-4 shrink-0 text-fg-3 transition-transform group-open:rotate-180" />
           </summary>
-          <pre className="max-h-96 overflow-auto whitespace-pre-wrap border-t border-slate-200 bg-white px-3 py-3 text-xs leading-relaxed text-slate-800">
+          <pre className="max-h-96 overflow-auto whitespace-pre-wrap border-t border-line bg-surface px-3.5 py-3 font-sans text-sm leading-relaxed text-fg">
             {a.content}
           </pre>
         </details>

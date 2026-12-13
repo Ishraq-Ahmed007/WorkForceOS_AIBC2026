@@ -11,14 +11,20 @@ export interface ApiState<T> {
   loading: boolean;
   /** Fetch again (for example after an action changed the data). */
   reload: () => void;
+  /**
+   * Replace the data with a fresh copy you already fetched. Call it inside startTransition so
+   * <ViewTransition>s can animate the change (e.g. a task card gliding to its new column).
+   */
+  mutate: (data: T) => void;
 }
 
 /** Fetch `path` in the active workspace. Re-fetches when the path or workspace changes. Pass null to skip. */
 export function useApi<T>(path: string | null): ApiState<T> {
   const { workspaceId } = useSession();
-  const [state, setState] = useState<Omit<ApiState<T>, "reload">>({ data: null, error: null, loading: true });
+  const [state, setState] = useState<Omit<ApiState<T>, "reload" | "mutate">>({ data: null, error: null, loading: true });
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick((t) => t + 1), []);
+  const mutate = useCallback((data: T) => setState({ data, error: null, loading: false }), []);
 
   useEffect(() => {
     if (!path || workspaceId === null) return;
@@ -35,5 +41,5 @@ export function useApi<T>(path: string | null): ApiState<T> {
     return () => controller.abort();
   }, [path, workspaceId, tick]);
 
-  return { ...state, reload };
+  return { ...state, reload, mutate };
 }

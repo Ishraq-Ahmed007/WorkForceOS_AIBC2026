@@ -1,6 +1,6 @@
 # WorkforceOS → AgentAxis AI: Progress Log
 
-_Last updated: 2026-12-13 (AgentAxis R2, step 1: public landing page)_
+_Last updated: 2026-12-14 (AgentAxis R2 complete: the whole app redesigned)_
 
 ## Current status
 **The project is AgentAxis AI, a real product (not a demo) for agencies and small teams.** It follows the owner's
@@ -16,8 +16,8 @@ in **[docs/AgentAxis_AI_Structure.pdf](docs/AgentAxis_AI_Structure.pdf)** (sourc
 | P4 frontend: log in, sign up, welcome (join or create), account, Settings (workspace, members and invites, roles, plan), workspace switcher, permission-based pages (`143d5a2`) | ✅ Done, browser-tested |
 | R1 clean-up: remove the WorkforceOS parts that don't fit the proposal; projects take tasks added by hand until PromiseDesk lands (`ebb0111`), then every AI-agent leftover | ✅ Done, browser-tested; `agentaxis.db` upgraded |
 | R2 step 1: public landing page at `/` (animated, honest feature labels, plans); the workspace home moves to `/dashboard` | ✅ Done, browser-tested |
-| R2 rest: design system and motion across the app, page transitions, command palette, dark mode, toasts | ⏳ Next |
-| R3 onward (PromiseDesk, ChangeRelay, Handover AI, Data section, local Ollama + RAG, assistant chat): see the structure PDF | ⏳ Planned |
+| R2 rest: design system and motion across the app, page transitions, command palette, dark mode, toasts | ✅ Done, browser-tested |
+| R3 onward (PromiseDesk, ChangeRelay, Handover AI, Data section, local Ollama + RAG, assistant chat): see the structure PDF | ⏳ Next |
 
 ### R1 clean-up (2026-12-13)
 **Removed, because the proposal has no place for them** (all still in git history, e.g. commit `143d5a2`):
@@ -94,6 +94,54 @@ The owner asked why `localhost:3000` opened straight into their workspace instea
   throwaway database: 21 of 21 checks (the 16 R1 checks plus logging in landing on `/dashboard`, the Home link,
   three "Open Nova Software Inc." buttons for a member, no sign-up button for a member, and the hero button opening
   the dashboard). The build was returned to the default backend address afterwards.
+
+### R2 rest: the whole app redesigned (2026-12-14)
+The landing page's look now runs through every page of the app. No new packages: only what React and Next.js
+already include.
+- **Design system** (`frontend/src/components/ui.tsx`, `src/app/globals.css`): colours for light and dark, cards,
+  badges, buttons with a loading state, stat tiles whose numbers count up, progress rings and bars, avatars with
+  initials, skeleton loading, empty and error states, notices, a two- or three-way switch, tables. Icons are
+  hand-drawn SVG in `components/icons.tsx` (no icon package).
+- **Dark mode:** follows the computer's setting until someone picks light or dark with the sun/moon button. The choice
+  is remembered on that device and applied before the page paints, so a dark page never flashes white.
+- **Command palette:** Ctrl+K (⌘K on a Mac) or "/" opens it on any page: go to a page, open a project or person by
+  name, create a project, invite someone, switch workspace or theme, log out. "G then H/P/T/E/M/A/S" jumps straight
+  to Home, Projects, Tasks, People, Memory, Audit log or Settings.
+- **Notifications** (bottom right) after every action. Archiving or restoring a lesson and creating an invite key can
+  be undone from the notification. Removing a member or a role and leaving a workspace ask first, in a dialog where
+  Cancel is the default.
+- **Motion:** pages slide in and out (forwards or backwards), project and person names glide from the list into the
+  page header, the active menu item and the settings tab underline glide to their new place, and task cards move
+  between columns on the board at once (the server then confirms). It uses the browser's built-in view transitions
+  through React, and all of it stops for "reduce motion".
+- **New app frame:** a workspace rail (switch workspaces), a sidebar grouped into Work, Team and Workspace, a top bar
+  with search and the theme button, and a phone menu. Log in, sign up and welcome use a split screen with the product
+  story. Settings has one shared header and tabs (`src/app/(app)/settings/layout.tsx`).
+- **Every page restyled:** dashboard (with a getting-started checklist), projects as cards with progress, the project
+  page, the task board, people and profiles, memory, audit log, account and the four settings tabs.
+- **Fixed while testing:**
+  - A task added without skills now says plainly that nobody can be suggested. Before, it said the best-fitting
+    people were suggested below it, and then that nobody had "these skills".
+  - The add-task form explains that people are matched by skills.
+  - The board's review form now fits its narrow column, and the "All tasks / My tasks" switch no longer wraps.
+  - One harmless browser message is no longer reported as an error. It appears when a page animation is cancelled
+    because the window changed size; newer Chrome words it differently from what React expects
+    (`src/lib/transition-guard.ts`).
+- **Checks:**
+  - Frontend lint and TypeScript check are clean, and the production build passes (20 routes).
+  - Real Chrome (headless, scripted) on a throwaway database: 45 of 45 checks, with no console errors.
+    - Dashboard: greeting and stats. Dark mode turns on, survives a reload and switches back to light.
+    - Ctrl+K goes to Tasks; G then P goes to Projects; New project from the palette.
+    - Creating a project and a task shows notifications. The best fit is suggested and assigned, and a skill-less
+      task shows its message.
+    - Task board: start, submit, then a 4-star review with a lesson, with the card moving column at each step.
+    - The lesson is in memory; archiving it is undone with Undo.
+    - An invite key is created and copied. The remove-member dialog has Cancel focused, and Esc cancels.
+    - Settings tabs work, and the people list opens a profile.
+    - An employee sees no audit log, starts on their own tasks and can't start others' work.
+    - The phone menu works, and "reduce motion" turns the animations off.
+  - The build was returned to the default backend address afterwards. The backend is unchanged (162 tests passed on
+    2026-12-13).
 
 ### Earlier: AgentAxis P1/P2 and P4
 - P4 was tested in real Chrome (headless, scripted) against a throwaway database: 26 checks covering sign-up, creating a
@@ -589,6 +637,10 @@ The owner asked why `localhost:3000` opened straight into their workspace instea
 - **Memory search uses a keyword ranker, not SQLite FTS5.** The plan named FTS5 with a LIKE fallback. M8 built `KeywordMemorySearch` behind the planned `MemorySearch` interface instead: portable to PostgreSQL, deterministic and explainable, and fast enough for demo-sized data. A full-text implementation can replace it later ([docs/MEMORY.md](docs/MEMORY.md)).
 
 ## Known issues / bugs
+- Notes from AgentAxis R2 (2026-12-14):
+  - Page animations use the browser's view transitions. Browsers without them simply switch pages without the
+    animation; everything else works the same.
+  - The light/dark choice is kept per device (in the browser), not per account.
 - Notes from AgentAxis R1 (2026-12-13):
   - **Fixed during R1:** picking the 2nd or 3rd suggestion was first recorded as "recommended"; now only the top
     suggestion counts as recommended, anything else is an override. Availability is a number from 0 to 1, so the
@@ -682,12 +734,11 @@ The owner asked why `localhost:3000` opened straight into their workspace instea
 - There are no automated frontend tests yet. The frontend is covered by lint, type-check, build and manual browser checks.
 
 ## Next steps
-1. **R2 frontend redesign, the rest** (next): carry the landing page's look into the app — design system, motion and
-   page transitions, command palette, dark mode, toasts. Only free libraries.
-2. R3 onward in the order of [docs/AgentAxis_AI_Structure.pdf](docs/AgentAxis_AI_Structure.pdf).
-3. Owner decision waiting: installing Ollama and its models (asked before it happens). (The old `workforceos*.db`
+1. **R3 onward** (next), in the order of [docs/AgentAxis_AI_Structure.pdf](docs/AgentAxis_AI_Structure.pdf),
+   starting with clients and PromiseDesk.
+2. Owner decision waiting: installing Ollama and its models (asked before it happens). (The old `workforceos*.db`
    databases were deleted on 2026-12-13 with the owner's approval.)
-4. Code hardening (needs a separate go-ahead): make `/api/health` and startup report a database at the wrong
+3. Code hardening (needs a separate go-ahead): make `/api/health` and startup report a database at the wrong
    migration revision.
 
 ## How to run (current)
@@ -748,3 +799,4 @@ databases were deleted on 2026-12-13 with the owner's approval. They are in git 
 - `ebb0111` refactor: clean up to the proposal's idea: remove AI agents, approvals, evaluations and the planner (AgentAxis R1)
 - `a3768af` refactor: remove every remaining trace of AI agents (AgentAxis R1 follow-up)
 - `9a7057e` feat: public landing page; the workspace home moves to /dashboard (AgentAxis R2, step 1)
+- `246ef26` chore: the old WorkforceOS demo databases were deleted (owner approved); docs updated
