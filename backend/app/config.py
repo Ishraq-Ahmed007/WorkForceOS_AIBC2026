@@ -34,6 +34,15 @@ class Settings(BaseSettings):
     # provider is added in a later milestone. Nothing that costs money is used.
     llm_provider: str = "demo"
 
+    # How long a proposed card waits for a person's decision. The worker expires due cards.
+    card_expiry_hours: int = 24
+    # How long a handover offer waits for a backup (used by the later handover feature).
+    handover_timeout_working_hours: int = 4
+    # Monthly AI actions per plan. Counted by UsageCounter; exhaustion falls back to rules.
+    ai_allowance_free: int = 50
+    ai_allowance_pro: int = 2000
+    ai_allowance_business: int = 10000
+
     # Where the web app runs. Comma-separated if there are several.
     frontend_origin: str = "http://localhost:3000"
     # Send the login cookie over HTTPS only. Turn on (true) whenever the app is served over HTTPS.

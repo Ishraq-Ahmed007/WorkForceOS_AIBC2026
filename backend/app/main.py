@@ -10,6 +10,7 @@ from app.ai.service import get_ai_status
 from app.config import get_settings
 from app.core import permissions as P
 from app.deps import SESSION_COOKIE, RequestContext, get_current_context, get_db
+from app.modules.assistant.router import router as assistant_router
 from app.modules.audit.router import router as audit_router
 from app.modules.dashboard.router import router as dashboard_router
 from app.modules.employees.router import router as employees_router
@@ -71,7 +72,7 @@ async def unexpected_error(request: Request, exc: Exception) -> JSONResponse:
                         content={"detail": "Something went wrong on the server. Nothing was saved; please try again."})
 
 for r in (auth_router, workspaces_router, plans_router, dashboard_router, orgs_router, employees_router,
-          projects_router, tasks_router, memory_router, audit_router):
+          projects_router, tasks_router, memory_router, assistant_router, audit_router):
     app.include_router(r)
 
 

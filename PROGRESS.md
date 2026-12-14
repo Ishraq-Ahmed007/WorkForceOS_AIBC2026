@@ -17,7 +17,33 @@ in **[docs/AgentAxis_AI_Structure.pdf](docs/AgentAxis_AI_Structure.pdf)** (sourc
 | R1 clean-up: remove the WorkforceOS parts that don't fit the proposal; projects take tasks added by hand until PromiseDesk lands (`ebb0111`), then every AI-agent leftover | ✅ Done, browser-tested; `agentaxis.db` upgraded |
 | R2 step 1: public landing page at `/` (animated, honest feature labels, plans); the workspace home moves to `/dashboard` | ✅ Done, browser-tested |
 | R2 rest: design system and motion across the app, page transitions, command palette, dark mode, toasts (`a5d4cd2`) | ✅ Done, browser-tested |
+| R3 agent core: runs, one tool registry, action cards and the Executor (API only, no UI yet) | ✅ Done |
 | R3 onward (PromiseDesk, ChangeRelay, Handover AI, Data section, local Ollama + RAG, assistant chat): see the structure PDF | ⏳ Next |
+
+### R3 agent core (2026-12-14)
+The safe write path from the structure PDF now exists as an API. No language model is used.
+
+- New module `backend/app/modules/assistant/`: `models.py` (`agent_runs`, `agent_run_steps`, `action_cards`),
+  `schemas.py`, `tools.py`, `service.py`, `executor.py`, `router.py`.
+- One tool registry declares four kinds: `read`, `compute`, `propose`, `commit`. Models, specialists and MCP clients
+  get `registry().for_actor(...)`, which never contains a commit tool. The only commit tool is `apply_card`, reachable
+  only through the Executor. A test checks no model/MCP actor can reach it.
+- A specialist opens a run, records at most eight tool steps, and stores a validated action card with a redacted
+  summary, payload and citations, plus a plain explanation and links to the records it used. Ninth step: the run is
+  marked `limited` and stops with a plain message. Card status: `proposed → confirmed → applied`, with `rejected`,
+  `expired` and `failed` for the other endings. Applying twice is harmless and writes one audit entry.
+- A person with the card's permission confirms it. The Executor then rechecks workspace, permission, expiry, claim
+  lock and current task state before calling the existing task assignment workflow. A stale card fails with
+  "Nothing was saved" and is marked `failed` in the run log; no workspace data changes.
+- AI actions per month are counted through `UsageCounter` with defaults Free 50, Pro 2,000, Business 10,000
+  (settings in `.env.example`). Exhaustion is not an error: the card says built-in rules were used. Those defaults are
+  still open for the owner to change.
+- New API: `GET /api/agent/cards`, `GET /api/agent/runs` (both need `audit.view`),
+  `POST /api/agent/cards/{id}/confirm`, `/reject`, `/apply`. No frontend yet.
+- Migration `777f3bc284d9` adds the three tables. It was tested on a throwaway database with upgrade,
+  `alembic check`, downgrade and upgrade again. `backend/agentaxis.db` was not touched.
+- Checks: 170 backend tests pass (including 29 new agent-core/security-sweep tests). Frontend lint, TypeScript check
+  and production build pass.
 
 ### R1 clean-up (2026-12-13)
 **Removed, because the proposal has no place for them** (all still in git history, e.g. commit `143d5a2`):

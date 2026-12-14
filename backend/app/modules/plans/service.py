@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, insert, select, update
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.db import as_utc, utcnow
 from app.modules.audit import service as audit
 from app.modules.identity.service import hash_token
@@ -19,6 +20,14 @@ from app.modules.plans.models import Licence, Subscription, UsageCounter
 
 PAYMENT_REQUIRED = 402
 MONTH_DAYS = 30
+
+
+@dataclass(frozen=True)
+class AllowanceResult:
+    """A checked monthly allowance: always returns a plain reason, never raises."""
+
+    allowed: bool
+    message: str
 
 
 @dataclass(frozen=True)
@@ -64,6 +73,11 @@ def require_feature(db: Session, org_id: int, feature: str) -> None:
 
 
 def limit_of(db: Session, org_id: int, key: str) -> Optional[int]:
+    if key == "ai_actions_per_month":
+        settings = get_settings()
+        by_plan = {"free": settings.ai_allowance_free, "pro": settings.ai_allowance_pro,
+                   "business": settings.ai_allowance_business}
+        return by_plan.get(plan_state(db, org_id).effective.key, settings.ai_allowance_free)
     return plan_state(db, org_id).effective.limits.get(key)
 
 
@@ -140,6 +154,33 @@ def consume(db: Session, org_id: int, metric: str, amount: int = 1) -> None:
         q = q.where(UsageCounter.count + amount <= limit)
     if db.execute(q.values(count=UsageCounter.count + amount)).rowcount != 1:
         raise _refuse(f"This workspace has used all {limit} {LIMIT_LABELS.get(metric, metric).lower()}.")
+
+
+def try_consume_ai(db: Session, org_id: int) -> AllowanceResult:
+    """Spend one AI action, or return a plain reason to use the rules fallback.
+
+    Unlike `consume`, exhaustion is not an error: the caller still answers with
+    deterministic rules and says why. The increment is atomic, like `consume`.
+    """
+    metric = "ai_actions_per_month"
+    limit = limit_of(db, org_id, metric)
+    period = period_now()
+    exists = db.scalar(select(UsageCounter.id).where(UsageCounter.org_id == org_id, UsageCounter.metric == metric,
+                                                     UsageCounter.period == period))
+    if exists is None:
+        values = dict(org_id=org_id, metric=metric, period=period, count=0, created_at=utcnow())
+        if db.get_bind().dialect.name == "postgresql":  # pragma: no cover - SQLite in this phase
+            from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+            db.execute(pg_insert(UsageCounter).values(**values).on_conflict_do_nothing())
+        else:
+            db.execute(insert(UsageCounter).values(**values).prefix_with("OR IGNORE"))
+    q = update(UsageCounter).where(UsageCounter.org_id == org_id, UsageCounter.metric == metric,
+                                   UsageCounter.period == period, UsageCounter.count + 1 <= limit)
+    if db.execute(q.values(count=UsageCounter.count + 1)).rowcount != 1:
+        return AllowanceResult(False, f"This workspace has used all {limit} AI actions this month; "
+                                      "built-in rules were used instead.")
+    return AllowanceResult(True, "")
 
 
 # --------------------------------------------------------------- licences

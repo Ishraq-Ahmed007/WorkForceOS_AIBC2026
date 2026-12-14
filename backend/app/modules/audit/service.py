@@ -110,6 +110,8 @@ class AuditNames:
             return title, f"/projects/{project_id}"
         if e.entity_type == "memory" and e.entity_id in self.lessons:
             return self.lessons[e.entity_id], f"/memory?lesson={e.entity_id}"
+        if e.entity_type in ("agent_run", "action_card"):
+            return f"{e.entity_type.replace('_', ' ')} #{e.entity_id}", None
         if e.entity_type == "organization":
             return "the workspace", None
         if e.entity_type == "member" and e.entity_id in self.users:
@@ -131,6 +133,17 @@ def describe(e: AuditLog, names: AuditNames) -> str:
     a = e.action
     text = {
         "seed.completed": "Demo data was loaded",
+        "agent.run_started": f"{who} started an agent run ({d.get('trigger', '?')}, "
+                             f"{d.get('playbook') or 'direct specialist'})",
+        "agent.run_limited": f"An agent run stopped at {d.get('steps', '?')} tool steps",
+        "agent.run_finished": f"An agent run finished ({d.get('status', '?')}, "
+                              f"{len(d.get('cards') or [])} card(s))",
+        "card.proposed": f"{who} proposed a card: {d.get('summary', '')}",
+        "card.confirmed": f"{who} confirmed a card: {d.get('summary', '')}",
+        "card.rejected": f"{who} rejected a card: {d.get('reason', '')}",
+        "card.applied": f"{who} applied a card once: {d.get('summary', '')}",
+        "card.expired": "An action card expired before anyone confirmed it",
+        "card.failed": f"An action card could not be applied: {d.get('reason', '')}",
         "project.created": f"{who} created project {what}",
         "project.allocated": f"Suggested people for the open tasks of {what}",
         "project.completed": f"Project {what} was completed: every task accepted",
