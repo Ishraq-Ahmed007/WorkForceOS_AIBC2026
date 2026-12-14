@@ -13,10 +13,11 @@ router = APIRouter(prefix="/api/audit", tags=["audit"])
 
 @router.get("", response_model=AuditPage)
 def audit_log(
-    area: Optional[Literal["projects", "tasks", "memory", "workspace", "system"]] = None,
+    area: Optional[Literal["projects", "tasks", "memory", "workspace", "agent", "system"]] = None,
     actor_type: Optional[Literal["user", "system"]] = None,
     project_id: Optional[int] = None,
-    entity_type: Optional[Literal["project", "task", "memory", "organization", "member", "role", "invite"]] = None,
+    entity_type: Optional[Literal["project", "task", "memory", "organization", "member", "role", "invite",
+                                  "agent_run", "action_card"]] = None,
     entity_id: Optional[int] = None,
     created_from: Optional[date] = None,
     created_to: Optional[date] = None,
