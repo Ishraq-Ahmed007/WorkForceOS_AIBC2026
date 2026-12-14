@@ -1,4 +1,5 @@
 """Import every model so Base.metadata is complete (used by Alembic and tests)."""
+from app.modules.assistant.models import ActionCard, AgentRun, AgentRunStep  # noqa: F401
 from app.modules.audit.models import AuditLog  # noqa: F401
 from app.modules.employees.models import Employee, EmployeeSkill, Skill  # noqa: F401
 from app.modules.identity.models import Account, AuthSession  # noqa: F401

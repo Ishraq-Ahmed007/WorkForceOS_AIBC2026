@@ -19,8 +19,9 @@ import pytest
 from sqlalchemy import func, select, text
 
 from app.main import app
+from app.modules.assistant import service as assistant_service
 from app.modules.employees.models import Employee
-from tests.conftest import EMPLOYEE, MANAGER, NOBODY, ORBIT, SAMPLE_DESCRIPTION
+from tests.conftest import EMPLOYEE, MANAGER, NOBODY, ORBIT, SAMPLE_DESCRIPTION, ctx_of
 from tests.test_task_workflow import BACKEND, REQUIREMENTS, lookup, staffed_project, to_review
 
 with warnings.catch_warnings():
@@ -47,6 +48,9 @@ BODIES = {
     "/api/tasks/{task_id}/lesson": {},
     "/api/memory/{memory_id}/archive": {"reason": "Security sweep"},
     "/api/memory/{memory_id}/restore": {"reason": "Security sweep"},
+    "/api/agent/cards/{card_id}/confirm": {},
+    "/api/agent/cards/{card_id}/reject": {"reason": "Security sweep"},
+    "/api/agent/cards/{card_id}/apply": {},
     "/api/auth/register": {"email": "sweep@example.com", "password": "sweep-password-1", "name": "Sweep"},
     "/api/auth/login": {"email": "sweep@example.com", "password": "sweep-password-1"},
     "/api/auth/logout": {},
@@ -69,7 +73,7 @@ PATCH_BODIES = {
 DELETE_ROUTES = {"/api/roles/{role_id}"}
 # Data-changing routes an employee may call (only for their OWN tasks).
 EMPLOYEE_ALLOWED = {"/api/tasks/{task_id}/start", "/api/tasks/{task_id}/submit"}
-MANAGER_ONLY_GETS = {"/api/audit", "/api/invites"}
+MANAGER_ONLY_GETS = {"/api/audit", "/api/invites", "/api/agent/cards", "/api/agent/runs"}
 
 
 def routes() -> list[tuple[str, str]]:
@@ -95,6 +99,15 @@ def world(client, session_factory):
         "invite_id": invite_id, "member_id": aisha["id"], "role_id": manager_role["id"],
         "org_id": me["organization"]["id"],
     }
+    with session_factory() as db:
+        ctx = ctx_of(db, "manager")
+        run = assistant_service.start_run(db, ctx, "worker", "security sweep")
+        card = assistant_service.propose_card(
+            db, ctx, run_id=run.id, kind="task.assign",
+            payload={"task_id": p.tasks[REQUIREMENTS], "employee_id": ids["employee_id"], "reason": "Sweep"},
+            summary="Security sweep card", citations=[], proposed_by="axis", idempotency_key="sweep-agent-card")
+        db.commit()
+        ids["card_id"] = card.id
     return SimpleNamespace(project=p, ids=ids)
 
 
@@ -127,7 +140,7 @@ def snapshot(session_factory) -> dict:
 # ------------------------------------------------------------ coverage guard
 def test_every_route_is_covered_by_this_sweep():
     all_routes = routes()
-    assert len(all_routes) == 48, "A route was added or removed: update the security sweep tables."
+    assert len(all_routes) == 53, "A route was added or removed: update the security sweep tables."
     for method, path in all_routes:
         if method == "POST":
             assert path in BODIES, f"Add a body for {path} to BODIES"
@@ -149,7 +162,7 @@ def test_another_organization_gets_404_on_every_route_with_an_id(client, session
         res = call(client, method, path, world.ids, ORBIT)
         assert res.status_code == 404, f"{method} {path} -> {res.status_code}: {res.text[:200]}"
         checked.append(path)
-    assert len(checked) == 18  # 3 reads + 15 actions that take an id
+    assert len(checked) == 21  # 3 reads + 18 actions that take an id
     assert snapshot(session_factory) == before  # nothing was read into or changed by the other org
 
 

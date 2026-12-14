@@ -26,6 +26,7 @@ The full plan, with the five features and the build order, is in
 | Doing the work | Start, submit for review with a note, accept or send back with a comment | Project page, **Tasks** |
 | Organizational memory | Accepted work becomes a searchable lesson (no names, ratings or secrets) | **Memory** |
 | Audit log | Every important action in plain language, with filters | **Audit log** (needs the audit permission) |
+| Agent core (API only) | A specialist can read, compute and propose an action card; a person confirms it and the Executor applies it once after rechecking current state. Runs are redacted and capped at 8 tool steps. | `/api/agent/cards`, `/api/agent/runs` |
 | Isolation | One workspace never sees another's data; tested on every API route | Everywhere |
 | Look and feel | Light and dark theme (follows your computer, or pick one with the sun/moon button); **Ctrl+K** opens a search for pages, projects, people and actions; notifications with **Undo** where it makes sense; smooth page transitions that stop when your computer asks for reduced motion | Everywhere |
 
@@ -44,7 +45,8 @@ Browser ── Next.js web app (port 3000) ── /api/* is forwarded ──► 
 * **Server:** Python 3.12, FastAPI, SQLAlchemy 2, Alembic migrations, Pydantic (in `backend/`).
 * **Database:** one SQLite file, `backend/agentaxis.db`.
 * **AI:** today only built-in rules (deterministic, offline, not a language model). The matching scores, explanations,
-  lessons and search are ordinary code. A free local model (Ollama) is planned; nothing paid is ever used.
+  lessons and search are ordinary code. Action cards give the rules one safe write path: the Executor, after a person
+  confirms. A free local model (Ollama) is planned; nothing paid is ever used.
 * **Login:** email and password (scrypt hashes) and a secure, HTTP-only session cookie.
 
 ---
