@@ -1,6 +1,6 @@
 # WorkforceOS → AgentAxis AI: Progress Log
 
-_Last updated: 2026-12-14 (AgentAxis R2 complete: the whole app redesigned)_
+_Last updated: 2026-12-14 (AgentAxis R3 PromiseDesk complete: API only)_
 
 ## Current status
 **The project is AgentAxis AI, a real product (not a demo) for agencies and small teams.** It follows the owner's
@@ -18,7 +18,8 @@ in **[docs/AgentAxis_AI_Structure.pdf](docs/AgentAxis_AI_Structure.pdf)** (sourc
 | R2 step 1: public landing page at `/` (animated, honest feature labels, plans); the workspace home moves to `/dashboard` | ✅ Done, browser-tested |
 | R2 rest: design system and motion across the app, page transitions, command palette, dark mode, toasts (`a5d4cd2`) | ✅ Done, browser-tested |
 | R3 agent core: runs, one tool registry, action cards and the Executor (API only, no UI yet) | ✅ Done |
-| R3 onward (PromiseDesk, ChangeRelay, Handover AI, Data section, local Ollama + RAG, assistant chat): see the structure PDF | ⏳ Next |
+| R3 PromiseDesk: clients, client messages, commitments, dates and the Gmail/IMAP connector (API only, no UI yet) | ✅ Done |
+| R3 onward (ChangeRelay, Handover AI, Data section, local Ollama + RAG, assistant chat): see the structure PDF | ⏳ Next |
 
 ### R3 agent core (2026-12-14)
 The safe write path from the structure PDF now exists as an API. No language model is used.
@@ -44,6 +45,26 @@ The safe write path from the structure PDF now exists as an API. No language mod
   `alembic check`, downgrade and upgrade again. `backend/agentaxis.db` was not touched.
 - Checks: 170 backend tests pass (including 29 new agent-core/security-sweep tests). Frontend lint, TypeScript check
   and production build pass.
+
+### R3 PromiseDesk (2026-12-14)
+PromiseDesk now keeps the client message as the source of truth and checks a promised date against saved skills and open
+task hours. The first connector is read-only Gmail/IMAP; no frontend yet.
+
+- New module `backend/app/modules/promisedesk/`: `models.py` (`promisedesk_clients`, `promisedesk_requests`,
+  `promisedesk_commitments`), `extraction.py`, `feasibility.py`, `imap.py`, `service.py`, `router.py`, `schemas.py`.
+- Deterministic extraction finds commitments, exact source phrases and offsets, requested dates (including Bangla
+  weekdays) and likely skills. It records an AI allowance fallback in plain language when the monthly limit is used up.
+- Feasibility uses `EmployeeSkill` and open `Task` hours only. It names a candidate when the date works, or explains the
+  conflict and gives the earliest realistic working date. The Thursday example now yields a demo on Thursday and a
+  trainer conflict showing Friday.
+- New permissions `clients.manage` and `promises.manage`, added to the Manager role and backfilled by the migration.
+  New API: `GET/POST /api/promisedesk/clients`, `GET/POST /api/promisedesk/requests`,
+  `GET /api/promisedesk/commitments`, `POST /api/promisedesk/commitments/{id}/confirm`, `/decline` and
+  `POST /api/promisedesk/imap/sync`.
+- IMAP settings live in `.env.example`; the connector is off until `IMAP_ENABLED=true` and a Gmail app password are
+  set. Tests inject a parser result, so no test opens a socket and no real client message is committed.
+- Migration `1a396a16c7e6` adds the tables and backfills Manager permissions. It was tested on a throwaway database
+  with upgrade, `alembic check`, downgrade and upgrade again. `backend/agentaxis.db` was not touched.
 
 ### R1 clean-up (2026-12-13)
 **Removed, because the proposal has no place for them** (all still in git history, e.g. commit `143d5a2`):

@@ -43,6 +43,17 @@ class Settings(BaseSettings):
     ai_allowance_pro: int = 2000
     ai_allowance_business: int = 10000
 
+    # PromiseDesk's first connector. It stays off until the owner supplies an
+    # app password and turns it on; no mailbox is read by default.
+    imap_enabled: bool = False
+    imap_host: str = "imap.gmail.com"
+    imap_port: int = 993
+    imap_username: str = ""
+    imap_password: str = ""
+    imap_mailbox: str = "INBOX"
+    imap_lookback_days: int = 7
+    imap_limit: int = 50
+
     # Where the web app runs. Comma-separated if there are several.
     frontend_origin: str = "http://localhost:3000"
     # Send the login cookie over HTTPS only. Turn on (true) whenever the app is served over HTTPS.

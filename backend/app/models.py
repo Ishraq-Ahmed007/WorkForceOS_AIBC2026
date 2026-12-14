@@ -6,6 +6,7 @@ from app.modules.identity.models import Account, AuthSession  # noqa: F401
 from app.modules.memory.models import MemoryItem  # noqa: F401
 from app.modules.orgs.models import Department, Organization, User  # noqa: F401
 from app.modules.plans.models import Licence, Subscription, UsageCounter  # noqa: F401
+from app.modules.promisedesk.models import Client, ClientRequest, Commitment  # noqa: F401
 from app.modules.projects.models import Project  # noqa: F401
 from app.modules.tasks.models import (  # noqa: F401
     AssignmentProposal,

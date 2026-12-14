@@ -19,6 +19,8 @@ PROJECTS_MANAGE = "projects.manage"
 TASKS_REVIEW = "tasks.review"
 MEMORY_MANAGE = "memory.manage"
 LEAVE_MANAGE = "leave.manage"
+CLIENTS_MANAGE = "clients.manage"
+PROMISES_MANAGE = "promises.manage"
 
 # name -> plain-language description (shown in the Roles settings page)
 CATALOG: dict[str, str] = {
@@ -33,6 +35,8 @@ CATALOG: dict[str, str] = {
     TASKS_REVIEW: "Review other people's work and act on tasks on their behalf",
     MEMORY_MANAGE: "Save, archive and restore organizational lessons",
     LEAVE_MANAGE: "Record anyone's leave and manage handovers",
+    CLIENTS_MANAGE: "Add clients, read their messages and sync the connected inbox",
+    PROMISES_MANAGE: "Read promises, confirm commitments and record agreed dates",
 }
 ALL: frozenset[str] = frozenset(CATALOG)
 
@@ -41,7 +45,7 @@ DEFAULT_ROLES: list[dict] = [
     {"name": "Admin", "color": "#b91c1c", "permissions": sorted(ALL - {BILLING_MANAGE}), "is_default": False},
     {"name": "Manager", "color": "#1d4ed8", "permissions": sorted({
         PROJECTS_MANAGE, TASKS_REVIEW, MEMORY_MANAGE, LEAVE_MANAGE,
-        AUDIT_VIEW, MEMBERS_INVITE, DATA_VIEW}), "is_default": False},
+        CLIENTS_MANAGE, PROMISES_MANAGE, AUDIT_VIEW, MEMBERS_INVITE, DATA_VIEW}), "is_default": False},
     {"name": "Member", "color": "#475569", "permissions": [], "is_default": True},
 ]
 
