@@ -431,11 +431,38 @@ export interface ClientRequest {
   project_id: number | null;
   created_at: string;
   commitments: Commitment[];
+  /** Follow-up messages from the client, newest first (ChangeRelay). */
+  changes: ClientChange[];
+}
+
+// ---- ChangeRelay: what a client's follow-up message moves
+export interface ClientChange {
+  id: number;
+  request_id: number;
+  body: string;
+  status: "proposed" | "applied" | "rejected";
+  ai_model: string | null;
+  fallback_reason: string | null;
+  items: {
+    commitment_id: number;
+    title: string;
+    quote: string | null;
+    old_date: string;
+    new_date: string | null;
+    note: string;
+    works: boolean | null;
+    check: string;
+    assignee: string | null;
+  }[];
+  unchanged: { commitment_id: number; title: string; agreed_date: string; finished: boolean }[];
+  created_at: string;
+  decided_at: string | null;
 }
 
 // ---- Decisions ("why this date?"), built from saved records
 export interface DecisionEvent {
-  kind: "asked" | "checked" | "agreed" | "declined" | "assigned" | "started" | "submitted" | "sent_back" | "accepted" | "lesson";
+  kind: "asked" | "checked" | "agreed" | "declined" | "change_asked" | "changed" | "change_rejected"
+    | "assigned" | "started" | "submitted" | "sent_back" | "accepted" | "lesson";
   at: string;
   text: string;
   quote: string | null;

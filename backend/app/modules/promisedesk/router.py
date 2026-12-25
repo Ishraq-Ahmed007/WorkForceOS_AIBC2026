@@ -1,11 +1,14 @@
-"""PromiseDesk API. The workspace always comes from the login session."""
+"""PromiseDesk and ChangeRelay API. The workspace always comes from the login session."""
+from datetime import date
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core import permissions as P
 from app.deps import RequestContext, get_db, require_permission
 from app.modules.promisedesk import imap as imap_connector
-from app.modules.promisedesk import service
+from app.modules.promisedesk import changes, service
 from app.modules.promisedesk.schemas import (
     ClientIn,
     ClientOut,
@@ -79,6 +82,33 @@ def confirm(commitment_id: int, body: ConfirmIn,
 def decline(commitment_id: int, body: DeclineIn,
             ctx: RequestContext = Depends(require_permission(P.PROMISES_MANAGE)), db: Session = Depends(get_db)):
     return _write(db, lambda: service.decline_commitment(db, ctx, commitment_id, body.reason))
+
+
+@router.get("/commitments/{commitment_id}/check", response_model=changes.DateCheckOut)
+def check_date(commitment_id: int, day: Optional[date] = None,
+               ctx: RequestContext = Depends(require_permission(P.PROMISES_MANAGE)), db: Session = Depends(get_db)):
+    """Could an agreed promise be kept on another day? Reads only."""
+    return _write(db, lambda: changes.check_date(db, ctx, commitment_id, day))
+
+
+@router.post("/requests/{request_id}/changes", response_model=changes.ChangeOut, status_code=status.HTTP_201_CREATED)
+def preview_change(request_id: int, body: changes.ChangeIn,
+                   ctx: RequestContext = Depends(require_permission(P.PROMISES_MANAGE)), db: Session = Depends(get_db)):
+    """Read a client's follow-up message and show what would move. Moves nothing."""
+    return _write(db, lambda: changes.preview(db, ctx, request_id, body.body))
+
+
+@router.post("/changes/{change_id}/apply", response_model=changes.ChangeOut)
+def apply_change(change_id: int, body: changes.ApplyIn,
+                 ctx: RequestContext = Depends(require_permission(P.PROMISES_MANAGE)), db: Session = Depends(get_db)):
+    """Move the listed promises and their tasks. Everything else keeps its date."""
+    return _write(db, lambda: changes.apply(db, ctx, change_id, body.items))
+
+
+@router.post("/changes/{change_id}/reject", response_model=changes.ChangeOut)
+def reject_change(change_id: int, ctx: RequestContext = Depends(require_permission(P.PROMISES_MANAGE)),
+                  db: Session = Depends(get_db)):
+    return _write(db, lambda: changes.reject(db, ctx, change_id))
 
 
 @router.post("/imap/sync", response_model=SyncOut)

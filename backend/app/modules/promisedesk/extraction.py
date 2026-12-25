@@ -122,7 +122,16 @@ def _split(text: str, pattern: re.Pattern[str], offset: int = 0) -> list[tuple[i
     return parts
 
 
-def _clauses(offset: int, sentence: str) -> list[tuple[int, int, str]]:
+def split_sentences(text: str) -> list[tuple[int, str]]:
+    """(offset, sentence) for each sentence."""
+    return _split(text, SENTENCE_END)
+
+
+def is_weekday(words: str) -> bool:
+    return _WEEKDAY.fullmatch(words.strip()) is not None
+
+
+def split_clauses(offset: int, sentence: str) -> list[tuple[int, int, str]]:
     result = []
     for begin, raw in _split(sentence, SPLITTER, offset):
         piece = raw.strip(" \t\r\n.-")
@@ -197,7 +206,7 @@ def extract(text: str, skills: list[str], today: date | None = None) -> list[Ext
     results: list[Extracted] = []
     for offset, sentence in _split(text, SENTENCE_END):
         dates = [(offset + s, d) for s, _, d in find_dates(sentence, base)]
-        for begin, end, phrase in _clauses(offset, sentence):
+        for begin, end, phrase in split_clauses(offset, sentence):
             matched, hours, why = needs(phrase, known)
             hinted = any(pattern.search(phrase) for pattern, *_ in SKILL_HINTS)
             if (NON_REQUEST.fullmatch(phrase)

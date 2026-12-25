@@ -14,7 +14,8 @@ AgentAxis uses **Alembic** to change the database structure step by step. Each s
 | `777f3bc284d9` | Agent core: runs, steps and action cards |
 | `1a396a16c7e6` | PromiseDesk: clients, client messages, commitments, and two new permissions for Manager roles |
 | `4c1d7e92ab30` | Links a client message to its project and a commitment to its task |
-| `8e5b20f4c1a7` | Records which local AI model read a client message |
+| `8e5b20f4c1a7` | Records which AI model read a client message |
+| `a3f61c08d5e2` | ChangeRelay: a client's follow-up messages and what they moved (new table only) |
 
 All commands below run in `backend/`. The database is chosen by `DATABASE_URL` (default: `backend/agentaxis.db`).
 **Always set `DATABASE_URL` explicitly** when you mean a database other than the default.
@@ -23,7 +24,7 @@ All commands below run in `backend/`. The database is chosen by `DATABASE_URL` (
 
 | Database | Revision | Note |
 |---|---|---|
-| `agentaxis.db` (the product database) | `6636efff6c52` (**four migrations behind** the code) | Upgraded on 2026-12-13 with the owner's approval; backup `agentaxis.backup-before-r1.db` |
+| `agentaxis.db` (the product database) | `6636efff6c52` (**five migrations behind** the code) | Upgraded on 2026-12-13 with the owner's approval; backup `agentaxis.backup-before-r1.db` |
 | `workforceos.db`, `workforceos.browser-test.db` and their backups | older | From the earlier WorkforceOS demo; deleted on 2026-12-13 with the owner's approval. |
 | Temporary test databases | head | Created fresh by every test run |
 
