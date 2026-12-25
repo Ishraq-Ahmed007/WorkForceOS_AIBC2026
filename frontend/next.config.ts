@@ -23,7 +23,7 @@ const nextConfig: NextConfig = {
   // The browser talks to the API through this app (same origin), so the login
   // cookie never has to cross sites. API_URL is where the FastAPI server runs.
   rewrites() {
-    const api = (process.env.API_URL ?? "http://localhost:8000").replace(/\/$/, "");
+    const api = (process.env.API_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
     return [{ source: "/api/:path*", destination: `${api}/api/:path*` }];
   },
   // Basic security headers for every page. (A strict Content-Security-Policy is

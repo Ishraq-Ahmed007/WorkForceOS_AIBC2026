@@ -109,6 +109,18 @@ Then log in as `elena@nova-software.example` (owner) or `aisha@nova-software.exa
 For the agency and the "Thursday request", log in as `tania@padma-creative.example` (owner).
 Without `--sample-password` the sample accounts can't log in.
 
+### Demo day: start everything with one command
+
+From the project folder (install once first, as above):
+
+```powershell
+backend\.venv\Scripts\python start_demo.py --reset "choose-a-password"   # first run, and on the day you present
+backend\.venv\Scripts\python start_demo.py                               # any later start: keeps your data
+```
+
+It starts the server and the web app, waits until both answer, opens the browser and says which AI is active. It uses its
+own database (`backend\demo.db`) and takes the AI settings from `backend\.env`. Ctrl+C stops both.
+
 ### Local AI for the Inbox (optional)
 
 1. Install Ollama from <https://ollama.com>, then download the model (2.5 GB):
@@ -164,7 +176,7 @@ Tip: press **Ctrl+K** (⌘K on a Mac) on any page to jump to a page, project or 
 
 ```powershell
 cd backend
-.venv\Scripts\python -m pytest -q        # 217 tests, about 2 minutes; temporary databases, no network
+.venv\Scripts\python -m pytest -q        # 220 tests, about 2 minutes; temporary databases, no network
 ```
 
 ```powershell
