@@ -21,6 +21,7 @@ from app.modules.orgs.models import Organization, User
 from app.modules.orgs.router import router as orgs_router
 from app.modules.plans.router import router as plans_router
 from app.modules.plans.service import plan_state
+from app.modules.promisedesk.router import router as promisedesk_router
 from app.modules.projects.router import router as projects_router
 from app.modules.tasks.router import router as tasks_router
 from app.modules.workspaces.router import router as workspaces_router
@@ -72,7 +73,7 @@ async def unexpected_error(request: Request, exc: Exception) -> JSONResponse:
                         content={"detail": "Something went wrong on the server. Nothing was saved; please try again."})
 
 for r in (auth_router, workspaces_router, plans_router, dashboard_router, orgs_router, employees_router,
-          projects_router, tasks_router, memory_router, assistant_router, audit_router):
+          projects_router, tasks_router, memory_router, promisedesk_router, assistant_router, audit_router):
     app.include_router(r)
 
 

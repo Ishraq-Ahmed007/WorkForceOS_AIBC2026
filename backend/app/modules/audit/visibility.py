@@ -9,6 +9,7 @@ AREAS: dict[str, tuple[str, ...]] = {
     "projects": ("project.",),
     "tasks": ("task.",),
     "memory": ("memory.",),
+    "promises": ("promise.",),
     "workspace": ("workspace.", "member.", "invite.", "role.", "plan."),
     "agent": ("agent.", "card."),
     "system": ("seed.",),
@@ -19,6 +20,7 @@ PRIVATE_PREFIXES: tuple[str, ...] = (
     "task.reviewed",  # ratings and review comments
     "memory.lesson_archived", "memory.lesson_restored",  # managers' reasons
     "invite.", "role.", "plan.",  # workspace administration
+    "promise.",  # client messages and commitments: account managers only
     "agent.", "card.",  # run log and proposals: manager-only
 )
 

@@ -83,6 +83,7 @@ class AuditNames:
         from app.modules.memory.models import MemoryItem
         from app.modules.orgs.models import User
         from app.modules.projects.models import Project
+        from app.modules.promisedesk.models import Client, ClientRequest, Commitment
         from app.modules.tasks.models import Task
 
         def rows(model, *cols):
@@ -93,6 +94,10 @@ class AuditNames:
         self.projects = {i: t for i, t in rows(Project, Project.title)}
         self.tasks = {i: (t, p) for i, t, p in rows(Task, Task.title, Task.project_id)}
         self.lessons = {i: t for i, t in rows(MemoryItem, MemoryItem.title)}
+        self.clients = {i: n for i, n in rows(Client, Client.name)}
+        self.requests = {i: (s or b[:60]) for i, s, b in rows(ClientRequest, ClientRequest.subject,
+                                                              ClientRequest.body)}
+        self.commitments = {i: t for i, t in rows(Commitment, Commitment.title)}
         from app.modules.workspaces.models import Role
 
         self.roles = {i: n for i, n in rows(Role, Role.name)}
@@ -110,6 +115,12 @@ class AuditNames:
             return title, f"/projects/{project_id}"
         if e.entity_type == "memory" and e.entity_id in self.lessons:
             return self.lessons[e.entity_id], f"/memory?lesson={e.entity_id}"
+        if e.entity_type == "promisedesk_client" and e.entity_id in self.clients:
+            return self.clients[e.entity_id], None
+        if e.entity_type == "promisedesk_request" and e.entity_id in self.requests:
+            return self.requests[e.entity_id], None
+        if e.entity_type == "promisedesk_commitment" and e.entity_id in self.commitments:
+            return self.commitments[e.entity_id], None
         if e.entity_type in ("agent_run", "action_card"):
             return f"{e.entity_type.replace('_', ' ')} #{e.entity_id}", None
         if e.entity_type == "organization":
@@ -133,6 +144,14 @@ def describe(e: AuditLog, names: AuditNames) -> str:
     a = e.action
     text = {
         "seed.completed": "Demo data was loaded",
+        "promise.client_created": f"{who} added client {what}",
+        "promise.request_received": f"{who} saved a client message for {d.get('client', 'a client')} "
+                                    f"({d.get('source', 'manual')})",
+        "promise.commitment_extracted": f"A commitment {what} was extracted from a client message",
+        "promise.date_agreed": f"{who} agreed to {d.get('agreed', 'a date')} for {what}",
+        "promise.commitment_declined": f"{who} declined {what}: {d.get('reason', '')}",
+        "promise.mail_synced": f"{who} checked the connected inbox: {d.get('created', '?')} new message(s), "
+                               f"{d.get('duplicates', '?')} already saved",
         "agent.run_started": f"{who} started an agent run ({d.get('trigger', '?')}, "
                              f"{d.get('playbook') or 'direct specialist'})",
         "agent.run_limited": f"An agent run stopped at {d.get('steps', '?')} tool steps",
