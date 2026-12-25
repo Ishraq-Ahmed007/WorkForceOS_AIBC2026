@@ -29,6 +29,9 @@ class ClientRequest(OrgScopedMixin, Base):
     message_id: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     fallback_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # the project its confirmed commitments become tasks in (None until the first one is confirmed)
+    project_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("projects.id", name="fk_promisedesk_requests_project"), nullable=True)
 
 
 class Commitment(OrgScopedMixin, Base):
@@ -48,6 +51,9 @@ class Commitment(OrgScopedMixin, Base):
     status: Mapped[str] = mapped_column(String(15), default="draft")  # draft | confirmed | declined
     conflict_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     explanation: Mapped[str] = mapped_column(Text, default="")
+    # the task that delivers this promise (None until confirmed)
+    task_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("tasks.id", name="fk_promisedesk_commitments_task"), nullable=True, index=True)
     owner_employee_id: Mapped[Optional[int]] = mapped_column(ForeignKey("employees.id"), nullable=True)
     confirmed_by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
     confirmed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

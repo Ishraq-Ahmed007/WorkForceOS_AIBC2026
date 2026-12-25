@@ -12,6 +12,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 SQLITE_PREFIX = "sqlite:///"
+DAY_NAMES = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
 
 def resolve_sqlite_url(url: str) -> str:
@@ -43,6 +44,10 @@ class Settings(BaseSettings):
     ai_allowance_pro: int = 2000
     ai_allowance_business: int = 10000
 
+    # Days nobody works, comma-separated. Used when PromiseDesk works out a realistic date.
+    # Many Bangladeshi offices would set this to "friday,saturday".
+    weekend_days: str = "saturday,sunday"
+
     # PromiseDesk's first connector. It stays off until the owner supplies an
     # app password and turns it on; no mailbox is read by default.
     imap_enabled: bool = False
@@ -62,6 +67,19 @@ class Settings(BaseSettings):
     @property
     def allowed_origins(self) -> list[str]:
         return [o.strip().rstrip("/") for o in self.frontend_origin.split(",") if o.strip()]
+
+    @property
+    def weekend_numbers(self) -> frozenset[int]:
+        """Weekend days as numbers (Monday = 0)."""
+        return frozenset(DAY_NAMES.index(d.strip().lower()) for d in self.weekend_days.split(",") if d.strip())
+
+    @field_validator("weekend_days")
+    @classmethod
+    def _known_days(cls, v: str) -> str:
+        days = {d.strip().lower() for d in v.split(",") if d.strip()}
+        if days - set(DAY_NAMES) or len(days) > 6:
+            raise ValueError("WEEKEND_DAYS must be day names such as friday,saturday, leaving at least one working day")
+        return v
 
     @field_validator("database_url")
     @classmethod

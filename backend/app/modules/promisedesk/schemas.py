@@ -49,6 +49,7 @@ class CommitmentOut(StrictModel):
     conflict_reason: Optional[str]
     explanation: str
     owner_employee_id: Optional[int]
+    task_id: Optional[int]
     fallback_reason: Optional[str]
     created_at: datetime
 
@@ -64,6 +65,7 @@ class RequestOut(StrictModel):
     message_id: Optional[str]
     received_at: datetime
     fallback_reason: Optional[str]
+    project_id: Optional[int]
     created_at: datetime
     commitments: list[CommitmentOut]
 

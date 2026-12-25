@@ -159,7 +159,8 @@ def test_migration_removes_remaining_agent_traces(db_url):
 # ------------------------------------------------------------------ seeding
 def test_seed_creates_expected_demo_data(session_factory):
     with session_factory() as db:
-        assert sorted(seed_missing_demo_orgs(db)) == ["Nova Software Inc.", "Orbit Fintech Ltd."]
+        assert sorted(seed_missing_demo_orgs(db)) == [
+            "Nova Software Inc.", "Orbit Fintech Ltd.", "Padma Creative Studio"]
         nova, orbit = org_by_slug(db, NOVA_SLUG), org_by_slug(db, ORBIT_SLUG)
         assert (count(db, Department, nova.id), count(db, Employee, nova.id)) == (4, 15)
         assert count(db, Employee, orbit.id) == 2
@@ -230,7 +231,7 @@ def test_reset_with_yes_resets_demo_orgs_and_preserves_others(session_factory):
         assert count(db, Employee, orbit.id) == 2
         assert db.scalar(select(Project).where(Project.title == "Temporary test project")) is None
         assert db.scalar(select(MemoryItem).where(MemoryItem.title == "Temporary lesson")) is None
-        assert db.scalar(select(func.count()).select_from(Organization)) == 3
+        assert db.scalar(select(func.count()).select_from(Organization)) == 4
         # third org untouched
         assert db.get(Organization, third_id).name == "Acme Hospital"
         assert {m.__name__: count(db, m, third_id)

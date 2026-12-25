@@ -27,7 +27,7 @@ The full plan, with the five features and the build order, is in
 | Organizational memory | Accepted work becomes a searchable lesson (no names, ratings or secrets) | **Memory** |
 | Audit log | Every important action in plain language, with filters | **Audit log** (needs the audit permission) |
 | Agent core (API only) | A specialist can read, compute and propose an action card; a person confirms it and the Executor applies it once after rechecking current state. Runs are redacted and capped at 8 tool steps. | `/api/agent/cards`, `/api/agent/runs` |
-| PromiseDesk (API only) | Save a client message, extract commitments with the exact source words, check skills and free hours, see the earliest realistic date, then confirm the date the client accepted. The Gmail/IMAP connector is off until the owner configures an app password. | `/api/promisedesk/*` |
+| PromiseDesk (API only) | Save a client message, extract commitments with the exact source words, check skills and free hours, see the earliest realistic date, then confirm the date the client accepted, which creates the task with suggested people. The Gmail/IMAP connector is off until the owner configures an app password. | `/api/promisedesk/*` |
 | Isolation | One workspace never sees another's data; tested on every API route | Everywhere |
 | Look and feel | Light and dark theme (follows your computer, or pick one with the sun/moon button); **Ctrl+K** opens a search for pages, projects, people and actions; notifications with **Undo** where it makes sense; smooth page transitions that stop when your computer asks for reduced motion | Everywhere |
 
@@ -97,7 +97,7 @@ started**), create an account, then **Create a workspace**. Your workspace's hom
 
 ### Optional: sample workspaces
 
-To try the app with a ready-made team (Nova Software Inc., 15 people and one running project):
+To try the app with ready-made teams (Nova Software Inc., 15 people; Padma Creative Studio, a five-person agency):
 
 ```powershell
 cd backend
@@ -105,6 +105,7 @@ cd backend
 ```
 
 Then log in as `elena@nova-software.example` (owner) or `aisha@nova-software.example` (member) with that password.
+For the agency and the "Thursday request", log in as `tania@padma-creative.example` (owner).
 Without `--sample-password` the sample accounts can't log in.
 
 ### Settings (optional)
@@ -134,7 +135,7 @@ Tip: press **Ctrl+K** (⌘K on a Mac) on any page to jump to a page, project or 
 
 ```powershell
 cd backend
-.venv\Scripts\python -m pytest -q        # 162 tests, about 2 minutes; temporary databases, no network
+.venv\Scripts\python -m pytest -q        # 185 tests, about 2 minutes; temporary databases, no network
 ```
 
 ```powershell
@@ -159,10 +160,12 @@ cd backend
 ```powershell
 cd backend
 .venv\Scripts\python -m app.seed --reset          # dry run: shows what would be deleted
-.venv\Scripts\python -m app.seed --reset --yes    # deletes and re-creates the two sample workspaces
+.venv\Scripts\python -m app.seed --reset --yes    # deletes and re-creates the three sample workspaces
 ```
 
-Only the two sample workspaces are touched; your own workspaces are never changed. Projects, tasks and lessons in the
+**Reset on the day you present:** the agency's trainer is booked relative to the day of the reset.
+
+Only the three sample workspaces are touched; your own workspaces are never changed. Projects, tasks and lessons in the
 sample workspaces are deleted with the reset.
 
 ## Security notes

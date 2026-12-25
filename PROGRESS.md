@@ -1,6 +1,6 @@
 # WorkforceOS → AgentAxis AI: Progress Log
 
-_Last updated: 2026-12-14 (AgentAxis R3 PromiseDesk complete: API only)_
+_Last updated: 2026-12-25 (PromiseDesk fixed for the demo: API only)_
 
 ## Current status
 **The project is AgentAxis AI, a real product (not a demo) for agencies and small teams.** It follows the owner's
@@ -65,6 +65,21 @@ task hours. The first connector is read-only Gmail/IMAP; no frontend yet.
   set. Tests inject a parser result, so no test opens a socket and no real client message is committed.
 - Migration `1a396a16c7e6` adds the tables and backfills Manager permissions. It was tested on a throwaway database
   with upgrade, `alembic check`, downgrade and upgrade again. `backend/agentaxis.db` was not touched.
+
+### R3 PromiseDesk fixes for the demo (2026-12-25)
+Running PromiseDesk on the sample data showed that the "Thursday request" didn't work outside its own test.
+- **Dates:** each commitment keeps its own date ("demo by Thursday and training by Sunday" used to save Thursday twice).
+  A shared date is borrowed only inside one sentence, and the explanation says so. "5 January" and "৫ জানুয়ারি" are read.
+- **Bangla:** a short Bangla commitment that contains a date is no longer dropped. Greetings are not commitments.
+- **Feasibility** counts working days up to the date (the arrival day isn't counted), not just weekly hours, and one
+  person's hours aren't promised twice in one message. New setting `WEEKEND_DAYS` (default `saturday,sunday`).
+- **Confirming** a commitment creates its task (unassigned, with suggestions) in one project per message. A date before the
+  message is refused, and a second confirmation gets a conflict.
+- **Sample agency:** Padma Creative Studio (`creative_agency.yaml`), five people and two projects. On a fresh reset the
+  Thursday request shows the demo on Thursday and the trainer free on Friday.
+- Migration `4c1d7e92ab30` links requests to projects and commitments to tasks; tested on a throwaway database with
+  upgrade, `alembic check`, downgrade and upgrade. `backend/agentaxis.db` was not touched.
+- Checks: 185 backend tests pass. The frontend wasn't changed. Still to do: the Inbox screen.
 
 ### R1 clean-up (2026-12-13)
 **Removed, because the proposal has no place for them** (all still in git history, e.g. commit `143d5a2`):

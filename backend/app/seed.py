@@ -1,4 +1,4 @@
-"""Seed and reset the two SAMPLE workspaces (for development and tests).
+"""Seed and reset the three SAMPLE workspaces (for development and tests).
 
 Usage (run inside backend/, with the virtual environment's python). The
 database is backend/agentaxis.db unless DATABASE_URL says otherwise:
@@ -8,14 +8,17 @@ database is backend/agentaxis.db unless DATABASE_URL says otherwise:
     python -m app.seed --reset --yes                 # deletes the sample workspaces' records, then re-seeds them
 
 Sample accounts: elena@nova-software.example (owner) and aisha@nova-software.example
-(member) in Nova; orbit@orbit-fintech.example (owner) in Orbit. Without
+(member) in Nova; tania@padma-creative.example (owner), sadia@ (Manager), rafi@ and nusrat@
+(members) in Padma; orbit@orbit-fintech.example (owner) in Orbit. Without
 --sample-password they have no usable password, so nobody can log in as them.
 
 Demo organizations, identified by their stable slug (never by display name):
   * nova-software  "Nova Software Inc.": the main demo org, from the industry package YAML
+  * padma-creative "Padma Creative Studio": a five-person agency for the "Thursday request" demo.
+                   Reset it on the day you present, because its trainer is booked relative to today
   * orbit-fintech  "Orbit Fintech Ltd.": a tiny second org used to prove tenant isolation
 
-WARNING: resetting deletes ALL records that belong to these two organizations,
+WARNING: resetting deletes ALL records that belong to these three organizations,
 including projects, tasks, memory and audit history created while
 testing. Records of any other organization are never touched. Tables are never
 dropped and Alembic's migration history (alembic_version) is never modified.
@@ -44,6 +47,7 @@ from app.modules.tasks.models import Task
 
 NOVA_SLUG = "nova-software"
 ORBIT_SLUG = "orbit-fintech"
+AGENCY_SLUG = "padma-creative"
 
 
 class ResetRefused(RuntimeError):
@@ -135,6 +139,24 @@ def seed_demo_org(db: Session, package_name: str = "software_company", password:
     return org
 
 
+def seed_agency_org(db: Session, password: Optional[str] = None) -> Organization:
+    """The proposal's agency: the editor is free by Thursday, the trainer only on Friday."""
+    from app.modules.promisedesk.feasibility import working_days_until
+
+    org = seed_demo_org(db, "creative_agency", password)
+    trainer = db.scalar(select(Employee).where(Employee.org_id == org.id, Employee.title == "Product Trainer"))
+    project = db.scalar(select(Project).where(Project.org_id == org.id, Project.title == "Clinic staff onboarding"))
+    now = datetime.now(timezone.utc)
+    thursday = now + timedelta(days=(3 - now.weekday()) % 7 or 7)
+    # full days until Thursday, minus two hours: too little for a 6-hour session before Friday
+    hours = working_days_until(now.date(), thursday.date()) * trainer.weekly_capacity_hours / 5 - 2
+    db.add(Task(org_id=org.id, project_id=project.id, title="Run the clinic training sessions",
+                required_skills=["Training"], estimated_hours=hours, priority="high", status="in_progress",
+                assignee_id=trainer.id, due_date=thursday))
+    db.commit()
+    return org
+
+
 def seed_isolation_org(db: Session, password: Optional[str] = None) -> Organization:
     """A small second workspace. Its data must never appear for Nova members."""
     from app.modules.plans.service import start_free_plan
@@ -163,6 +185,7 @@ def seed_isolation_org(db: Session, password: Optional[str] = None) -> Organizat
 
 DEMO_ORGS: dict[str, Callable[..., Organization]] = {
     NOVA_SLUG: seed_demo_org,
+    AGENCY_SLUG: seed_agency_org,
     ORBIT_SLUG: seed_isolation_org,
 }
 

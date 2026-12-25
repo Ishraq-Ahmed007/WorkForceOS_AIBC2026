@@ -2,17 +2,18 @@
 from datetime import date, datetime, timedelta
 from typing import Literal
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.core.scoping import get_scoped_or_404, scoped_select
 from app.db import as_utc, utcnow
 from app.deps import RequestContext
+from app.modules.allocation.service import run_allocation
 from app.modules.audit import service as audit
 from app.modules.employees.models import Skill
 from app.modules.memory.redaction import redact
-from app.modules.plans.service import try_consume_ai
+from app.modules.plans.service import check_can_add_project, try_consume_ai
 from app.modules.promisedesk import extraction, feasibility, imap
 from app.modules.promisedesk.models import Client, ClientRequest, Commitment
 from app.modules.promisedesk.schemas import (
@@ -21,10 +22,17 @@ from app.modules.promisedesk.schemas import (
     RequestOut,
     SyncOut,
 )
+from app.modules.projects import service as projects
+from app.modules.projects.models import Project
+from app.modules.projects.schemas import ProjectCreate, TaskCreate
 
 
 class PromiseConflict(RuntimeError):
     """A record is in a state that doesn't allow this action (409)."""
+
+
+class PromiseInvalid(ValueError):
+    """The request can't be applied as submitted (422)."""
 
 
 def _clean(text: str) -> str:
@@ -64,7 +72,7 @@ def _commitment_out(item: Commitment) -> CommitmentOut:
         requested_date=item.requested_date, feasible_date=item.feasible_date, agreed_date=item.agreed_date,
         needed_skills=item.needed_skills or [], estimated_hours=item.estimated_hours, status=item.status,
         conflict_reason=item.conflict_reason, explanation=item.explanation,
-        owner_employee_id=item.owner_employee_id, fallback_reason=item.fallback_reason,
+        owner_employee_id=item.owner_employee_id, task_id=item.task_id, fallback_reason=item.fallback_reason,
         created_at=item.created_at,
     )
 
@@ -80,7 +88,7 @@ def _request_out(db: Session, item: ClientRequest) -> RequestOut:
         id=item.id, client_id=item.client_id, client_name=client.name if client else "Client",
         source=item.source, author=item.author, subject=item.subject, body=item.body,
         message_id=item.message_id, received_at=item.received_at, fallback_reason=item.fallback_reason,
-        created_at=item.created_at, commitments=[_commitment_out(c) for c in commitments],
+        project_id=item.project_id, created_at=item.created_at, commitments=[_commitment_out(c) for c in commitments],
     )
 
 
@@ -107,9 +115,12 @@ def create_request(db: Session, ctx: RequestContext, *, client_id: int, body: st
 
     today = when.date()
     skills = _skills(db, ctx)
+    reserved: dict[int, float] = {}  # one person can't promise the same hours twice in one message
     for found in extraction.extract(request.body, skills, today=today):
         check = feasibility.check(db, ctx, list(found.needed_skills), found.estimated_hours,
-                                  found.requested_date, today=today)
+                                  found.requested_date, today=today, reserved=reserved)
+        if check.owner_employee_id is not None:
+            reserved[check.owner_employee_id] = reserved.get(check.owner_employee_id, 0.0) + found.estimated_hours
         item = Commitment(
             org_id=ctx.org_id, request_id=request.id, client_id=client.id, title=found.title,
             source_phrase=found.source_phrase, source_start=found.source_start, source_end=found.source_end,
@@ -143,26 +154,60 @@ def list_commitments(db: Session, ctx: RequestContext) -> list[CommitmentOut]:
     return [_commitment_out(row) for row in rows]
 
 
-def confirm_commitment(db: Session, ctx: RequestContext, commitment_id: int, agreed_date: date) -> CommitmentOut:
-    item = get_scoped_or_404(db, Commitment, commitment_id, ctx)
-    if item.status != "draft":
+def _decide(db: Session, ctx: RequestContext, item: Commitment, **values) -> None:
+    """Move a draft on, once. A double click or a stale page gets a conflict, never a second task."""
+    result = db.execute(update(Commitment).where(
+        Commitment.id == item.id, Commitment.org_id == ctx.org_id, Commitment.status == "draft")
+        .values(**values).execution_options(synchronize_session=False))
+    db.refresh(item)
+    if result.rowcount != 1:
         raise PromiseConflict(f"This commitment is already {item.status}; reload before deciding again.")
-    item.status, item.agreed_date = "confirmed", agreed_date
-    item.confirmed_by_user_id, item.confirmed_at = ctx.user_id, utcnow()
+
+
+def _project_for(db: Session, ctx: RequestContext, request: ClientRequest, first_title: str) -> Project:
+    """The project this message's promises are delivered in; created with the first confirmed one."""
+    if request.project_id is not None:
+        project = get_scoped_or_404(db, Project, request.project_id, ctx)
+        if project.status == "active":
+            return project
+    check_can_add_project(db, ctx.org_id)  # 402 when the plan's active-project limit is reached
+    client = get_scoped_or_404(db, Client, request.client_id, ctx)
+    project = projects.create_project(db, ctx, ProjectCreate(
+        title=f"{client.name}: {request.subject or first_title}"[:200],
+        description=f"Created from a client message received {feasibility.nice(as_utc(request.received_at).date())}."))
+    request.project_id = project.id
+    return project
+
+
+def confirm_commitment(db: Session, ctx: RequestContext, commitment_id: int, agreed_date: date) -> CommitmentOut:
+    """Record the date the client accepted and create the task that delivers it.
+
+    The task starts unassigned, with the usual suggestions: a person still chooses who does it.
+    """
+    item = get_scoped_or_404(db, Commitment, commitment_id, ctx)
+    request = get_scoped_or_404(db, ClientRequest, item.request_id, ctx)
+    if agreed_date < as_utc(request.received_at).date():
+        raise PromiseInvalid("The agreed date is before the client's message arrived. Nothing was saved.")
+    _decide(db, ctx, item, status="confirmed", agreed_date=agreed_date,
+            confirmed_by_user_id=ctx.user_id, confirmed_at=utcnow())
+    project = _project_for(db, ctx, request, item.title)
+    task = projects.add_task(db, ctx, project.id, TaskCreate(
+        title=item.title, description=f'The client asked: "{item.source_phrase}"',
+        required_skills=item.needed_skills or [], estimated_hours=item.estimated_hours, due_date=agreed_date))
+    item.task_id = task.id
+    run_allocation(db, ctx, project)
     audit.record(db, org_id=ctx.org_id, action="promise.date_agreed", entity_type="promisedesk_commitment",
                  entity_id=item.id, actor_type="user", actor_id=ctx.user_id,
                  details={"title": _clean(item.title), "agreed": str(agreed_date),
-                          "feasible": str(item.feasible_date or "")})
+                          "requested": str(item.requested_date or ""), "feasible": str(item.feasible_date or ""),
+                          "task_id": task.id, "project_id": project.id})
     db.flush()
     return _commitment_out(item)
 
 
 def decline_commitment(db: Session, ctx: RequestContext, commitment_id: int, reason: str) -> CommitmentOut:
     item = get_scoped_or_404(db, Commitment, commitment_id, ctx)
-    if item.status != "draft":
-        raise PromiseConflict(f"This commitment is already {item.status}; reload before deciding again.")
-    item.status = "declined"
-    item.conflict_reason = f"Declined by the account manager: {_clean(reason)}"
+    _decide(db, ctx, item, status="declined", conflict_reason=f"Declined by the account manager: {_clean(reason)}")
     audit.record(db, org_id=ctx.org_id, action="promise.commitment_declined", entity_type="promisedesk_commitment",
                  entity_id=item.id, actor_type="user", actor_id=ctx.user_id,
                  details={"title": _clean(item.title), "reason": _clean(reason)})

@@ -11,6 +11,9 @@ AgentAxis uses **Alembic** to change the database structure step by step. Each s
 | `10ba21cede44` | Accounts, sessions, roles, invite keys, plans, licence codes (P1/P2) |
 | `2a88c9ab2354` | **R1 clean-up:** removes AI agents, approvals and evaluations; `projects.goal_text` becomes `description` |
 | `6636efff6c52` | Removes the remaining AI-agent traces: agent documents, agent audit entries, lessons from agent work, and the "person or agent" columns |
+| `777f3bc284d9` | Agent core: runs, steps and action cards |
+| `1a396a16c7e6` | PromiseDesk: clients, client messages, commitments, and two new permissions for Manager roles |
+| `4c1d7e92ab30` | Links a client message to its project and a commitment to its task |
 
 All commands below run in `backend/`. The database is chosen by `DATABASE_URL` (default: `backend/agentaxis.db`).
 **Always set `DATABASE_URL` explicitly** when you mean a database other than the default.
@@ -19,7 +22,7 @@ All commands below run in `backend/`. The database is chosen by `DATABASE_URL` (
 
 | Database | Revision | Note |
 |---|---|---|
-| `agentaxis.db` (the product database) | `6636efff6c52` (head) | Upgraded on 2026-12-13 with the owner's approval; backup `agentaxis.backup-before-r1.db` |
+| `agentaxis.db` (the product database) | `6636efff6c52` (**three migrations behind** the code) | Upgraded on 2026-12-13 with the owner's approval; backup `agentaxis.backup-before-r1.db` |
 | `workforceos.db`, `workforceos.browser-test.db` and their backups | older | From the earlier WorkforceOS demo; deleted on 2026-12-13 with the owner's approval. |
 | Temporary test databases | head | Created fresh by every test run |
 
