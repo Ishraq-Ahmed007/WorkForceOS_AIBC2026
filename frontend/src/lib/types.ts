@@ -377,3 +377,51 @@ export interface TaskState {
   completed_at: string | null;
   project_status: "active" | "completed";
 }
+
+// ---- PromiseDesk (the Inbox)
+export interface PromiseClient {
+  id: number;
+  name: string;
+  contact_email: string | null;
+  notes: string;
+  created_at: string;
+}
+
+/** One thing a client asked for, with the exact words it came from. Dates are YYYY-MM-DD. */
+export interface Commitment {
+  id: number;
+  request_id: number;
+  client_id: number;
+  title: string;
+  source_phrase: string;
+  source_start: number;
+  source_end: number;
+  requested_date: string | null;
+  feasible_date: string | null;
+  agreed_date: string | null;
+  needed_skills: string[];
+  estimated_hours: number;
+  status: "draft" | "confirmed" | "declined";
+  conflict_reason: string | null;
+  explanation: string;
+  owner_employee_id: number | null;
+  task_id: number | null;
+  fallback_reason: string | null;
+  created_at: string;
+}
+
+export interface ClientRequest {
+  id: number;
+  client_id: number;
+  client_name: string;
+  source: "manual" | "imap";
+  author: string;
+  subject: string;
+  body: string;
+  received_at: string;
+  fallback_reason: string | null;
+  /** The project its confirmed promises are delivered in. */
+  project_id: number | null;
+  created_at: string;
+  commitments: Commitment[];
+}

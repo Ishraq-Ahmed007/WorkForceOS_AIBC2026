@@ -1,6 +1,6 @@
 # WorkforceOS → AgentAxis AI: Progress Log
 
-_Last updated: 2026-12-25 (PromiseDesk fixed for the demo: API only)_
+_Last updated: 2026-12-25 (PromiseDesk has its screen, the Inbox)_
 
 ## Current status
 **The project is AgentAxis AI, a real product (not a demo) for agencies and small teams.** It follows the owner's
@@ -18,7 +18,7 @@ in **[docs/AgentAxis_AI_Structure.pdf](docs/AgentAxis_AI_Structure.pdf)** (sourc
 | R2 step 1: public landing page at `/` (animated, honest feature labels, plans); the workspace home moves to `/dashboard` | ✅ Done, browser-tested |
 | R2 rest: design system and motion across the app, page transitions, command palette, dark mode, toasts (`a5d4cd2`) | ✅ Done, browser-tested |
 | R3 agent core: runs, one tool registry, action cards and the Executor (API only, no UI yet) | ✅ Done |
-| R3 PromiseDesk: clients, client messages, commitments, dates and the Gmail/IMAP connector (API only, no UI yet) | ✅ Done |
+| R3 PromiseDesk: clients, client messages, commitments, dates and the Gmail/IMAP connector | ✅ Done |
 | R3 onward (ChangeRelay, Handover AI, Data section, local Ollama + RAG, assistant chat): see the structure PDF | ⏳ Next |
 
 ### R3 agent core (2026-12-14)
@@ -79,7 +79,19 @@ Running PromiseDesk on the sample data showed that the "Thursday request" didn't
   Thursday request shows the demo on Thursday and the trainer free on Friday.
 - Migration `4c1d7e92ab30` links requests to projects and commitments to tasks; tested on a throwaway database with
   upgrade, `alembic check`, downgrade and upgrade. `backend/agentaxis.db` was not touched.
-- Checks: 185 backend tests pass. The frontend wasn't changed. Still to do: the Inbox screen.
+- Checks: 185 backend tests pass.
+
+### R3 Inbox screen (2026-12-25)
+- New page `/inbox` (menu, Ctrl+K, G then I; needs `promises.manage`, and `clients.manage` to paste a message): paste a
+  message, see each promise next to the client's own highlighted words, the requested and earliest realistic dates, who
+  could do it and any conflict; then confirm the date the client accepted, or decline with a reason.
+- **Fixed:** due dates were shown one day late in Bangladesh (they are stored as the end of the day in UTC). They are now
+  read as calendar days on the project pages.
+- **Fixed:** a Bangla greeting, or a greeting after an emoji, was read as a promise.
+- The landing page now labels PromiseDesk "Available now".
+- Checks: 185 backend tests, frontend lint, TypeScript and the production build pass. Real Chrome (headless, scripted) on
+  a throwaway database, in the Dhaka time zone: 17 of 17 checks, no console errors (Thursday request, both confirmations,
+  due dates, Bangla with emoji, declining, a member without access, dark theme, phone width).
 
 ### R1 clean-up (2026-12-13)
 **Removed, because the proposal has no place for them** (all still in git history, e.g. commit `143d5a2`):

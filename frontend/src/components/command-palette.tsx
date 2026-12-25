@@ -3,14 +3,14 @@
 // The command palette: press Ctrl+K (⌘K on a Mac) or "/" anywhere in the app, type, press Enter.
 // It goes to any page, project or person, and runs common actions (new project, switch
 // workspace, theme, log out). Only what the member may do is listed.
-// Shortcuts without the palette: G then H/P/T/E/M/S/A jumps to Home/Projects/Tasks/People/
+// Shortcuts without the palette: G then H/I/P/T/E/M/S/A jumps to Home/Inbox/Projects/Tasks/People/
 // Memory/Settings/Audit log.
 
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import {
-  BoardIcon, CornerDownLeftIcon, FolderIcon, GearIcon, HomeIcon, KeyIcon, LogOutIcon, MemoryIcon, MonitorIcon,
+  BoardIcon, CornerDownLeftIcon, FolderIcon, GearIcon, HomeIcon, InboxIcon, KeyIcon, LogOutIcon, MemoryIcon, MonitorIcon,
   MoonIcon, PlusIcon, SearchIcon, ShieldIcon, SunIcon, UserIcon, UsersIcon,
 } from "@/components/icons";
 import { useSession } from "@/components/session-provider";
@@ -34,6 +34,7 @@ interface Command {
 /** Pages reachable with "G then <key>"; also the "Go to" group of the palette. */
 export const GO_TO: { key: string; href: string; label: string; icon: React.ReactNode; permission?: string; keywords?: string }[] = [
   { key: "h", href: "/dashboard", label: "Home", icon: <HomeIcon />, keywords: "dashboard overview" },
+  { key: "i", href: "/inbox", label: "Inbox", icon: <InboxIcon />, permission: "promises.manage", keywords: "promisedesk client message commitments" },
   { key: "p", href: "/projects", label: "Projects", icon: <FolderIcon /> },
   { key: "t", href: "/tasks", label: "Tasks", icon: <BoardIcon />, keywords: "board work" },
   { key: "e", href: "/employees", label: "People", icon: <UsersIcon />, keywords: "employees team skills" },

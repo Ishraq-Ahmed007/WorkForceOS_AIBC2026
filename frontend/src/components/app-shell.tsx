@@ -13,7 +13,7 @@ import { Suspense, ViewTransition, useEffect, useRef, useState } from "react";
 import { CommandPalette, usePalette } from "@/components/command-palette";
 import { ConfirmProvider } from "@/components/confirm";
 import {
-  BoardIcon, CheckIcon, FolderIcon, GearIcon, HomeIcon, LogOutIcon, LogoMark, MatchIcon, MemoryIcon, MenuIcon, MoonIcon,
+  BoardIcon, CheckIcon, FolderIcon, GearIcon, HomeIcon, InboxIcon, LogOutIcon, LogoMark, MatchIcon, MemoryIcon, MenuIcon, MoonIcon,
   PlusIcon, SearchIcon, ShieldIcon, SparkIcon, SunIcon, UsersIcon, XIcon,
 } from "@/components/icons";
 import { useSession } from "@/components/session-provider";
@@ -29,6 +29,7 @@ type NavItem = { href: string; label: string; icon: React.ReactNode; permission?
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   { label: "Work", items: [
     { href: "/dashboard", label: "Home", icon: <HomeIcon /> },
+    { href: "/inbox", label: "Inbox", icon: <InboxIcon />, permission: "promises.manage" },
     { href: "/projects", label: "Projects", icon: <FolderIcon /> },
     { href: "/tasks", label: "Tasks", icon: <BoardIcon /> },
   ] },

@@ -36,8 +36,9 @@ _RELATIVE = re.compile(r"(?<![A-Za-z\u0980-\u09ff])(?:" + "|".join(RELATIVE_DAYS
 SENTENCE_END = re.compile(r"(?:[.?!।]+(?=\s|$)|\n)")
 SPLITTER = re.compile(r"(?:;|,(?!\s*\d{4}\b)|\band\b|এবং)", re.IGNORECASE)
 DATE_FILLER = re.compile(r"\b(?:by|before|until|on|the|this|next|of|end)\b|মধ্যে|আগে|[\W\d_]", re.IGNORECASE)
-SMALL_TALK = re.compile(r"^(?:hi|hello|hey|dear|thanks|thank you|hope|good (?:morning|afternoon|evening)|best|regards|"
-                        r"kind regards|assalamu|salam|ধন্যবাদ|আসসালামু)\b", re.IGNORECASE)
+SMALL_TALK = re.compile(r"^[^A-Za-z\u0980-\u09ff]*(?:hi|hello|hey|dear|thanks|thank you|hope|"  # emoji may come first
+                        r"good (?:morning|afternoon|evening)|best|regards|kind regards|assalamu|salam|"
+                        r"ধন্যবাদ|আসসালামু|সালাম|হ্যালো|আশা করি)(?![A-Za-z\u0980-\u09ff])", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -134,14 +135,15 @@ def _is_only_a_date(phrase: str, today: date) -> bool:
 def _clean_title(phrase: str) -> str:
     original = phrase.strip()
     if re.search(r"train|training|প্রশিক্ষণ", original, re.I):
-        return "staff training"
+        return "Staff training"
     if re.search(r"demo|ডেমো|প্রদর্শন", original, re.I):
-        return "Bangla product demo" if re.search(r"বাংলা|bangla", original, re.I) else "product demo"
-    text = re.sub(r"^(?:can you|could you|please|we need|we want|i need|need to|the client wants)\s+", "", original, flags=re.I)
+        return "Bangla product demo" if re.search(r"বাংলা|bangla", original, re.I) else "Product demo"
+    text = re.sub(r"^(?:can you|could you|please|(?:we|i) (?:also )?(?:need|want)|need to|the client wants)\s+", "", original, flags=re.I)
     text = re.sub(r"^(?:deliver|provide|send|build|make|prepare|complete|do)\s+", "", text, flags=re.I)
     text = re.sub(r"\b(?:by|before|until)\s+(?:next\s+)?[\w-]+(?:\s+\w+)?$", "", text, flags=re.I)
     text = re.sub(r"^(?:a|an|the|our|your)\s+", "", text, flags=re.I)
-    return text.strip(" .,:;?-")[:160] or original[:160]
+    title = text.strip(" .,:;?-")[:160] or original[:160]
+    return title[:1].upper() + title[1:]
 
 
 def _needs(phrase: str, known: dict[str, str]) -> tuple[tuple[str, ...], float, str]:

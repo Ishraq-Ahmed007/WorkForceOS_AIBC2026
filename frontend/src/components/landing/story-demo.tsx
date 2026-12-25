@@ -1,7 +1,7 @@
 "use client";
 
 // The animated card in the hero: a client message arrives, its promises are picked
-// out (PromiseDesk, coming soon), and the best free person is suggested for the
+// out (PromiseDesk), and the best free person is suggested for the
 // work (work matching, available today). It loops; with reduced motion it shows
 // the finished state and stays still.
 
@@ -148,7 +148,7 @@ export function StoryDemo() {
 
           {/* commitments */}
           <div>
-            <Label status="soon">Promises found · PromiseDesk</Label>
+            <Label status="live">Promises found · PromiseDesk</Label>
             <div className="grid gap-2 sm:grid-cols-2">
               {COMMITMENTS.map((c, i) => (
                 <div key={c.title} style={{ transitionDelay: `${i * 160}ms` }} className={cx(

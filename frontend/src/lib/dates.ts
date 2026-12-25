@@ -14,9 +14,25 @@ function startOfDay(d: Date) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 }
 
-/** A calendar date (YYYY-MM-DD from the API) as a short local date, e.g. "18 Dec". */
+/**
+ * A due date as a short date, e.g. "18 Dec". Due dates are calendar days (stored as the end of that
+ * day in UTC), so the day itself is read: converting to local time would show the next day in Dhaka.
+ */
 export function shortDate(value: string) {
+  return new Date(`${value.slice(0, 10)}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+
+/** The local day of a moment (someone joined, a key expires), e.g. "18 Dec". For due dates use shortDate. */
+export function shortDay(value: string) {
   return apiDate(value).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+
+/** A YYYY-MM-DD day in full, the same in every time zone: "Thu 31 Dec" (with the year if it isn't this one). */
+export function calendarDate(value: string, now = new Date()) {
+  const day = new Date(`${value.slice(0, 10)}T00:00:00`);
+  return day.toLocaleDateString(undefined, {
+    weekday: "short", day: "numeric", month: "short", year: day.getFullYear() === now.getFullYear() ? undefined : "numeric",
+  });
 }
 
 /** How far a due date is from today: "today", "tomorrow", "in 5 days", "2 days late". */

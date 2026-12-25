@@ -27,7 +27,7 @@ def _client(client, name="Riverstone Studio", email="hello@riverstone.example"):
 def test_extraction_finds_both_commitments_and_exact_source_words():
     skills = ["UI/UX Design", "Product Management", "Technical Writing"]
     found = extract(MESSAGE, skills, today=THURSDAY)
-    assert [item.title for item in found] == ["Bangla product demo", "staff training"]
+    assert [item.title for item in found] == ["Bangla product demo", "Staff training"]
     assert all(item.requested_date == THURSDAY for item in found)
     for item in found:
         assert MESSAGE[item.source_start:item.source_end] == item.source_phrase
@@ -41,7 +41,7 @@ def _dates(message: str, today: date = FRIDAY) -> list[tuple[str, date | None]]:
 
 def test_each_commitment_keeps_its_own_date():
     assert _dates("Can you deliver the product demo by Thursday and train our staff by Sunday?") == [
-        ("product demo", date(2026, 12, 31)), ("staff training", date(2026, 12, 27))]
+        ("Product demo", date(2026, 12, 31)), ("Staff training", date(2026, 12, 27))]
     # one date for both: the demo borrows it and says so
     demo, training = extract(MESSAGE, AGENCY_SKILLS, today=FRIDAY)
     assert demo.requested_date == training.requested_date == date(2026, 12, 31)
@@ -50,12 +50,12 @@ def test_each_commitment_keeps_its_own_date():
 
 def test_a_date_is_not_borrowed_from_another_sentence():
     assert _dates("We need a new logo. Please send the report by Thursday.") == [
-        ("new logo", None), ("report", date(2026, 12, 31))]
+        ("New logo", None), ("Report", date(2026, 12, 31))]
 
 
 def test_bangla_message_keeps_both_commitments():
     text = "বৃহস্পতিবারের মধ্যে প্রোডাক্ট ডেমো এবং স্টাফদের প্রশিক্ষণ দিতে পারবেন?"
-    assert _dates(text) == [("product demo", date(2026, 12, 31)), ("staff training", date(2026, 12, 31))]
+    assert _dates(text) == [("Product demo", date(2026, 12, 31)), ("Staff training", date(2026, 12, 31))]
 
 
 def test_calendar_dates_in_english_and_bangla():
@@ -68,7 +68,8 @@ def test_calendar_dates_in_english_and_bangla():
 
 def test_greetings_are_not_commitments_and_words_inside_words_do_not_match():
     text = "Hi, hope you are well, thanks for the call. Can you send the training plan by tomorrow?"
-    assert _dates(text) == [("staff training", date(2026, 12, 26))]
+    assert _dates(text) == [("Staff training", date(2026, 12, 26))]
+    assert _dates("👋🎉 আসসালামু আলাইকুম, বৃহস্পতিবারের মধ্যে ডেমো দিন") == [("Product demo", date(2026, 12, 31))]
     assert extract("We are happy to rebuild the constraint list", AGENCY_SKILLS, today=FRIDAY)[0].needed_skills == ()
 
 
@@ -124,7 +125,7 @@ def test_thursday_message_shows_the_trainer_conflict(agency):
     thursday = date.fromisoformat(demo["requested_date"])
     assert demo["title"] == "Bangla product demo" and demo["needed_skills"] == ["Video Editing"]
     assert demo["feasible_date"] == str(thursday) and demo["conflict_reason"] is None
-    assert training["title"] == "staff training" and training["needed_skills"] == ["Training"]
+    assert training["title"] == "Staff training" and training["needed_skills"] == ["Training"]
     assert training["feasible_date"] == str(thursday + timedelta(days=1))
     assert "Nusrat Jahan has only" in training["conflict_reason"] and "Friday" in training["conflict_reason"]
 
@@ -146,7 +147,7 @@ def test_confirming_creates_one_project_and_a_task_per_promise(agency):
     project = agency.get(f"/api/projects/{project_id}").json()
     assert project["title"] == "Riverstone: Thursday request"
     assert [(t["title"], t["due_date"][:10], t["assignee_id"]) for t in project["tasks"]] == [
-        ("Bangla product demo", str(demo_day), None), ("staff training", str(training_day), None)]
+        ("Bangla product demo", str(demo_day), None), ("Staff training", str(training_day), None)]
     top = [t["proposals"][0]["candidate_name"] for t in agency.get(f"/api/projects/{project_id}/proposals").json()["tasks"]]
     assert top == ["Rafi Hasan", "Nusrat Jahan"]
     audit = agency.get("/api/audit", params={"area": "promises"}).json()

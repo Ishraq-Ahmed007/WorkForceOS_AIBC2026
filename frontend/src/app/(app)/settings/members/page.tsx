@@ -11,7 +11,7 @@ import {
   tbodyClass, theadClass,
 } from "@/components/ui";
 import { ApiError, apiPost } from "@/lib/api";
-import { apiDate, shortDate } from "@/lib/dates";
+import { apiDate, shortDay } from "@/lib/dates";
 import { useApi } from "@/lib/use-api";
 import type { Department, EmployeeSummary, InviteInfo, MemberInfo, RoleInfo } from "@/lib/types";
 
@@ -259,7 +259,7 @@ export default function MembersPage() {
                         </div>
                       )}
                     </td>
-                    <td className="whitespace-nowrap px-5 py-3 text-fg-3">{shortDate(m.joined_at)}</td>
+                    <td className="whitespace-nowrap px-5 py-3 text-fg-3">{shortDay(m.joined_at)}</td>
                     {mayManage && (
                       <td className="px-5 py-3 text-right">
                         {!m.is_owner && m.id !== me?.user.id && editing?.id !== m.id && (
@@ -296,7 +296,7 @@ export default function MembersPage() {
                       <td className="px-5 py-2.5 text-fg">{i.employee_name ?? i.note ?? "–"}{i.title && <span className="text-fg-3"> · {i.title}</span>}</td>
                       <td className="px-5 py-2.5 text-fg-2">{i.roles.join(", ") || "Default"}</td>
                       <td className="px-5 py-2.5 tabular-nums text-fg-2">{i.uses}/{i.max_uses}</td>
-                      <td className="whitespace-nowrap px-5 py-2.5 text-fg-2">{shortDate(i.expires_at)}</td>
+                      <td className="whitespace-nowrap px-5 py-2.5 text-fg-2">{shortDay(i.expires_at)}</td>
                       <td className="px-5 py-2.5"><Badge tone={STATE_TONE[i.state]} dot>{i.state}</Badge></td>
                       <td className="px-5 py-2.5 text-right">
                         {i.state === "active" && (

@@ -27,11 +27,11 @@ The full plan, with the five features and the build order, is in
 | Organizational memory | Accepted work becomes a searchable lesson (no names, ratings or secrets) | **Memory** |
 | Audit log | Every important action in plain language, with filters | **Audit log** (needs the audit permission) |
 | Agent core (API only) | A specialist can read, compute and propose an action card; a person confirms it and the Executor applies it once after rechecking current state. Runs are redacted and capped at 8 tool steps. | `/api/agent/cards`, `/api/agent/runs` |
-| PromiseDesk (API only) | Save a client message, extract commitments with the exact source words, check skills and free hours, see the earliest realistic date, then confirm the date the client accepted, which creates the task with suggested people. The Gmail/IMAP connector is off until the owner configures an app password. | `/api/promisedesk/*` |
+| PromiseDesk (Inbox) | Paste a client message in English or Bangla, extract commitments with the exact source words, check skills and free hours, see the earliest realistic date, then confirm the date the client accepted, which creates the task with suggested people. The Gmail/IMAP connector is off until the owner configures an app password. | **Inbox** (needs the promises permission) |
 | Isolation | One workspace never sees another's data; tested on every API route | Everywhere |
 | Look and feel | Light and dark theme (follows your computer, or pick one with the sun/moon button); **Ctrl+K** opens a search for pages, projects, people and actions; notifications with **Undo** where it makes sense; smooth page transitions that stop when your computer asks for reduced motion | Everywhere |
 
-**Coming next** (see the PDF): a PromiseDesk screen for the Inbox; **ChangeRelay** (move one thing, see what else moves); **Handover AI** (a backup takes over with
+**Coming next** (see the PDF): **ChangeRelay** (move one thing, see what else moves); **Handover AI** (a backup takes over with
 everything they need); "Ask why" answers with links to records; a local, free AI model through Ollama; an MCP server.
 
 ## How it is built
@@ -129,7 +129,7 @@ edit the copy (it is git-ignored). If the server runs somewhere other than `http
 6. Accepted work becomes a lesson in **Memory**. Every step is in the **Audit log**.
 
 Tip: press **Ctrl+K** (⌘K on a Mac) on any page to jump to a page, project or person, or press **G** then a letter
-(**H** home, **P** projects, **T** tasks, **E** people, **M** memory, **A** audit log, **S** settings).
+(**H** home, **I** inbox, **P** projects, **T** tasks, **E** people, **M** memory, **A** audit log, **S** settings).
 
 ## Running the checks
 

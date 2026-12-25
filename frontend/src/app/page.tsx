@@ -28,7 +28,7 @@ const STATUS_STYLE: Record<Status, string> = {
 };
 
 const FEATURES: { icon: (p: { className?: string }) => React.ReactNode; name: string; text: string; status: Status; span: string }[] = [
-  { icon: InboxIcon, name: "PromiseDesk", status: "soon", span: "md:col-span-3",
+  { icon: InboxIcon, name: "PromiseDesk", status: "live", span: "md:col-span-3",
     text: "Turns client messages into clear commitments with dates, so a promise made in a chat is never forgotten." },
   { icon: MatchIcon, name: "Work matching", status: "live", span: "md:col-span-3",
     text: "Suggests the best free person for each task from skills, workload and availability, and explains why. A reviewer accepts the work." },
