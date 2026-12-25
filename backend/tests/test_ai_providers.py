@@ -75,7 +75,8 @@ def test_unknown_provider_falls_back_to_the_built_in_rules_with_a_reason():
 
 def test_settings_have_no_paid_ai_keys():
     fields = set(Settings.model_fields)
-    assert not any("anthropic" in f or "openai" in f or "api_key" in f for f in fields), fields
+    assert not any("anthropic" in f or "openai" in f for f in fields), fields
+    assert {f for f in fields if "api_key" in f} == {"gemini_api_key"}  # Google's free plan, off by default
 
 
 # -------------------------------------------------------------- generation

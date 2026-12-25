@@ -119,7 +119,8 @@ export interface AIStatus {
   configured_provider: string;
   active_provider: string;
   mode: "demo" | "llm";
-  reason: string | null; // why Demo AI mode is active
+  reason: string | null; // why the built-in rules are active
+  model: string | null; // the language model in use, if any
 }
 
 export interface Department {
@@ -420,6 +421,8 @@ export interface ClientRequest {
   body: string;
   received_at: string;
   fallback_reason: string | null;
+  /** The AI model that read the message; null when the built-in rules did. */
+  ai_model: string | null;
   /** The project its confirmed promises are delivered in. */
   project_id: number | null;
   created_at: string;

@@ -20,6 +20,23 @@ _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 _PHONE = re.compile(r"\+?\d[\d\s().-]{7,}\d")
 
 
+MASK = "█"
+
+
+def mask(text: str) -> str:
+    """Hide the same details as `redact`, but keep every other character in its place.
+
+    For text sent to an online AI: positions in the masked text are positions in the original.
+    """
+    def hide(m: re.Match) -> str:
+        return MASK * len(m.group(0))
+
+    text = _KEYS.sub(hide, text)
+    text = _LABELLED.sub(lambda m: m.group(1) + m.group(2) + MASK * len(m.group(3)), text)
+    text = _EMAIL.sub(hide, text)
+    return _PHONE.sub(lambda m: hide(m) if sum(c.isdigit() for c in m.group(0)) >= 9 else m.group(0), text)
+
+
 def redact(text: str) -> tuple[str, int]:
     """Return (clean text, number of replacements)."""
     count = 0

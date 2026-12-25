@@ -41,6 +41,15 @@ SMALL_TALK = re.compile(r"^[^A-Za-z\u0980-\u09ff]*(?:hi|hello|hey|dear|thanks|th
                         r"ধন্যবাদ|আসসালামু|সালাম|হ্যালো|আশা করি)(?![A-Za-z\u0980-\u09ff])", re.IGNORECASE)
 
 
+NON_REQUEST = re.compile(
+    r"^(?:(?:talk|speak|see you)\s+soon|take care|"
+    r"(?:everything|it|this|that)\s+(?:looks|sounds|seems|is|was)\s+"
+    r"(?:great|good|perfect|fine|okay|ok)|"
+    r"[^.!?]+\s+went\s+(?:great|well|perfectly))[\s.!?]*$",
+    re.IGNORECASE
+)
+
+
 @dataclass(frozen=True)
 class Extracted:
     title: str
@@ -146,7 +155,7 @@ def _clean_title(phrase: str) -> str:
     return title[:1].upper() + title[1:]
 
 
-def _needs(phrase: str, known: dict[str, str]) -> tuple[tuple[str, ...], float, str]:
+def needs(phrase: str, known: dict[str, str]) -> tuple[tuple[str, ...], float, str]:
     for pattern, options, hours, why in SKILL_HINTS:
         if pattern.search(phrase):
             for names in options:
@@ -157,6 +166,30 @@ def _needs(phrase: str, known: dict[str, str]) -> tuple[tuple[str, ...], float, 
     return (), 4.0, "no skill was named in the message"
 
 
+def hours_for(skill: str) -> float:
+    """The usual size of a job that needs this skill."""
+    return next((hours for _, options, hours, _ in SKILL_HINTS if any(skill in names for names in options)), 4.0)
+
+
+def date_in_sentence(text: str, begin: int, end: int, today: date) -> date | None:
+    """A date borrowed from the sentence around text[begin:end]: the next one, else the one before."""
+    for offset, sentence in _split(text, SENTENCE_END):
+        if offset <= begin < offset + max(len(sentence), 1):
+            dates = [(offset + s, d) for s, _, d in find_dates(sentence, today)]
+            later = [d for at, d in dates if at >= end]
+            earlier = [d for at, d in dates if at < begin]
+            if later:
+                return later[0]
+            if earlier:
+                first_at, first_day = next(
+                    (at, day) for at, day in dates if at < begin
+                )
+                if not DATE_FILLER.sub("", text[offset:first_at]):
+                    return first_day
+            return None
+    return None
+
+
 def extract(text: str, skills: list[str], today: date | None = None) -> list[Extracted]:
     """Return commitments in message order, with offsets into the original text."""
     base = today or date.today()
@@ -165,14 +198,14 @@ def extract(text: str, skills: list[str], today: date | None = None) -> list[Ext
     for offset, sentence in _split(text, SENTENCE_END):
         dates = [(offset + s, d) for s, _, d in find_dates(sentence, base)]
         for begin, end, phrase in _clauses(offset, sentence):
-            matched, hours, why = _needs(phrase, known)
+            matched, hours, why = needs(phrase, known)
             hinted = any(pattern.search(phrase) for pattern, *_ in SKILL_HINTS)
-            if _is_only_a_date(phrase, base) or (not hinted and (len(phrase) < 8 or SMALL_TALK.match(phrase))):
+            if (NON_REQUEST.fullmatch(phrase)
+                    or _is_only_a_date(phrase, base)
+                    or (not hinted and (len(phrase) < 8 or SMALL_TALK.match(phrase)))):
                 continue
             own = [d for at, d in dates if begin <= at < end]
-            later = [d for at, d in dates if at >= end]
-            earlier = [d for at, d in dates if at < begin]
-            wanted = own[0] if own else later[0] if later else earlier[-1] if earlier else None
+            wanted = own[0] if own else date_in_sentence(text, begin, end, base)
             explanation = why
             if not matched:
                 explanation += "; add the needed skills to this workspace so a date can be checked"

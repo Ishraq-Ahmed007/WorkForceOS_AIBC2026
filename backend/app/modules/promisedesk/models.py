@@ -29,6 +29,8 @@ class ClientRequest(OrgScopedMixin, Base):
     message_id: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     fallback_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # the language model that read the message (None = the built-in rules)
+    ai_model: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
     # the project its confirmed commitments become tasks in (None until the first one is confirmed)
     project_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("projects.id", name="fk_promisedesk_requests_project"), nullable=True)
