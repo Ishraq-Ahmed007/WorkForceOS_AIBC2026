@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {
+    // The local AI can need up to a minute to read a message; the default is 30 seconds.
+    proxyTimeout: 150_000,
     // Every page waits for the login check (done in the browser by the app shell)
     // before it shows, so no page can be "instant" by design. Validate only pages
     // that opt in with `export const instant = true`.

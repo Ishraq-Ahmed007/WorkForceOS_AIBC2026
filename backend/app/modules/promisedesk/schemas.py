@@ -65,6 +65,7 @@ class RequestOut(StrictModel):
     message_id: Optional[str]
     received_at: datetime
     fallback_reason: Optional[str]
+    ai_model: Optional[str]
     project_id: Optional[int]
     created_at: datetime
     commitments: list[CommitmentOut]

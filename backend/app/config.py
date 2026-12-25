@@ -6,6 +6,7 @@ always use the same database file wherever they are run from.
 """
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -31,9 +32,12 @@ class Settings(BaseSettings):
     # The AgentAxis product database (relative paths resolve to backend/).
     database_url: str = "sqlite:///./agentaxis.db"
 
-    # "demo" = the built-in rules (no language model). A free, local Ollama
-    # provider is added in a later milestone. Nothing that costs money is used.
+    # "demo" = the built-in rules (no language model). "ollama" = a free language model on this
+    # computer, with the rules as backup. Nothing that costs money is used.
     llm_provider: str = "demo"
+    ollama_url: str = "http://127.0.0.1:11434"  # this computer only: client messages never leave it
+    ollama_model: str = "qwen3:4b-instruct"  # not qwen3:4b, which "thinks" first and is much slower
+    ollama_timeout_seconds: float = 60
 
     # How long a proposed card waits for a person's decision. The worker expires due cards.
     card_expiry_hours: int = 24
@@ -79,6 +83,13 @@ class Settings(BaseSettings):
         days = {d.strip().lower() for d in v.split(",") if d.strip()}
         if days - set(DAY_NAMES) or len(days) > 6:
             raise ValueError("WEEKEND_DAYS must be day names such as friday,saturday, leaving at least one working day")
+        return v
+
+    @field_validator("ollama_url")
+    @classmethod
+    def _this_computer_only(cls, v: str) -> str:
+        if urlsplit(v).hostname not in ("127.0.0.1", "localhost", "::1"):
+            raise ValueError("OLLAMA_URL must be on this computer (127.0.0.1 or localhost)")
         return v
 
     @field_validator("database_url")

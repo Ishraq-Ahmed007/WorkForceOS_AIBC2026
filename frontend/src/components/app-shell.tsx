@@ -267,6 +267,15 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
             Built-in AI rules
           </span>
         )}
+        {me?.ai?.mode === "llm" && (
+          <span
+            title={`Client messages are read by ${me.ai.model} on this computer. Code checks every answer and a person confirms every date.`}
+            className="hidden items-center gap-1.5 rounded-full border border-ai-line bg-ai-soft px-2.5 py-1 text-xs font-medium text-ai-ink sm:inline-flex"
+          >
+            <SparkIcon className="h-3.5 w-3.5" />
+            Local AI
+          </span>
+        )}
         <ThemeToggle />
       </div>
     </header>

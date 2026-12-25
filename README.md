@@ -32,7 +32,7 @@ The full plan, with the five features and the build order, is in
 | Look and feel | Light and dark theme (follows your computer, or pick one with the sun/moon button); **Ctrl+K** opens a search for pages, projects, people and actions; notifications with **Undo** where it makes sense; smooth page transitions that stop when your computer asks for reduced motion | Everywhere |
 
 **Coming next** (see the PDF): **ChangeRelay** (move one thing, see what else moves); **Handover AI** (a backup takes over with
-everything they need); "Ask why" answers with links to records; a local, free AI model through Ollama; an MCP server.
+everything they need); "Ask why" answers with links to records; the local AI in more features; an MCP server.
 
 ## How it is built
 
@@ -45,9 +45,10 @@ Browser ── Next.js web app (port 3000) ── /api/* is forwarded ──► 
 * **Web app:** Next.js 16, React 19, TypeScript, Tailwind CSS 4 (in `frontend/`).
 * **Server:** Python 3.12, FastAPI, SQLAlchemy 2, Alembic migrations, Pydantic (in `backend/`).
 * **Database:** one SQLite file, `backend/agentaxis.db`.
-* **AI:** today only built-in rules (deterministic, offline, not a language model). The matching scores, explanations,
+* **AI:** the Inbox can read messages with a free language model on your own computer (Ollama, see below); built-in rules
+  answer when it is off, slow or wrong. Everything else is built-in rules (deterministic, offline, not a language model). The matching scores, explanations,
   lessons and search are ordinary code. Action cards give the rules one safe write path: the Executor, after a person
-  confirms. A free local model (Ollama) is planned; nothing paid is ever used.
+  confirms. Nothing paid is ever used.
 * **Login:** email and password (scrypt hashes) and a secure, HTTP-only session cookie.
 
 ---
@@ -108,6 +109,21 @@ Then log in as `elena@nova-software.example` (owner) or `aisha@nova-software.exa
 For the agency and the "Thursday request", log in as `tania@padma-creative.example` (owner).
 Without `--sample-password` the sample accounts can't log in.
 
+### Local AI for the Inbox (optional)
+
+1. Install Ollama from <https://ollama.com>, then download the model (2.5 GB):
+   `ollama pull qwen3:4b-instruct` (not `qwen3:4b`, which "thinks" first and is much slower).
+2. See how it does on eight sample messages, and how long it takes on your computer:
+
+   ```powershell
+   cd backend
+   .venv\Scripts\python -m app.modules.promisedesk.check_ai
+   ```
+3. Turn it on: `$env:LLM_PROVIDER="ollama"` before starting the server, or `LLM_PROVIDER=ollama` in `backend\.env`.
+
+The top bar says **Local AI** when it is active. The model only points at the client's words: code checks that they are
+really in the message, works out the dates and checks the team's hours, and a person confirms every date.
+
 ### Settings (optional)
 
 The defaults work without a settings file. To change them, copy [.env.example](.env.example) to `backend\.env` and
@@ -135,7 +151,7 @@ Tip: press **Ctrl+K** (⌘K on a Mac) on any page to jump to a page, project or 
 
 ```powershell
 cd backend
-.venv\Scripts\python -m pytest -q        # 185 tests, about 2 minutes; temporary databases, no network
+.venv\Scripts\python -m pytest -q        # 203 tests, about 2 minutes; temporary databases, no network
 ```
 
 ```powershell

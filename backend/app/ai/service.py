@@ -1,9 +1,9 @@
 """Provider selection + safe generation.
 
 `resolve_provider(settings)` decides which provider is active and explains
-why. Today the only provider is the built-in rules ("demo": deterministic,
-offline, not a language model). A free local Ollama provider comes later;
-paid AI services are never used.
+why. There are two: the built-in rules ("demo": deterministic, offline, not a
+language model) and a free language model on this computer ("ollama"). Paid AI
+services are never used. If Ollama is chosen but not ready, the rules answer.
 
 `AIService.generate(request, schema)`:
   1. asks the active provider for JSON,
@@ -12,22 +12,26 @@ paid AI services are never used.
   4. then falls back to the built-in rules and records `fallback_reason`,
   5. raises AIUnavailable if nothing produces valid output.
 It never returns unvalidated data.
+
+`AIService.ask_model(request, schema, check)` is steps 1-3 only, for features whose
+rules don't go through a provider. `check` compares the answer with the facts.
 """
 import logging
 from dataclasses import asdict, dataclass
-from typing import Generic, Literal, Optional, TypeVar
+from typing import Any, Callable, Generic, Literal, Optional, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
-from app.ai.providers.base import AIRequest, LLMProvider, ProviderError
+from app.ai.providers.base import AIRequest, LLMProvider, ProviderError, ProviderTimeout
 from app.ai.providers.demo import DemoProvider
+from app.ai.providers.ollama import OllamaProvider, cached_problem
 from app.config import Settings, get_settings
 
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T", bound=BaseModel)
 
-KNOWN_PROVIDERS = ("demo",)
+KNOWN_PROVIDERS = ("demo", "ollama")
 
 
 class AIUnavailable(RuntimeError):
@@ -40,6 +44,7 @@ class AIStatus:
     active_provider: str  # what is actually used
     mode: Literal["demo", "llm"]
     reason: Optional[str]  # why the built-in rules are active (None when a language model is active)
+    model: Optional[str] = None  # the language model in use, if any
 
     def public_dict(self) -> dict:
         """Safe to send to the browser: never contains keys or URLs."""
@@ -48,6 +53,12 @@ class AIStatus:
 
 def resolve_provider(settings: Settings) -> tuple[LLMProvider, AIStatus]:
     configured = settings.llm_provider.strip().lower()
+    if configured == "ollama":
+        provider = OllamaProvider(settings.ollama_url, settings.ollama_model, settings.ollama_timeout_seconds)
+        problem = cached_problem(provider)
+        if problem is None:
+            return provider, AIStatus(configured, "ollama", "llm", None, settings.ollama_model)
+        return DemoProvider(), AIStatus(configured, "demo", "demo", problem)
     if configured == "demo":
         reason = "LLM_PROVIDER is set to 'demo'"
     else:
@@ -73,6 +84,26 @@ class AIService:
     def _try(self, provider: LLMProvider, request: AIRequest, schema: type[T]) -> T:
         raw = provider.generate_json(request, schema)
         return schema.model_validate(raw)
+
+    def ask_model(self, request: AIRequest, schema: type[T], check: Callable[[T], Any]) -> tuple[Any, int]:
+        """Ask the language model, retrying once. Returns (what `check` returned, attempts).
+
+        `check` raises ValueError when the answer doesn't fit the facts. Raises AIUnavailable with a
+        plain reason when no usable answer came; the caller then uses its own rules.
+        """
+        if self.primary.is_demo:
+            raise AIUnavailable(self.status.reason or "no language model is active")
+        problem = ""
+        for attempt in (1, 2):
+            try:
+                return check(self._try(self.primary, request, schema)), attempt
+            except ProviderTimeout as exc:
+                logger.warning("AI timeout for task %s: %s", request.task, exc)
+                raise AIUnavailable(f"the local AI gave {exc}") from exc
+            except (ProviderError, ValueError) as exc:  # pydantic's ValidationError is a ValueError
+                problem = str(exc).splitlines()[0]
+                logger.warning("AI answer %s refused for task %s: %s", attempt, request.task, problem)
+        raise AIUnavailable("the local AI's answer didn't pass the checks")
 
     def generate(self, request: AIRequest, schema: type[T]) -> AIResult[T]:
         attempts = 0

@@ -156,6 +156,12 @@ def consume(db: Session, org_id: int, metric: str, amount: int = 1) -> None:
         raise _refuse(f"This workspace has used all {limit} {LIMIT_LABELS.get(metric, metric).lower()}.")
 
 
+def ai_actions_left(db: Session, org_id: int) -> bool:
+    """Whether an AI action is still available this month. Reads only: `try_consume_ai` spends one."""
+    limit = limit_of(db, org_id, "ai_actions_per_month")
+    return limit is None or usage(db, org_id, "ai_actions_per_month") < limit
+
+
 def try_consume_ai(db: Session, org_id: int) -> AllowanceResult:
     """Spend one AI action, or return a plain reason to use the rules fallback.
 

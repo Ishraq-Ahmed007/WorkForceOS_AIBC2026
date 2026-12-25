@@ -1,20 +1,24 @@
 """PromiseDesk service: store client messages, extract and confirm commitments."""
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from time import perf_counter
 from typing import Literal
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from app.ai.service import AIUnavailable, get_ai_service
 from app.config import get_settings
 from app.core.scoping import get_scoped_or_404, scoped_select
 from app.db import as_utc, utcnow
 from app.deps import RequestContext
 from app.modules.allocation.service import run_allocation
+from app.modules.assistant import service as runs
 from app.modules.audit import service as audit
 from app.modules.employees.models import Skill
 from app.modules.memory.redaction import redact
-from app.modules.plans.service import check_can_add_project, try_consume_ai
-from app.modules.promisedesk import extraction, feasibility, imap
+from app.modules.plans.service import ai_actions_left, check_can_add_project, try_consume_ai
+from app.modules.promisedesk import ai_extraction, extraction, feasibility, imap
 from app.modules.promisedesk.models import Client, ClientRequest, Commitment
 from app.modules.promisedesk.schemas import (
     ClientOut,
@@ -88,7 +92,7 @@ def _request_out(db: Session, item: ClientRequest) -> RequestOut:
         id=item.id, client_id=item.client_id, client_name=client.name if client else "Client",
         source=item.source, author=item.author, subject=item.subject, body=item.body,
         message_id=item.message_id, received_at=item.received_at, fallback_reason=item.fallback_reason,
-        project_id=item.project_id, created_at=item.created_at, commitments=[_commitment_out(c) for c in commitments],
+        ai_model=item.ai_model, project_id=item.project_id, created_at=item.created_at, commitments=[_commitment_out(c) for c in commitments],
     )
 
 
@@ -96,27 +100,85 @@ def _skills(db: Session, ctx: RequestContext) -> list[str]:
     return list(db.scalars(select(Skill.name).where(Skill.org_id == ctx.org_id).order_by(Skill.name)).all())
 
 
+@dataclass
+class _Reading:
+    """What was found in a message, and who found it."""
+
+    found: list[extraction.Extracted] = field(default_factory=list)
+    model: str | None = None  # None = the built-in rules
+    tried: str | None = None  # the model that was asked, even if its answer wasn't used
+    fallback: str = ""  # why the rules answered although a model is set up
+    milliseconds: int = 0
+
+
+def _read_message(db: Session, ctx: RequestContext, text: str, skills: list[str], today: date) -> _Reading:
+    """Find the commitments with the local model if one is ready, else with the rules.
+
+    Call this BEFORE writing anything: a model can take many seconds, and an open write
+    would lock the SQLite database for everyone else.
+    """
+    ai = get_ai_service()
+    reading = _Reading()
+    if ai.status.configured_provider == "ollama":
+        if ai.primary.is_demo:
+            reading.fallback = f"The built-in rules read this message because {ai.status.reason}."
+        elif len(text) > ai_extraction.MAX_MESSAGE:
+            reading.fallback = "The built-in rules read this message because it is too long for the local AI."
+        elif ai_actions_left(db, ctx.org_id):
+            reading.tried = ai.status.model
+            started = perf_counter()
+            try:
+                reading.found, _ = ai.ask_model(
+                    ai_extraction.request_for(text, skills), ai_extraction.answer_schema(skills),
+                    lambda answer: ai_extraction.to_commitments(answer, text, skills, today))
+                reading.model = ai.status.model
+            except AIUnavailable as exc:
+                reading.fallback = f"The built-in rules read this message because {exc}."
+            reading.milliseconds = round((perf_counter() - started) * 1000)
+    if reading.model is None:
+        reading.found = extraction.extract(text, skills, today=today)
+    return reading
+
+
+def _log_run(db: Session, ctx: RequestContext, request: ClientRequest, reading: _Reading) -> None:
+    """Keep a trace of every model call. The message itself stays out: it has its own permission."""
+    run = runs.start_run(db, ctx, "screen", "promisedesk-extract", model=reading.tried)
+    runs.record_step(db, ctx, run, "extract_promises", "compute",
+                     {"request_id": request.id, "characters": len(request.body)},
+                     {"used": reading.model is not None, "promises": len(reading.found)}, reading.milliseconds)
+    runs.finish_run(db, ctx, run, [], status="completed" if reading.model else "failed",
+                    fallback_reason=reading.fallback or None)
+
+
 def create_request(db: Session, ctx: RequestContext, *, client_id: int, body: str,
                    subject: str = "", author: str = "", received_at: datetime | None = None,
                    source: Literal["manual", "imap"] = "manual", message_id: str | None = None) -> RequestOut:
     client = get_scoped_or_404(db, Client, client_id, ctx)
     when = as_utc(received_at) or utcnow()
-    fallback = ""
+    text = body.strip()[:20000]
+    today = when.date()
+    skills = _skills(db, ctx)
+    # synced mail can bring dozens of messages at once, so it always uses the fast rules
+    reading = (_read_message(db, ctx, text, skills, today) if source == "manual"
+               else _Reading(extraction.extract(text, skills, today=today)))
+    fallback = reading.fallback
     allowance = try_consume_ai(db, ctx.org_id)
     if not allowance.allowed:
         fallback = allowance.message
+        if reading.model is not None:  # the last action was spent while the model was reading
+            reading.found, reading.model = extraction.extract(text, skills, today=today), None
 
     request = ClientRequest(org_id=ctx.org_id, client_id=client.id, source=source, author=author.strip()[:160],
-                            subject=subject.strip()[:200], body=body.strip()[:20000],
+                            subject=subject.strip()[:200], body=text, ai_model=reading.model,
                             message_id=(message_id or "").strip()[:200] or None,
                             received_at=when, fallback_reason=fallback or None)
     db.add(request)
     db.flush()
 
-    today = when.date()
-    skills = _skills(db, ctx)
+    if reading.tried is not None:
+        _log_run(db, ctx, request, reading)
     reserved: dict[int, float] = {}  # one person can't promise the same hours twice in one message
-    for found in extraction.extract(request.body, skills, today=today):
+    for found in reading.found:
         check = feasibility.check(db, ctx, list(found.needed_skills), found.estimated_hours,
                                   found.requested_date, today=today, reserved=reserved)
         if check.owner_employee_id is not None:
@@ -140,7 +202,8 @@ def create_request(db: Session, ctx: RequestContext, *, client_id: int, body: st
     audit.record(db, org_id=ctx.org_id, action="promise.request_received", entity_type="promisedesk_request",
                  entity_id=request.id, actor_type="user" if source == "manual" else "system",
                  actor_id=ctx.user_id if source == "manual" else None,
-                 details={"client": _clean(client.name), "subject": _clean(request.subject), "source": source})
+                 details={"client": _clean(client.name), "subject": _clean(request.subject), "source": source,
+                          "read_by": reading.model or "built-in rules"})
     return _request_out(db, request)
 
 
