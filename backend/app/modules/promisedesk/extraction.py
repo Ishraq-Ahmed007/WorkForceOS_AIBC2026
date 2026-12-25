@@ -41,6 +41,15 @@ SMALL_TALK = re.compile(r"^[^A-Za-z\u0980-\u09ff]*(?:hi|hello|hey|dear|thanks|th
                         r"ধন্যবাদ|আসসালামু|সালাম|হ্যালো|আশা করি)(?![A-Za-z\u0980-\u09ff])", re.IGNORECASE)
 
 
+NON_REQUEST = re.compile(
+    r"^(?:(?:talk|speak|see you)\s+soon|take care|"
+    r"(?:everything|it|this|that)\s+(?:looks|sounds|seems|is|was)\s+"
+    r"(?:great|good|perfect|fine|okay|ok)|"
+    r"[^.!?]+\s+went\s+(?:great|well|perfectly))[\s.!?]*$",
+    re.IGNORECASE
+)
+
+
 @dataclass(frozen=True)
 class Extracted:
     title: str
@@ -169,7 +178,15 @@ def date_in_sentence(text: str, begin: int, end: int, today: date) -> date | Non
             dates = [(offset + s, d) for s, _, d in find_dates(sentence, today)]
             later = [d for at, d in dates if at >= end]
             earlier = [d for at, d in dates if at < begin]
-            return later[0] if later else earlier[-1] if earlier else None
+            if later:
+                return later[0]
+            if earlier:
+                first_at, first_day = next(
+                    (at, day) for at, day in dates if at < begin
+                )
+                if not DATE_FILLER.sub("", text[offset:first_at]):
+                    return first_day
+            return None
     return None
 
 
@@ -183,7 +200,9 @@ def extract(text: str, skills: list[str], today: date | None = None) -> list[Ext
         for begin, end, phrase in _clauses(offset, sentence):
             matched, hours, why = needs(phrase, known)
             hinted = any(pattern.search(phrase) for pattern, *_ in SKILL_HINTS)
-            if _is_only_a_date(phrase, base) or (not hinted and (len(phrase) < 8 or SMALL_TALK.match(phrase))):
+            if (NON_REQUEST.fullmatch(phrase)
+                    or _is_only_a_date(phrase, base)
+                    or (not hinted and (len(phrase) < 8 or SMALL_TALK.match(phrase)))):
                 continue
             own = [d for at, d in dates if begin <= at < end]
             wanted = own[0] if own else date_in_sentence(text, begin, end, base)

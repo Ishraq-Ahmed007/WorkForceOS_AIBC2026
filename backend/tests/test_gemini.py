@@ -127,3 +127,44 @@ def test_gemini_recovers_from_connection_error():
     assert len(found) == 2
     assert len(fake.requests) == 2
     assert attempts == 1
+
+
+def test_separate_deliverable_does_not_inherit_earlier_deadline():
+    from app.modules.promisedesk import extraction
+
+    text = (
+        "The Eid campaign went great. Next we'd like five Facebook "
+        "posts by Sunday, and someone to look after our page."
+    )
+    expected = [date(2026, 12, 27), None]
+
+    for page_date in (None, "Sunday"):
+        fake = FakeGoogle([
+            {
+                "title": "Facebook posts",
+                "quote": "five Facebook posts by Sunday",
+                "date_words": "Sunday",
+                "skill": None,
+            },
+            {
+                "title": "Page management",
+                "quote": "someone to look after our page",
+                "date_words": page_date,
+                "skill": None,
+            },
+        ])
+        found, _ = fake.ask(text)
+        assert [item.requested_date for item in found] == expected
+
+    found = extraction.extract(text, SKILLS, date(2026, 12, 25))
+    assert [item.requested_date for item in found] == expected
+
+
+def test_acknowledgements_do_not_create_commitments():
+    from app.modules.promisedesk import extraction
+
+    text = "Thanks, everything looks perfect. Talk soon!"
+    assert extraction.extract(text, SKILLS, date(2026, 12, 25)) == []
+
+    found, _ = FakeGoogle([]).ask(text)
+    assert found == []
