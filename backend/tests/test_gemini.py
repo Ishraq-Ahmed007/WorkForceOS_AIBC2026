@@ -72,7 +72,7 @@ def test_the_request_follows_googles_format_and_the_key_is_only_a_header():
     ((403, "denied"), "refused the key", 1),
     ((404, "no such model"), "doesn't know the model", 1),
     ((429, "quota"), "free plan's limit", 1),
-    (httpx.ConnectError("offline"), "check the internet connection", 1),
+    (httpx.ConnectError("offline"), "check the internet connection", 2),
     (httpx.ReadTimeout("slow"), "gave no answer within 20 seconds", 1),
     ((503, "overloaded"), "answered with error 503", 2),  # worth one more try
     ({"promptFeedback": {"blockReason": "SAFETY"}}, "gave no usable answer", 2),
@@ -112,3 +112,18 @@ def test_when_the_internet_is_down_the_rules_answer(client, monkeypatch):
     result = client.post("/api/promisedesk/requests", headers=MANAGER, json={"client_id": made["id"], "body": MESSAGE}).json()
     assert result["ai_model"] is None and len(result["commitments"]) == 2
     assert "Gemini can't be reached; check the internet connection" in result["fallback_reason"]
+
+
+def test_gemini_recovers_from_connection_error():
+    class RecoveringGoogle(FakeGoogle):
+        def __call__(self, request):
+            if not self.requests:
+                self.requests.append(request)
+                raise httpx.ConnectError("connection reset")
+            return super().__call__(request)
+
+    fake = RecoveringGoogle(GOOD)
+    found, attempts = fake.ask()
+    assert len(found) == 2
+    assert len(fake.requests) == 2
+    assert attempts == 1

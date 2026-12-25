@@ -6,6 +6,7 @@ its products. So it is off unless the owner chooses it, callers hide contact det
 header only: never in a URL, a log line or an error message.
 """
 import json
+import time
 from typing import Any
 
 import httpx
@@ -29,8 +30,19 @@ class GeminiProvider(LLMProvider):
     def _send(self, method: str, path: str, body: dict | None = None) -> httpx.Response:
         try:
             with httpx.Client(timeout=httpx.Timeout(self.timeout, connect=5), transport=self._transport) as client:
-                res = client.request(method, f"{BASE_URL}/{path}", json=body,
-                                     headers={"x-goog-api-key": self._key.get_secret_value()})
+                for attempt in range(2):
+                    try:
+                        res = client.request(
+                            method,
+                            f"{BASE_URL}/{path}",
+                            json=body,
+                            headers={"x-goog-api-key": self._key.get_secret_value()},
+                        )
+                        break
+                    except httpx.ConnectError:
+                        if attempt == 1:
+                            raise
+                        time.sleep(0.25)
         except httpx.ConnectTimeout as exc:
             raise ProviderUnavailable("can't be reached; check the internet connection") from exc
         except httpx.TimeoutException as exc:
