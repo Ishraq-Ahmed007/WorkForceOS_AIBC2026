@@ -22,9 +22,10 @@ The full plan, with the five features and the build order, is in
 | Invite keys and roles | Invite people with a one-time key (`AXS-…`) that gives them roles; Admin, Manager and Member roles; custom roles on paid plans | **Settings → Members / Roles** |
 | Plans | Free, Pro and Business limits; upgrade with a licence code (`LIC-…`, no online payment) | **Settings → Plan** |
 | Projects and tasks | Create a project, add its tasks with the skills and hours they need | **Projects** |
-| Work matching | For each task, see the 3 best-fitting people with a score and a plain explanation, then assign one (or anyone else) | Project page |
+| Work matching | For each task, see the 3 best-fitting people with a score, a plain explanation and the similar work they've done, plus lessons from similar jobs; then assign one (or anyone else) | Project page |
+| Work profiles | Edit a person's job title, hours, availability and skills, which is what matching uses | **People** → a person → **Edit profile** (needs the manage-members permission) |
 | Doing the work | Start, submit for review with a note, accept or send back with a comment | Project page, **Tasks** |
-| Organizational memory | Accepted work becomes a searchable lesson (no names, ratings or secrets) | **Memory** |
+| Organizational memory | Accepted work becomes a searchable lesson in English or Bangla (no names, ratings or secrets). **Decisions** answers "why this date?" from saved records: what the client asked, what the check said, who agreed and what happened next | **Memory**, and **Why this date?** on a task |
 | Audit log | Every important action in plain language, with filters | **Audit log** (needs the audit permission) |
 | Agent core (API only) | A specialist can read, compute and propose an action card; a person confirms it and the Executor applies it once after rechecking current state. Runs are redacted and capped at 8 tool steps. | `/api/agent/cards`, `/api/agent/runs` |
 | PromiseDesk (Inbox) | Paste a client message in English or Bangla, extract commitments with the exact source words, check skills and free hours, see the earliest realistic date, then confirm the date the client accepted, which creates the task with suggested people. The Gmail/IMAP connector is off until the owner configures an app password. | **Inbox** (needs the promises permission) |
@@ -32,7 +33,7 @@ The full plan, with the five features and the build order, is in
 | Look and feel | Light and dark theme (follows your computer, or pick one with the sun/moon button); **Ctrl+K** opens a search for pages, projects, people and actions; notifications with **Undo** where it makes sense; smooth page transitions that stop when your computer asks for reduced motion | Everywhere |
 
 **Coming next** (see the PDF): **ChangeRelay** (move one thing, see what else moves); **Handover AI** (a backup takes over with
-everything they need); "Ask why" answers with links to records; the local AI in more features; an MCP server.
+everything they need); the local AI in more features; an MCP server.
 
 ## How it is built
 
@@ -176,7 +177,7 @@ Tip: press **Ctrl+K** (⌘K on a Mac) on any page to jump to a page, project or 
 
 ```powershell
 cd backend
-.venv\Scripts\python -m pytest -q        # 220 tests, about 2 minutes; temporary databases, no network
+.venv\Scripts\python -m pytest -q        # 235 tests, about 2 minutes; temporary databases, no network
 ```
 
 ```powershell

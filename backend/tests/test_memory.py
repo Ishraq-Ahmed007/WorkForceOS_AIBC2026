@@ -33,6 +33,10 @@ CHANGELOG = "Update API changelog"  # seeded as done, never reviewed
 
 
 # ------------------------------------------------------------------ helpers
+# the sample agency has lessons of its own, so these tests count only Nova's
+NOVA_ONLY = MemoryItem.org_id == select(Organization.id).where(Organization.slug == "nova-software").scalar_subquery()
+
+
 def count(session_factory, model, *where):
     with session_factory() as db:
         return db.scalar(select(func.count()).select_from(model).where(*where))
@@ -110,7 +114,7 @@ def test_accepting_work_creates_one_lesson_with_its_source(client, session_facto
     res = accept(client, task_id, lesson="Agree acceptance criteria with the partner before design starts.")
     assert res.status_code == 200
     with session_factory() as db:
-        item = db.scalar(select(MemoryItem))
+        item = db.scalar(select(MemoryItem).where(NOVA_ONLY))
         project = db.get(Project, approved.id)
         audit_row = db.scalar(select(AuditLog).where(AuditLog.action == "memory.lesson_created"))
     assert (item.kind, item.source_type, item.source_id, item.project_id, item.org_id, item.archived) == (
@@ -131,11 +135,11 @@ def test_unaccepted_work_never_creates_lessons(client, session_factory, approved
     sent_back_with_lesson = client.post(f"/api/tasks/{backend}/review", headers=MANAGER,
                                         json={"rating": 2, "outcome": "rework", "comment": "x" * 5, "lesson": "nope"})
     assert sent_back_with_lesson.status_code == 422  # a lesson is refused unless the work is accepted
-    assert count(session_factory, MemoryItem) == 0
+    assert count(session_factory, MemoryItem, NOVA_ONLY) == 0
     for title in (REQUIREMENTS, BACKEND):  # in review / in progress
         res = client.post(f"/api/tasks/{approved.tasks[title]}/lesson", headers=MANAGER)
         assert res.status_code == 409 and "accepted" in res.json()["detail"]
-    assert count(session_factory, MemoryItem) == 0
+    assert count(session_factory, MemoryItem, NOVA_ONLY) == 0
 
 
 def test_lesson_text_only_allowed_when_accepting(client, approved):
@@ -151,7 +155,7 @@ def test_backfill_for_earlier_accepted_work_is_never_duplicated(client, session_
     first = client.post(f"/api/tasks/{task_id}/lesson", headers=MANAGER)
     assert first.status_code == 200
     again = client.post(f"/api/tasks/{task_id}/lesson", headers=MANAGER)
-    assert again.json()["id"] == first.json()["id"] and count(session_factory, MemoryItem) == 1
+    assert again.json()["id"] == first.json()["id"] and count(session_factory, MemoryItem, NOVA_ONLY) == 1
     assert client.post(f"/api/tasks/{task_id}/lesson", headers=EMPLOYEE).status_code == 403
     assert client.post(f"/api/tasks/{task_id}/lesson").status_code == 401
     assert client.post(f"/api/tasks/{task_id}/lesson", headers=ORBIT).status_code == 404
@@ -201,7 +205,7 @@ def test_concurrent_requests_create_exactly_one_lesson(client, session_factory, 
     for t in threads:
         t.join(timeout=30)
     assert errors == [] and len(results) == 2 and results[0] == results[1]
-    assert count(session_factory, MemoryItem) == 1
+    assert count(session_factory, MemoryItem, NOVA_ONLY) == 1
     assert count(session_factory, AuditLog, AuditLog.action == "memory.lesson_created") == 1  # the loser rolled back
 
 
@@ -218,8 +222,8 @@ def test_failure_while_saving_the_lesson_rolls_back_the_acceptance(client, sessi
     monkeypatch.undo()
     with session_factory() as db:
         assert db.get(Task, task_id).status == "review"
-    assert count(session_factory, MemoryItem) == 0
-    assert accept(client, task_id).status_code == 200 and count(session_factory, MemoryItem) == 1
+    assert count(session_factory, MemoryItem, NOVA_ONLY) == 0
+    assert accept(client, task_id).status_code == 200 and count(session_factory, MemoryItem, NOVA_ONLY) == 1
 
 
 # ------------------------------------------------------- search relevance

@@ -72,6 +72,7 @@ BODIES = {
     "/api/plan/redeem": {"code": "LIC-2222-2222-2222-2222"},
 }
 PATCH_BODIES = {
+    "/api/employees/{employee_id}": {"title": "Changed by sweep", "weekly_capacity_hours": 10, "availability": 0.5, "skills": []},
     "/api/workspace": {"name": "Renamed by sweep"},
     "/api/roles/{role_id}": {"name": "Renamed by sweep"},
 }
@@ -79,7 +80,8 @@ DELETE_ROUTES = {"/api/roles/{role_id}"}
 # Data-changing routes an employee may call (only for their OWN tasks).
 EMPLOYEE_ALLOWED = {"/api/tasks/{task_id}/start", "/api/tasks/{task_id}/submit"}
 MANAGER_ONLY_GETS = {"/api/audit", "/api/invites", "/api/agent/cards", "/api/agent/runs",
-                     "/api/promisedesk/clients", "/api/promisedesk/requests", "/api/promisedesk/commitments"}
+                     "/api/promisedesk/clients", "/api/promisedesk/requests", "/api/promisedesk/commitments",
+                     "/api/memory/decisions"}
 
 
 def routes() -> list[tuple[str, str]]:
@@ -153,7 +155,7 @@ def snapshot(session_factory) -> dict:
 # ------------------------------------------------------------ coverage guard
 def test_every_route_is_covered_by_this_sweep():
     all_routes = routes()
-    assert len(all_routes) == 61, "A route was added or removed: update the security sweep tables."
+    assert len(all_routes) == 63, "A route was added or removed: update the security sweep tables."
     for method, path in all_routes:
         if method == "POST":
             assert path in BODIES, f"Add a body for {path} to BODIES"
@@ -175,7 +177,7 @@ def test_another_organization_gets_404_on_every_route_with_an_id(client, session
         res = call(client, method, path, world.ids, ORBIT)
         assert res.status_code == 404, f"{method} {path} -> {res.status_code}: {res.text[:200]}"
         checked.append(path)
-    assert len(checked) == 23  # 3 reads + 18 actions + 2 commitment decisions that take an id
+    assert len(checked) == 24  # 3 reads + 19 actions + 2 commitment decisions that take an id
     assert snapshot(session_factory) == before  # nothing was read into or changed by the other org
 
 

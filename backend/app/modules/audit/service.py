@@ -125,6 +125,8 @@ class AuditNames:
             return f"{e.entity_type.replace('_', ' ')} #{e.entity_id}", None
         if e.entity_type == "organization":
             return "the workspace", None
+        if e.entity_type == "employee" and e.entity_id in self.employees:
+            return self.employees[e.entity_id], f"/employees/{e.entity_id}"
         if e.entity_type == "member" and e.entity_id in self.users:
             return self.users[e.entity_id], "/settings/members"
         if e.entity_type == "role" and e.entity_id in self.roles:
@@ -181,6 +183,7 @@ def describe(e: AuditLog, names: AuditNames) -> str:
         "workspace.renamed": f"{who} renamed the workspace from \"{d.get('before', '')}\" to \"{d.get('after', '')}\"",
         "member.joined": f"{who} joined the workspace with invite key …{d.get('hint', '')}"
                          + (f" as {', '.join(d['roles'])}" if d.get("roles") else ""),
+        "member.profile_updated": f"{who} updated the work profile of {d.get('name', 'a member')}",
         "member.left": f"{who} left the workspace",
         "member.removed": f"{who} removed {d.get('name', 'a member')} from the workspace",
         "member.roles_changed": f"{who} changed the roles of {names.users.get(e.entity_id, 'a member')} to "

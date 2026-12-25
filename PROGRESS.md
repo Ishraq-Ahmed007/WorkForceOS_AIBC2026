@@ -1,6 +1,6 @@
 # WorkforceOS → AgentAxis AI: Progress Log
 
-_Last updated: 2026-12-25 (R4: a local model or Google Gemini can read the Inbox)_
+_Last updated: 2026-12-26 (matching and memory polished; one-command demo start)_
 
 ## Current status
 **The project is AgentAxis AI, a real product (not a demo) for agencies and small teams.** It follows the owner's
@@ -115,6 +115,20 @@ Running PromiseDesk on the sample data showed that the "Thursday request" didn't
   message is sent; the Inbox says that it goes to Google.
 - No internet, a refused key, the free limit or no answer in 20 seconds: the built-in rules answer and the screen says why.
 - Checks: 217 backend tests against a fake Google server; lint and build pass. **Not done: a run with a real key.**
+
+### Matching and memory polish (2026-12-26, parts of R5 and R9)
+- **Matching:** each suggested person shows similar accepted work (never how it was rated; it doesn't change the score),
+  and open tasks show what reviewers wrote after similar jobs. The "below the top candidate" number now matches the
+  scores on screen.
+- **Work profiles:** `PATCH /api/employees/{id}` and an Edit profile form (`members.manage`). New workspaces can now add
+  skills, so they get suggestions and date checks; before, only the sample teams could.
+- **Decisions:** `GET /api/memory/decisions` (`promises.manage`) answers "why this date?" from saved records only, on the
+  Memory page and beside each task. Ratings, comments and reasons for choosing a person are never included.
+- Memory search understands Bangla words. The sample agency starts with finished work and three lessons (after a reset).
+- `start_demo.py` starts the server and web app with one command (tested on Linux, not yet on Windows).
+- No migration. Checks: 235 backend tests, lint, TypeScript and build pass; 14 of 14 browser checks on a throwaway database.
+- Known: the app counts days in UTC, so between midnight and 6 am in Bangladesh "today" is still yesterday.
+- Still open from R5 and R9: accepting or declining an assignment, AI drafts, bookings, suggestions labelled in memory.
 
 ### R1 clean-up (2026-12-13)
 **Removed, because the proposal has no place for them** (all still in git history, e.g. commit `143d5a2`):

@@ -39,6 +39,8 @@ class ExistingTaskDef(BaseModel):
     estimated_hours: float
     required_skills: list[str] = []
     priority: Literal["low", "medium", "high"] = "medium"
+    days_ago: int = Field(default=0, ge=0)  # when finished work was accepted
+    lesson: str = ""  # what the reviewer wrote then; saved to memory (finished work only)
 
 
 class ExistingProjectDef(BaseModel):

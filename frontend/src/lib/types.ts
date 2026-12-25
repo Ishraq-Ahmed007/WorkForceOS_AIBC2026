@@ -345,6 +345,8 @@ export interface Proposal {
   breakdown: ScoreBreakdown;
   explanation: string;
   status: "proposed" | "approved" | "rejected" | "overridden";
+  /** Accepted work they did with a skill this task needs (never how it was rated). */
+  similar_work: { task_id: number; title: string; project_id: number; project_title: string; skills: string[] }[];
 }
 
 export interface TaskProposals {
@@ -359,6 +361,8 @@ export interface TaskProposals {
   excluded: Record<string, number>;
   needs_manual_assignment: boolean;
   proposals: Proposal[];
+  /** What reviewers wrote after similar work (empty once the task is done). */
+  lessons: { id: number; task_title: string; takeaway: string }[];
 }
 
 export interface ProjectProposals {
@@ -427,4 +431,31 @@ export interface ClientRequest {
   project_id: number | null;
   created_at: string;
   commitments: Commitment[];
+}
+
+// ---- Decisions ("why this date?"), built from saved records
+export interface DecisionEvent {
+  kind: "asked" | "checked" | "agreed" | "declined" | "assigned" | "started" | "submitted" | "sent_back" | "accepted" | "lesson";
+  at: string;
+  text: string;
+  quote: string | null;
+  link: string | null;
+}
+
+export interface Decision {
+  commitment_id: number;
+  status: "confirmed" | "declined";
+  question: string;
+  answer: string[];
+  client_name: string;
+  task_id: number | null;
+  project_id: number | null;
+  decided_at: string;
+  events: DecisionEvent[];
+}
+
+export interface DecisionList {
+  results: Decision[];
+  total: number;
+  message: string | null;
 }

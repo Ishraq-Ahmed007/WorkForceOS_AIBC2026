@@ -10,18 +10,45 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { ArchiveIcon, ChevronDownIcon, MemoryIcon, SearchIcon, UndoIcon } from "@/components/icons";
 import { useSession } from "@/components/session-provider";
 import { useToast } from "@/components/toaster";
-import { Badge, Button, Card, EmptyState, ErrorState, LoadingState, Page, PageHeader, controlClass, cx } from "@/components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, LoadingState, Page, PageHeader, Segmented, controlClass, cx } from "@/components/ui";
 import { ApiError, apiPost } from "@/lib/api";
 import { apiDate, timeAgo } from "@/lib/dates";
 import type { EmployeeSummary, MemorySearchResult, ProjectSummary } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
 
+import { Decisions } from "./decisions";
+
 // useSearchParams() needs a Suspense boundary in this Next.js version.
 export default function MemoryPage() {
   return (
     <Suspense fallback={<Page><LoadingState /></Page>}>
-      <MemoryContent />
+      <MemoryTabs />
     </Suspense>
+  );
+}
+
+/** Lessons for everyone; Decisions ("why this date?") for people who may read client promises. */
+function MemoryTabs() {
+  const { can } = useSession();
+  const params = useSearchParams();
+  const [view, setView] = useState<"lessons" | "decisions">(params.get("view") === "decisions" ? "decisions" : "lessons");
+  const canDecisions = can("promises.manage");
+  const showDecisions = canDecisions && view === "decisions";
+  return (
+    <Page>
+      <PageHeader
+        title="Organizational memory"
+        subtitle={showDecisions
+          ? "Why each date was promised, who agreed it and what happened next."
+          : "Lessons saved from accepted work. Everyone in the workspace can search them before starting similar work."}
+      >
+        {canDecisions && (
+          <Segmented label="Show" value={view} onChange={setView}
+                     options={[{ value: "lessons", label: "Lessons" }, { value: "decisions", label: "Decisions" }]} />
+        )}
+      </PageHeader>
+      {showDecisions ? <Decisions /> : <MemoryContent />}
+    </Page>
   );
 }
 
@@ -94,12 +121,7 @@ function MemoryContent() {
   }
 
   return (
-    <Page>
-      <PageHeader
-        title="Organizational memory"
-        subtitle="Lessons saved from accepted work. Everyone in the workspace can search them before starting similar work."
-      />
-
+    <>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -197,7 +219,22 @@ function MemoryContent() {
           </div>
         </>
       )}
-    </Page>
+    </>
+  );
+}
+
+/** The saved lesson text, without its Markdown marks. */
+function LessonText({ content }: { content: string }) {
+  const lines = content.split("\n").filter((l) => l.trim() && !l.startsWith("# ") && !l.startsWith(">"));
+  return (
+    <div className="space-y-1.5 border-t border-line px-3.5 py-3 text-sm leading-relaxed text-fg">
+      {lines.map((line, i) => {
+        if (line.startsWith("## ")) return <p key={i} className="pt-1.5 font-semibold">{line.slice(3)}</p>;
+        const fact = line.match(/^- \*\*(.+?)\*\*\s*(.*)$/);
+        return fact ? <p key={i}><span className="text-fg-3">{fact[1]}</span> {fact[2]}</p> : <p key={i}>{line}</p>;
+      })}
+      {content.includes("\n> ") && <p className="pt-1.5 text-xs text-fg-3">Put together automatically from accepted work, not written by AI.</p>}
+    </div>
   );
 }
 
@@ -268,7 +305,7 @@ function LessonCard({ lesson: l, index, highlighted, canArchive, busy, onArchive
           Full lesson
           <ChevronDownIcon className="h-4 w-4 transition-transform group-open:rotate-180" />
         </summary>
-        <pre className="whitespace-pre-wrap border-t border-line px-3.5 py-3 font-sans text-sm leading-relaxed text-fg">{l.content}</pre>
+        <LessonText content={l.content} />
       </details>
 
       {canArchive && (
