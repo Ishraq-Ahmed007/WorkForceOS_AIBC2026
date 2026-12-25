@@ -1,15 +1,16 @@
-"""Try the local AI on sample client messages and compare it with the built-in rules.
+"""Try the AI on sample client messages and compare it with the built-in rules.
 
     python -m app.modules.promisedesk.check_ai
 
-Uses OLLAMA_URL and OLLAMA_MODEL whatever LLM_PROVIDER says. It reads no database and saves
-nothing. All messages are made up. Running it also loads the model, so the first real message
+Uses Gemini when LLM_PROVIDER=gemini, otherwise Ollama. It reads no database and saves nothing.
+All messages are made up. With Ollama it also loads the model, so the first real message
 afterwards is faster.
 """
 import sys
 from datetime import date
 from time import perf_counter
 
+from app.ai.providers.gemini import GeminiProvider
 from app.ai.providers.ollama import OllamaProvider
 from app.ai.service import AIService, AIStatus, AIUnavailable
 from app.config import get_settings
@@ -38,13 +39,16 @@ def main() -> int:
     for stream in (sys.stdout, sys.stderr):  # Windows consoles may not default to UTF-8
         stream.reconfigure(encoding="utf-8", errors="replace")
     s = get_settings()
-    provider = OllamaProvider(s.ollama_url, s.ollama_model, max(s.ollama_timeout_seconds, 180))
+    if s.llm_provider.strip().lower() == "gemini":
+        provider, limit = GeminiProvider(s.gemini_api_key, s.gemini_model, 60), s.gemini_timeout_seconds
+    else:
+        provider, limit = OllamaProvider(s.ollama_url, s.ollama_model, 180), s.ollama_timeout_seconds
     problem = provider.problem()
     if problem:
         print(f"Not ready: {problem}.")
         return 1
-    print(f"Model: {s.ollama_model}\n")
-    ai = AIService(provider, AIStatus("ollama", "ollama", "llm", None, s.ollama_model))
+    print(f"Model: {provider.model}\n")
+    ai = AIService(provider, AIStatus(provider.name, provider.name, "llm", None, provider.model))
     schema = ai_extraction.answer_schema(SKILLS)
     good_ai = good_rules = 0
     slowest = 0.0
@@ -64,8 +68,8 @@ def main() -> int:
         print(f"{text}\n  AI {'OK  ' if ai_ok else 'MISS'} {seconds:.0f}s {note}   rules {'OK' if rules_ok else 'MISS'}")
         for c in found or []:
             print(f"    - {c.title} | {c.requested_date or 'no date'} | {', '.join(c.needed_skills) or 'no skill'} | \"{c.source_phrase}\"")
-    print(f"\nLocal AI: {good_ai} of {len(CASES)} right. Built-in rules: {good_rules} of {len(CASES)} right.")
-    print(f"Slowest message: {slowest:.0f}s. The app waits at most {s.ollama_timeout_seconds:g}s, then uses the rules.")
+    print(f"\nAI: {good_ai} of {len(CASES)} right. Built-in rules: {good_rules} of {len(CASES)} right.")
+    print(f"Slowest message: {slowest:.0f}s. The app waits at most {limit:g}s, then uses the rules.")
     return 0
 
 

@@ -45,7 +45,7 @@ Browser ── Next.js web app (port 3000) ── /api/* is forwarded ──► 
 * **Web app:** Next.js 16, React 19, TypeScript, Tailwind CSS 4 (in `frontend/`).
 * **Server:** Python 3.12, FastAPI, SQLAlchemy 2, Alembic migrations, Pydantic (in `backend/`).
 * **Database:** one SQLite file, `backend/agentaxis.db`.
-* **AI:** the Inbox can read messages with a free language model on your own computer (Ollama, see below); built-in rules
+* **AI:** the Inbox can read messages with a free language model on your own computer (Ollama) or Google Gemini (online), see below; built-in rules
   answer when it is off, slow or wrong. Everything else is built-in rules (deterministic, offline, not a language model). The matching scores, explanations,
   lessons and search are ordinary code. Action cards give the rules one safe write path: the Executor, after a person
   confirms. Nothing paid is ever used.
@@ -124,6 +124,19 @@ Without `--sample-password` the sample accounts can't log in.
 The top bar says **Local AI** when it is active. The model only points at the client's words: code checks that they are
 really in the message, works out the dates and checks the team's hours, and a person confirms every date.
 
+### Google Gemini instead (optional, online)
+
+Google's free plan is faster and needs no download, but it needs the internet and **sends client messages to Google**,
+which may use them to improve its products. Emails, phone numbers and passwords are hidden first; names are not. Use
+made-up messages only.
+
+1. Create a key at <https://aistudio.google.com/apikey>.
+2. In `backend`, copy `..\.env.example` to `.env`, then set `LLM_PROVIDER=gemini` and `GEMINI_API_KEY=<your key>`.
+   `.env` is git-ignored. Never put the key anywhere else.
+3. Run `.venv\Scripts\python -m app.modules.promisedesk.check_ai`, then restart the server. The top bar says **Gemini AI**.
+
+If the internet or the free limit runs out, the built-in rules answer and the screen says why.
+
 ### Settings (optional)
 
 The defaults work without a settings file. To change them, copy [.env.example](.env.example) to `backend\.env` and
@@ -151,7 +164,7 @@ Tip: press **Ctrl+K** (⌘K on a Mac) on any page to jump to a page, project or 
 
 ```powershell
 cd backend
-.venv\Scripts\python -m pytest -q        # 203 tests, about 2 minutes; temporary databases, no network
+.venv\Scripts\python -m pytest -q        # 217 tests, about 2 minutes; temporary databases, no network
 ```
 
 ```powershell

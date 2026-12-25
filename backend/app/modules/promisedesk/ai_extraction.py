@@ -1,4 +1,4 @@
-"""PromiseDesk extraction with the local language model.
+"""PromiseDesk extraction with a language model (Ollama on this computer, or Gemini).
 
 The model only points at things: a short title, the client's exact words and the
 exact date words. Code does the rest, so a made-up promise or date can't get in:
@@ -14,6 +14,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field, create_model
 
 from app.ai.providers.base import AIRequest
+from app.modules.memory.redaction import MASK
 from app.modules.promisedesk import extraction
 from app.modules.promisedesk.extraction import Extracted
 
@@ -61,6 +62,7 @@ def _locate(quote: str, text: str) -> tuple[int, int] | None:
     pattern = r"\s+".join(re.escape(w) for w in words)
     for single, pair in (("\u09df", "\u09af\u09bc"), ("\u09dc", "\u09a1\u09bc"), ("\u09dd", "\u09a2\u09bc")):
         pattern = pattern.replace(pair, single).replace(single, f"(?:{single}|{pair})")
+    pattern = re.sub(f"{MASK}+", f"{MASK}+", pattern)  # a model may not copy the exact number of hidden characters
     match = re.search(pattern, text, re.IGNORECASE)
     return (match.start(), match.end()) if match else None
 
@@ -87,12 +89,16 @@ def _requested(text: str, start: int, end: int, words: str | None, today: date) 
     return shared, "; its date comes from the rest of the sentence, so check it" if shared else ""
 
 
-def to_commitments(answer: BaseModel, text: str, skills: list[str], today: date) -> list[Extracted]:
-    """Check the model's answer against the message and turn it into commitments. Raises ValueError if it's wrong."""
+def to_commitments(answer: BaseModel, text: str, skills: list[str], today: date,
+                   sent: str | None = None) -> list[Extracted]:
+    """Check the model's answer against the message and turn it into commitments. Raises ValueError if it's wrong.
+
+    `sent` is what the model saw, if contact details were hidden (same length as `text`).
+    """
     known = {s.casefold(): s for s in skills}
     placed = []
     for item in answer.promises:
-        place = _locate(item.quote, text)
+        place = _locate(item.quote, sent or text)
         if place is None:
             raise ValueError(f"these words are not in the message: {item.quote[:80]!r}")
         placed.append((*place, item))
@@ -108,7 +114,7 @@ def to_commitments(answer: BaseModel, text: str, skills: list[str], today: date)
         # words the built-in rules know keep their skill and hours; the model helps with the rest
         matched, hours, why = extraction.needs(phrase, known)
         if not matched and item.skill:
-            matched, hours, why = (item.skill,), extraction.hours_for(item.skill), "the local AI matched this work to a skill"
+            matched, hours, why = (item.skill,), extraction.hours_for(item.skill), "the AI matched this work to a skill"
         requested, note = _requested(text, start, end, item.date_words, today)
         if not matched:
             why += "; add the needed skills to this workspace so a date can be checked"

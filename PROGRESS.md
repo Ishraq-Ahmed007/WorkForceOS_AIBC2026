@@ -1,6 +1,6 @@
 # WorkforceOS → AgentAxis AI: Progress Log
 
-_Last updated: 2026-12-25 (R4: a local language model can read the Inbox)_
+_Last updated: 2026-12-25 (R4: a local model or Google Gemini can read the Inbox)_
 
 ## Current status
 **The project is AgentAxis AI, a real product (not a demo) for agencies and small teams.** It follows the owner's
@@ -106,6 +106,15 @@ Running PromiseDesk on the sample data showed that the "Thursday request" didn't
 - Checks: 203 backend tests, lint and build pass; 8 browser checks against a stand-in for Ollama (a 35-second answer, and
   Ollama switched off). **Not done: a run with the real model.** It must be tried on the presenting laptop.
 - Not in this step: embeddings, the search index and RAG.
+
+### Google Gemini as an online option (2026-12-25)
+- **Decision (Jhilik):** use Gemini's free plan for the congress demo. This departs from "free and local, on the agency's
+  own computer" in the structure PDF, so it is opt-in and off by default. The team should confirm it.
+- `LLM_PROVIDER=gemini` and `GEMINI_API_KEY` in `backend/.env` (`app/ai/providers/gemini.py`, default model
+  `gemini-3.5-flash-lite`). Same checks as the local model. Emails, phone numbers, passwords and keys are hidden before a
+  message is sent; the Inbox says that it goes to Google.
+- No internet, a refused key, the free limit or no answer in 20 seconds: the built-in rules answer and the screen says why.
+- Checks: 217 backend tests against a fake Google server; lint and build pass. **Not done: a run with a real key.**
 
 ### R1 clean-up (2026-12-13)
 **Removed, because the proposal has no place for them** (all still in git history, e.g. commit `143d5a2`):

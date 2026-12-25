@@ -118,7 +118,7 @@ def test_bad_answers_are_never_used(bad):
 
 def test_a_slow_model_is_not_asked_twice():
     fake = FakeOllama(httpx.ReadTimeout("slow"))
-    with pytest.raises(AIUnavailable, match="no answer within 60 seconds"):
+    with pytest.raises(AIUnavailable, match="gave no answer within 60 seconds"):
         fake.service().ask_model(ai_extraction.request_for(MESSAGE, SKILLS), ai_extraction.answer_schema(SKILLS), lambda a: a)
     assert len(fake.requests) == 1
 

@@ -31,13 +31,19 @@ class ProviderError(RuntimeError):
     """A provider could not produce an answer (network error, refusal, not enabled...)."""
 
 
-class ProviderTimeout(ProviderError):
-    """The provider was too slow. Asking again would only double the wait, so it isn't retried."""
+class ProviderUnavailable(ProviderError):
+    """Asking again right away can't help (no internet, refused key, limit reached), so it isn't retried."""
+
+
+class ProviderTimeout(ProviderUnavailable):
+    """The provider was too slow. Asking again would only double the wait."""
 
 
 class LLMProvider(ABC):
     name: str = "base"
+    label: str = "the AI"  # how messages to people name it; errors read as "<label> <error>"
     is_demo: bool = False
+    is_online: bool = False  # True when text leaves this computer
 
     @abstractmethod
     def generate_json(self, request: AIRequest, schema: type[BaseModel]) -> dict[str, Any]:

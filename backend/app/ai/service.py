@@ -1,9 +1,10 @@
 """Provider selection + safe generation.
 
 `resolve_provider(settings)` decides which provider is active and explains
-why. There are two: the built-in rules ("demo": deterministic, offline, not a
-language model) and a free language model on this computer ("ollama"). Paid AI
-services are never used. If Ollama is chosen but not ready, the rules answer.
+why. There are three: the built-in rules ("demo": deterministic, offline, not a
+language model), a free language model on this computer ("ollama") and Google's
+free plan ("gemini", online). Paid AI services are never used. If the chosen
+model isn't ready, the rules answer.
 
 `AIService.generate(request, schema)`:
   1. asks the active provider for JSON,
@@ -22,8 +23,9 @@ from typing import Any, Callable, Generic, Literal, Optional, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
-from app.ai.providers.base import AIRequest, LLMProvider, ProviderError, ProviderTimeout
+from app.ai.providers.base import AIRequest, LLMProvider, ProviderError, ProviderUnavailable
 from app.ai.providers.demo import DemoProvider
+from app.ai.providers.gemini import GeminiProvider
 from app.ai.providers.ollama import OllamaProvider, cached_problem
 from app.config import Settings, get_settings
 
@@ -31,7 +33,7 @@ logger = logging.getLogger(__name__)
 
 T = TypeVar("T", bound=BaseModel)
 
-KNOWN_PROVIDERS = ("demo", "ollama")
+KNOWN_PROVIDERS = ("demo", "ollama", "gemini")
 
 
 class AIUnavailable(RuntimeError):
@@ -59,6 +61,11 @@ def resolve_provider(settings: Settings) -> tuple[LLMProvider, AIStatus]:
         if problem is None:
             return provider, AIStatus(configured, "ollama", "llm", None, settings.ollama_model)
         return DemoProvider(), AIStatus(configured, "demo", "demo", problem)
+    if configured == "gemini":
+        if settings.gemini_api_key.get_secret_value():  # whether it works shows on first use: no network call here
+            return (GeminiProvider(settings.gemini_api_key, settings.gemini_model, settings.gemini_timeout_seconds),
+                    AIStatus(configured, "gemini", "llm", None, settings.gemini_model))
+        return DemoProvider(), AIStatus(configured, "demo", "demo", "no Gemini key is set (GEMINI_API_KEY)")
     if configured == "demo":
         reason = "LLM_PROVIDER is set to 'demo'"
     else:
@@ -93,17 +100,20 @@ class AIService:
         """
         if self.primary.is_demo:
             raise AIUnavailable(self.status.reason or "no language model is active")
-        problem = ""
+        label, problem = self.primary.label, ""
         for attempt in (1, 2):
             try:
                 return check(self._try(self.primary, request, schema)), attempt
-            except ProviderTimeout as exc:
-                logger.warning("AI timeout for task %s: %s", request.task, exc)
-                raise AIUnavailable(f"the local AI gave {exc}") from exc
-            except (ProviderError, ValueError) as exc:  # pydantic's ValidationError is a ValueError
-                problem = str(exc).splitlines()[0]
-                logger.warning("AI answer %s refused for task %s: %s", attempt, request.task, problem)
-        raise AIUnavailable("the local AI's answer didn't pass the checks")
+            except ProviderUnavailable as exc:
+                logger.warning("AI unavailable for task %s: %s", request.task, exc)
+                raise AIUnavailable(f"{label} {exc}") from exc
+            except ProviderError as exc:
+                problem = f"{label} {exc}"
+                logger.warning("AI attempt %s failed for task %s: %s", attempt, request.task, exc)
+            except ValueError as exc:  # includes pydantic's ValidationError
+                problem = f"{label}'s answer didn't pass the checks"
+                logger.warning("AI answer %s refused for task %s: %s", attempt, request.task, str(exc).splitlines()[0])
+        raise AIUnavailable(problem)
 
     def generate(self, request: AIRequest, schema: type[T]) -> AIResult[T]:
         attempts = 0

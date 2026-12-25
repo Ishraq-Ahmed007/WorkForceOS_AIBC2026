@@ -269,11 +269,11 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
         )}
         {me?.ai?.mode === "llm" && (
           <span
-            title={`Client messages are read by ${me.ai.model} on this computer. Code checks every answer and a person confirms every date.`}
+            title={`Client messages are read by ${me.ai.model} ${me.ai.active_provider === "gemini" ? "(Google, online)" : "on this computer"}. Code checks every answer and a person confirms every date.`}
             className="hidden items-center gap-1.5 rounded-full border border-ai-line bg-ai-soft px-2.5 py-1 text-xs font-medium text-ai-ink sm:inline-flex"
           >
             <SparkIcon className="h-3.5 w-3.5" />
-            Local AI
+            {me.ai.active_provider === "gemini" ? "Gemini AI" : "Local AI"}
           </span>
         )}
         <ThemeToggle />

@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -33,11 +33,15 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./agentaxis.db"
 
     # "demo" = the built-in rules (no language model). "ollama" = a free language model on this
-    # computer, with the rules as backup. Nothing that costs money is used.
+    # computer. "gemini" = Google's free plan: online, so messages leave this computer.
+    # The rules are always the backup. Nothing that costs money is used.
     llm_provider: str = "demo"
     ollama_url: str = "http://127.0.0.1:11434"  # this computer only: client messages never leave it
     ollama_model: str = "qwen3:4b-instruct"  # not qwen3:4b, which "thinks" first and is much slower
     ollama_timeout_seconds: float = 60
+    gemini_api_key: SecretStr = SecretStr("")  # only in backend/.env, never in the code or the browser
+    gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_timeout_seconds: float = 20
 
     # How long a proposed card waits for a person's decision. The worker expires due cards.
     card_expiry_hours: int = 24
@@ -84,6 +88,11 @@ class Settings(BaseSettings):
         if days - set(DAY_NAMES) or len(days) > 6:
             raise ValueError("WEEKEND_DAYS must be day names such as friday,saturday, leaving at least one working day")
         return v
+
+    @field_validator("gemini_api_key", mode="before")
+    @classmethod
+    def _no_stray_spaces(cls, v):  # easily pasted along with the key
+        return v.strip() if isinstance(v, str) else v
 
     @field_validator("ollama_url")
     @classmethod

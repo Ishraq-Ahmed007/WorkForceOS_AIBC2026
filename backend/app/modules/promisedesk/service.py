@@ -16,7 +16,7 @@ from app.modules.allocation.service import run_allocation
 from app.modules.assistant import service as runs
 from app.modules.audit import service as audit
 from app.modules.employees.models import Skill
-from app.modules.memory.redaction import redact
+from app.modules.memory.redaction import mask, redact
 from app.modules.plans.service import ai_actions_left, check_can_add_project, try_consume_ai
 from app.modules.promisedesk import ai_extraction, extraction, feasibility, imap
 from app.modules.promisedesk.models import Client, ClientRequest, Commitment
@@ -112,25 +112,27 @@ class _Reading:
 
 
 def _read_message(db: Session, ctx: RequestContext, text: str, skills: list[str], today: date) -> _Reading:
-    """Find the commitments with the local model if one is ready, else with the rules.
+    """Find the commitments with the language model if one is ready, else with the rules.
 
     Call this BEFORE writing anything: a model can take many seconds, and an open write
     would lock the SQLite database for everyone else.
     """
     ai = get_ai_service()
     reading = _Reading()
-    if ai.status.configured_provider == "ollama":
+    if ai.status.configured_provider in ("ollama", "gemini"):
         if ai.primary.is_demo:
             reading.fallback = f"The built-in rules read this message because {ai.status.reason}."
         elif len(text) > ai_extraction.MAX_MESSAGE:
-            reading.fallback = "The built-in rules read this message because it is too long for the local AI."
+            reading.fallback = "The built-in rules read this message because it is too long for the AI."
         elif ai_actions_left(db, ctx.org_id):
             reading.tried = ai.status.model
+            # before a message leaves this computer: emails, phone numbers, passwords and keys are hidden
+            sent = mask(text) if ai.primary.is_online else text
             started = perf_counter()
             try:
                 reading.found, _ = ai.ask_model(
-                    ai_extraction.request_for(text, skills), ai_extraction.answer_schema(skills),
-                    lambda answer: ai_extraction.to_commitments(answer, text, skills, today))
+                    ai_extraction.request_for(sent, skills), ai_extraction.answer_schema(skills),
+                    lambda answer: ai_extraction.to_commitments(answer, text, skills, today, sent))
                 reading.model = ai.status.model
             except AIUnavailable as exc:
                 reading.fallback = f"The built-in rules read this message because {exc}."

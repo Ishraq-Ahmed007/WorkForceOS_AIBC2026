@@ -176,14 +176,20 @@ function NewMessage({ clients, onSaved, onCancel }: {
           <input className={inputClass} value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={200}
                  placeholder="e.g. Product launch" />
         </Field>
-        <Field label="Message" className="sm:col-span-2" hint="From email, WhatsApp or anywhere else, in English or Bangla. It is kept exactly as written.">
+        <Field label="Message" className="sm:col-span-2" hint={
+          "From email, WhatsApp or anywhere else, in English or Bangla. It is kept exactly as written."
+          + (me?.ai?.active_provider === "gemini"
+            ? " It is also sent to Google Gemini to be read; email addresses and phone numbers are hidden first." : "")
+        }>
           <textarea className={inputClass} rows={4} value={body} onChange={(e) => setBody(e.target.value)} required
                     minLength={10} maxLength={20000} placeholder={EXAMPLE} />
         </Field>
         {error && <Notice tone="bad" className="sm:col-span-2">{error}</Notice>}
         {busy && me?.ai?.mode === "llm" && (
           <Notice tone="ai" role="status" className="sm:col-span-2">
-            The local AI is reading the message on this computer. The first one can take up to a minute.
+            {me.ai.active_provider === "gemini"
+              ? "Gemini is reading the message."
+              : "The local AI is reading the message on this computer. The first one can take up to a minute."}
           </Notice>
         )}
         <div className="flex flex-wrap gap-2 sm:col-span-2">
@@ -284,7 +290,7 @@ function RequestDetail({ request, people, onChanged }: {
         <p className="mt-3 flex flex-wrap items-center gap-2 text-xs text-fg-3">
           {request.ai_model ? (
             <>
-              <AiBadge title={`Read by ${request.ai_model} on this computer`}>Local AI</AiBadge>
+              <AiBadge title={`Read by ${request.ai_model}`}>{request.ai_model.startsWith("gemini") ? "Gemini AI" : "Local AI"}</AiBadge>
               Found by AI, checked by code. The highlighted words are the client&apos;s own.
             </>
           ) : (
