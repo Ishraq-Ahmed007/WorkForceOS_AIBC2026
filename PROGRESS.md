@@ -1,6 +1,6 @@
 # WorkforceOS → AgentAxis AI: Progress Log
 
-_Last updated: 2026-12-26 (matching and memory polished; one-command demo start)_
+_Last updated: 2026-12-26 (ChangeRelay; matching and memory polished; one-command demo start)_
 
 ## Current status
 **The project is AgentAxis AI, a real product (not a demo) for agencies and small teams.** It follows the owner's
@@ -19,7 +19,8 @@ in **[docs/AgentAxis_AI_Structure.pdf](docs/AgentAxis_AI_Structure.pdf)** (sourc
 | R2 rest: design system and motion across the app, page transitions, command palette, dark mode, toasts (`a5d4cd2`) | ✅ Done, browser-tested |
 | R3 agent core: runs, one tool registry, action cards and the Executor (API only, no UI yet) | ✅ Done |
 | R3 PromiseDesk: clients, client messages, commitments, dates and the Gmail/IMAP connector | ✅ Done |
-| R3 onward (ChangeRelay, Handover AI, Data section, local Ollama + RAG, assistant chat): see the structure PDF | ⏳ Next |
+| R6 ChangeRelay: a client's follow-up message, preview, apply or reject | ✅ Done, browser-tested (not yet with a real Gemini key) |
+| Still to do (Handover AI, Data section, RAG, assistant chat): see the structure PDF | ⏳ Next |
 
 ### R3 agent core (2026-12-14)
 The safe write path from the structure PDF now exists as an API. No language model is used.
@@ -115,6 +116,24 @@ Running PromiseDesk on the sample data showed that the "Thursday request" didn't
   message is sent; the Inbox says that it goes to Google.
 - No internet, a refused key, the free limit or no answer in 20 seconds: the built-in rules answer and the screen says why.
 - Checks: 217 backend tests against a fake Google server; lint and build pass. **Not done: a run with a real key.**
+
+### ChangeRelay (2026-12-26, R6)
+- In the Inbox, under a message with agreed promises: paste the client's follow-up, see which promises move and which stay,
+  correct any day, then apply or reject. A preview changes nothing. Applying moves only the listed promises and their
+  tasks, in one transaction; if one is wrong, nothing is saved.
+- Reading: Gemini or Ollama when set up, otherwise built-in rules (English and Bangla). The model only says which promise
+  and which words; code checks the words are in the message and works out the day.
+- A weekday means the first one after the day already agreed (training on Friday 1 January, "Sunday" = 3 January). The
+  preview says so, and the day can be changed.
+- The new day is checked for the person already doing the task, without counting the task's own hours twice.
+- A preview is refused if a date changed since it was made; finished work can't move; a new preview replaces an open one.
+- "Why this date?" now includes what the client asked later and who moved it. Audit: `promise.change_received`,
+  `promise.date_changed`, `promise.change_rejected`.
+- Code: `promisedesk/change_reading.py`, `promisedesk/changes.py`, `components/change-relay.tsx`. Migration `a3f61c08d5e2`
+  (new table only), tested with upgrade, check, downgrade, upgrade.
+- Checks: 266 backend tests, lint, TypeScript and build pass; 12 of 12 browser checks on a throwaway database with the
+  built-in rules. **Not done: a change message read by the real Gemini.**
+- Not included: changes to scope or price, only dates; calendar bookings (they don't exist yet).
 
 ### Matching and memory polish (2026-12-26, parts of R5 and R9)
 - **Matching:** each suggested person shows similar accepted work (never how it was rated; it doesn't change the score),

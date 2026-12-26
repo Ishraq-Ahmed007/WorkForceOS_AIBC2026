@@ -151,6 +151,9 @@ def describe(e: AuditLog, names: AuditNames) -> str:
                                     f"({d.get('source', 'manual')})",
         "promise.commitment_extracted": f"A commitment {what} was extracted from a client message",
         "promise.date_agreed": f"{who} agreed to {d.get('agreed', 'a date')} for {what}",
+        "promise.change_received": f"{who} saved a client change for {what}: it would move {d.get('promises', '?')} promise(s)",
+        "promise.date_changed": f"{who} moved {what} from {d.get('from', '?')} to {d.get('to', '?')}",
+        "promise.change_rejected": f"{who} rejected a client change for {what}",
         "promise.commitment_declined": f"{who} declined {what}: {d.get('reason', '')}",
         "promise.mail_synced": f"{who} checked the connected inbox: {d.get('created', '?')} new message(s), "
                                f"{d.get('duplicates', '?')} already saved",

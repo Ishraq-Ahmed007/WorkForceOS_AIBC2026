@@ -57,7 +57,7 @@ def answer_schema(skills: list[str]) -> type[BaseModel]:
     return create_model("Promises", promises=(list[item], Field(max_length=12)))
 
 
-def _locate(quote: str, text: str) -> tuple[int, int] | None:
+def locate(quote: str, text: str) -> tuple[int, int] | None:
     """Where the quoted words are in the message. Spacing, case and the two ways to type য় may differ."""
     words = quote.strip(" \t\r\n\"'“”‘’.,;:-").split()
     if not words:
@@ -77,7 +77,7 @@ def _requested(text: str, start: int, end: int, words: str | None, today: date) 
     if len(own) == 1:
         return own[0], ""
     if words and words.strip():
-        place = _locate(words, text)
+        place = locate(words, text)
         if place is None:
             raise ValueError(f"these date words are not in the message: {words!r}")
         named = [d for s, e, d in dates if s < place[1] and e > place[0]]
@@ -105,7 +105,7 @@ def to_commitments(answer: BaseModel, text: str, skills: list[str], today: date,
     known = {s.casefold(): s for s in skills}
     placed = []
     for item in answer.promises:
-        place = _locate(item.quote, sent or text)
+        place = locate(item.quote, sent or text)
         if place is None:
             raise ValueError(f"these words are not in the message: {item.quote[:80]!r}")
         placed.append((*place, item))

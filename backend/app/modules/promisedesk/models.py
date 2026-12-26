@@ -60,3 +60,19 @@ class Commitment(OrgScopedMixin, Base):
     confirmed_by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
     confirmed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     fallback_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+
+class PromiseChange(OrgScopedMixin, Base):
+    """ChangeRelay: a client's follow-up message, what it would move, and what a person decided."""
+
+    __tablename__ = "promisedesk_changes"
+
+    request_id: Mapped[int] = mapped_column(ForeignKey("promisedesk_requests.id"), index=True)
+    body: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(15), default="proposed")  # proposed | applied | rejected | replaced
+    ai_model: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    fallback_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    items: Mapped[list] = mapped_column(JSON, default=list)  # what moves (see changes.ChangeItemOut)
+    unchanged: Mapped[list] = mapped_column(JSON, default=list)
+    decided_by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

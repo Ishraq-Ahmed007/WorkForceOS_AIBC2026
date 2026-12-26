@@ -10,11 +10,12 @@ import { apiDate } from "@/lib/dates";
 import type { Decision, DecisionEvent } from "@/lib/types";
 
 const DOT: Record<DecisionEvent["kind"], string> = {
-  asked: "bg-info", checked: "bg-warn", agreed: "bg-ok", declined: "bg-bad", assigned: "bg-brand", started: "bg-fg-3",
+  asked: "bg-info", checked: "bg-warn", agreed: "bg-ok", declined: "bg-bad", change_asked: "bg-info", changed: "bg-ok",
+  change_rejected: "bg-fg-3", assigned: "bg-brand", started: "bg-fg-3",
   submitted: "bg-fg-3", sent_back: "bg-warn", accepted: "bg-ok", lesson: "bg-brand",
 };
 
-const LINK_TEXT: Partial<Record<DecisionEvent["kind"], string>> = { asked: "Open the Inbox", lesson: "Read the lesson" };
+const LINK_TEXT: Partial<Record<DecisionEvent["kind"], string>> = { asked: "Open the Inbox", change_asked: "Open the Inbox", lesson: "Read the lesson" };
 
 function when(value: string) {
   return apiDate(value).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });

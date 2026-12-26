@@ -60,8 +60,11 @@ def _add_working_days(day: date, count: int) -> date:
 
 def check(db: Session, ctx: RequestContext, needed_skills: list[str], estimated_hours: float,
           requested_date: date | None, today: date | None = None,
-          reserved: dict[int, float] | None = None) -> Feasibility:
-    """`reserved` holds hours already set aside for other commitments of the same message."""
+          reserved: dict[int, float] | None = None, only_employee_id: int | None = None) -> Feasibility:
+    """`reserved` holds hours already set aside for other commitments of the same message.
+
+    `only_employee_id` checks one person: the one already doing the work, whatever their saved skills are.
+    """
     base = today or date.today()
     skill_text = ", ".join(needed_skills) or "the needed skills"
     if requested_date is None:
@@ -70,7 +73,7 @@ def check(db: Session, ctx: RequestContext, needed_skills: list[str], estimated_
     if requested_date < base:
         return Feasibility(None, "That date has passed. Ask the client for a new date.",
                            "Past dates can't be checked against current capacity.")
-    if not needed_skills:
+    if not needed_skills and only_employee_id is None:
         return Feasibility(None,
                            "I couldn't tell which skills this needs. Add them in the workspace so a date can be checked.",
                            "The message did not name a skill this workspace knows.")
@@ -95,7 +98,9 @@ def check(db: Session, ctx: RequestContext, needed_skills: list[str], estimated_
     candidates: list[_Candidate] = []
     for employee in db.scalars(scoped_select(Employee, ctx).where(Employee.availability > 0)).all():
         levels = by_employee.get(employee.id, {})
-        if not all(name in levels for name in needed_skills):
+        if only_employee_id is not None and employee.id != only_employee_id:
+            continue
+        if only_employee_id is None and not all(name in levels for name in needed_skills):
             continue
         daily = employee.weekly_capacity_hours * employee.availability / (7 - len(get_settings().weekend_numbers))
         if daily <= 0:
@@ -104,7 +109,10 @@ def check(db: Session, ctx: RequestContext, needed_skills: list[str], estimated_
         candidates.append(_Candidate(
             employee.id, employee.name, round(max(0.0, working_days * daily - busy), 1),
             _add_working_days(base, max(1, ceil((busy + estimated_hours) / daily - 1e-9))),
-            sum(levels[name] for name in needed_skills)))
+            sum(levels.get(name, 0) for name in needed_skills)))
+    if not candidates and only_employee_id is not None:
+        return Feasibility(None, "The person doing this work isn't available now. Choose someone else or ask for more time.",
+                           "Their profile says they are away.")
     if not candidates:
         return Feasibility(None, f"No available person here has all of these skills: {skill_text}.",
                            "Add the missing skill to someone's profile or ask for more time.")
