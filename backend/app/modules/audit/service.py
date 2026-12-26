@@ -125,6 +125,8 @@ class AuditNames:
             return f"{e.entity_type.replace('_', ' ')} #{e.entity_id}", None
         if e.entity_type == "organization":
             return "the workspace", None
+        if e.entity_type == "employee" and e.entity_id in self.employees:
+            return self.employees[e.entity_id], f"/employees/{e.entity_id}"
         if e.entity_type == "member" and e.entity_id in self.users:
             return self.users[e.entity_id], "/settings/members"
         if e.entity_type == "role" and e.entity_id in self.roles:
@@ -149,6 +151,9 @@ def describe(e: AuditLog, names: AuditNames) -> str:
                                     f"({d.get('source', 'manual')})",
         "promise.commitment_extracted": f"A commitment {what} was extracted from a client message",
         "promise.date_agreed": f"{who} agreed to {d.get('agreed', 'a date')} for {what}",
+        "promise.change_received": f"{who} saved a client change for {what}: it would move {d.get('promises', '?')} promise(s)",
+        "promise.date_changed": f"{who} moved {what} from {d.get('from', '?')} to {d.get('to', '?')}",
+        "promise.change_rejected": f"{who} rejected a client change for {what}",
         "promise.commitment_declined": f"{who} declined {what}: {d.get('reason', '')}",
         "promise.mail_synced": f"{who} checked the connected inbox: {d.get('created', '?')} new message(s), "
                                f"{d.get('duplicates', '?')} already saved",
@@ -181,6 +186,7 @@ def describe(e: AuditLog, names: AuditNames) -> str:
         "workspace.renamed": f"{who} renamed the workspace from \"{d.get('before', '')}\" to \"{d.get('after', '')}\"",
         "member.joined": f"{who} joined the workspace with invite key …{d.get('hint', '')}"
                          + (f" as {', '.join(d['roles'])}" if d.get("roles") else ""),
+        "member.profile_updated": f"{who} updated the work profile of {d.get('name', 'a member')}",
         "member.left": f"{who} left the workspace",
         "member.removed": f"{who} removed {d.get('name', 'a member')} from the workspace",
         "member.roles_changed": f"{who} changed the roles of {names.users.get(e.entity_id, 'a member')} to "

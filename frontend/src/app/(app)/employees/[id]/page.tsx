@@ -1,13 +1,15 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 
 import { BoardIcon, ClockIcon, GaugeIcon, TargetIcon } from "@/components/icons";
+import { useSession } from "@/components/session-provider";
 import {
   AvailabilityBadge,
   Avatar,
   Badge,
+  Button,
   Card,
   EmptyState,
   ErrorState,
@@ -21,8 +23,10 @@ import {
   type Tone,
 } from "@/components/ui";
 import { knownName } from "@/lib/hints";
-import type { EmployeeProfile } from "@/lib/types";
+import type { EmployeeProfile, Organization } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
+
+import { EditProfile } from "./edit-profile";
 
 const STATUS: Record<string, { label: string; tone: Tone }> = {
   todo: { label: "To do", tone: "slate" },
@@ -54,10 +58,14 @@ function ProfileTitle({ id, name }: { id: string; name: string }) {
 
 function EmployeeProfileContent() {
   const { id } = useParams<{ id: string }>();
-  const { data: e, error, loading } = useApi<EmployeeProfile>(`/api/employees/${id}`);
+  const { can } = useSession();
+  const canEdit = can("members.manage");
+  const { data: e, error, reload } = useApi<EmployeeProfile>(`/api/employees/${id}`);
+  const org = useApi<Organization>(canEdit ? "/api/organization" : null);
+  const [editing, setEditing] = useState(false);
 
   if (error) return <Page><PageHeader title="Person" back={BACK} /><ErrorState error={error} /></Page>;
-  if (loading || !e) {
+  if (!e) {
     const hinted = knownName(`person:${id}`);
     return (
       <Page>
@@ -73,7 +81,13 @@ function EmployeeProfileContent() {
       <PageHeader title={<ProfileTitle id={id} name={e.name} />} back={BACK}
         subtitle={`${e.title} · ${e.department ?? "No department"}`}>
         <AvailabilityBadge label={e.availability_label} availability={e.availability} />
+        {canEdit && !editing && <Button variant="secondary" onClick={() => setEditing(true)}>Edit profile</Button>}
       </PageHeader>
+
+      {editing && (
+        <EditProfile person={e} known={org.data?.skills ?? []} onCancel={() => setEditing(false)}
+                     onSaved={() => { setEditing(false); reload(); org.reload(); }} />
+      )}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatTile index={0} label="Weekly capacity" value={e.weekly_capacity_hours} format="hours" icon={<ClockIcon />} />
@@ -86,7 +100,7 @@ function EmployeeProfileContent() {
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card title="Skills" description="Level 1 (learning) to 5 (expert)">
           {e.skills.length === 0 ? (
-            <EmptyState>No skills recorded.</EmptyState>
+            <EmptyState>{canEdit ? "No skills yet. Use Edit profile to add some, so this person can be suggested for work." : "No skills recorded."}</EmptyState>
           ) : (
             <ul className="aa-stagger space-y-3">
               {e.skills.map((s, i) => (

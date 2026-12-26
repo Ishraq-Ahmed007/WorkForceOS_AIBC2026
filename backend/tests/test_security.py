@@ -55,6 +55,9 @@ BODIES = {
     "/api/promisedesk/requests": {"client_id": 1, "body": "Please deliver a product demo by Thursday."},
     "/api/promisedesk/commitments/{commitment_id}/confirm": {"agreed_date": "2026-12-18"},
     "/api/promisedesk/commitments/{commitment_id}/decline": {"reason": "Security sweep"},
+    "/api/promisedesk/requests/{request_id}/changes": {"body": "Move the demo to Sunday"},
+    "/api/promisedesk/changes/{change_id}/apply": {"items": [{"commitment_id": 1, "new_date": "2030-01-01"}]},
+    "/api/promisedesk/changes/{change_id}/reject": {},
     "/api/promisedesk/imap/sync": {},
     "/api/auth/register": {"email": "sweep@example.com", "password": "sweep-password-1", "name": "Sweep"},
     "/api/auth/login": {"email": "sweep@example.com", "password": "sweep-password-1"},
@@ -72,6 +75,7 @@ BODIES = {
     "/api/plan/redeem": {"code": "LIC-2222-2222-2222-2222"},
 }
 PATCH_BODIES = {
+    "/api/employees/{employee_id}": {"title": "Changed by sweep", "weekly_capacity_hours": 10, "availability": 0.5, "skills": []},
     "/api/workspace": {"name": "Renamed by sweep"},
     "/api/roles/{role_id}": {"name": "Renamed by sweep"},
 }
@@ -79,7 +83,8 @@ DELETE_ROUTES = {"/api/roles/{role_id}"}
 # Data-changing routes an employee may call (only for their OWN tasks).
 EMPLOYEE_ALLOWED = {"/api/tasks/{task_id}/start", "/api/tasks/{task_id}/submit"}
 MANAGER_ONLY_GETS = {"/api/audit", "/api/invites", "/api/agent/cards", "/api/agent/runs",
-                     "/api/promisedesk/clients", "/api/promisedesk/requests", "/api/promisedesk/commitments"}
+                     "/api/promisedesk/clients", "/api/promisedesk/requests", "/api/promisedesk/commitments",
+                     "/api/memory/decisions", "/api/promisedesk/commitments/{commitment_id}/check"}
 
 
 def routes() -> list[tuple[str, str]]:
@@ -112,6 +117,10 @@ def world(client, session_factory):
                                   json={"client_id": promise_client["id"],
                                         "body": "Please deliver a product demo by Thursday."}).json()
     ids["commitment_id"] = promise_request["commitments"][0]["id"]
+    ids["request_id"] = promise_request["id"]
+    client.post(f"/api/promisedesk/commitments/{ids['commitment_id']}/confirm", headers=MANAGER, json={"agreed_date": "2030-01-01"})
+    ids["change_id"] = client.post(f"/api/promisedesk/requests/{ids['request_id']}/changes", headers=MANAGER,
+                                   json={"body": "Move the demo to 5 January 2030"}).json()["id"]
     with session_factory() as db:
         ctx = ctx_of(db, "manager")
         run = assistant_service.start_run(db, ctx, "worker", "security sweep")
@@ -153,7 +162,7 @@ def snapshot(session_factory) -> dict:
 # ------------------------------------------------------------ coverage guard
 def test_every_route_is_covered_by_this_sweep():
     all_routes = routes()
-    assert len(all_routes) == 61, "A route was added or removed: update the security sweep tables."
+    assert len(all_routes) == 67, "A route was added or removed: update the security sweep tables."
     for method, path in all_routes:
         if method == "POST":
             assert path in BODIES, f"Add a body for {path} to BODIES"
@@ -175,7 +184,7 @@ def test_another_organization_gets_404_on_every_route_with_an_id(client, session
         res = call(client, method, path, world.ids, ORBIT)
         assert res.status_code == 404, f"{method} {path} -> {res.status_code}: {res.text[:200]}"
         checked.append(path)
-    assert len(checked) == 23  # 3 reads + 18 actions + 2 commitment decisions that take an id
+    assert len(checked) == 28  # 4 reads + 22 actions + 2 commitment decisions that take an id
     assert snapshot(session_factory) == before  # nothing was read into or changed by the other org
 
 

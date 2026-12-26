@@ -39,6 +39,8 @@ from app.modules.audit import service as audit
 from app.modules.employees.models import Employee, EmployeeSkill, Skill
 from app.modules.identity.models import Account, AuthSession
 from app.modules.identity.passwords import UNUSABLE, hash_password
+from app.modules.memory.lessons import LessonInputs, build_lesson
+from app.modules.memory.models import MemoryItem
 from app.modules.orgs.models import Department, Organization, User
 from app.modules.plans.models import Licence, Subscription
 from app.modules.workspaces.models import MemberRole
@@ -124,14 +126,21 @@ def seed_demo_org(db: Session, package_name: str = "software_company", password:
         db.add(project)
         db.flush()
         for t in p.tasks:
-            db.add(Task(
+            finished = now - timedelta(days=t.days_ago)
+            task = Task(
                 org_id=org.id, project_id=project.id, title=t.title,
                 required_skills=t.required_skills, estimated_hours=t.estimated_hours,
                 priority=t.priority, status=t.status,
                 assignee_id=employees[t.assignee].id,
                 due_date=now + timedelta(days=7),
-                completed_at=now if t.status == "done" else None,
-            ))
+                completed_at=finished if t.status == "done" else None,
+            )
+            db.add(task)
+            if t.status == "done" and t.lesson:
+                db.flush()
+                lesson = build_lesson(LessonInputs(p.title, p.description, t.title, t.required_skills, t.lesson))
+                db.add(MemoryItem(org_id=org.id, kind="lesson", title=lesson.title, content=lesson.content,
+                                  source_type="task", source_id=task.id, project_id=project.id, created_at=finished))
 
     audit.record(db, org_id=org.id, action="seed.completed", entity_type="organization", entity_id=org.id,
                  details={"package": pkg.package, "employees": len(employees)})

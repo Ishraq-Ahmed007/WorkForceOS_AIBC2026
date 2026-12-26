@@ -148,7 +148,7 @@ def explain(s: Scored, rank: int, best_score: float) -> str:
     elif s.score > best_score:
         relation = " (higher score, but ranked lower because this would exceed their weekly capacity)"
     else:
-        relation = f" ({best_score - s.score:.2f} below the top candidate)"
+        relation = f" ({round(best_score, 2) - round(s.score, 2):.2f} below the top candidate)"
     parts = [f"{head}: {who}, score {s.score:.2f}{relation}."]
     parts.append(f"Skills: {skills}." + (f" Missing: {', '.join(b['missing_skills'])}." if b["missing_skills"] else ""))
     load = f"{b['load_after'] * 100:.0f}%" if b["load_after"] is not None else "n/a"

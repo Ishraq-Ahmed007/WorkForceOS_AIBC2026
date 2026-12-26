@@ -50,7 +50,14 @@ demo_organization:
         - { title: Edit the teaser video, assignee: rafi, status: in_progress, estimated_hours: 6, required_skills: [Video Editing], priority: medium }
         - { title: Write the second script, assignee: sadia, status: in_progress, estimated_hours: 5, required_skills: [Script Writing], priority: medium }
         - { title: Cut the social media clips, assignee: imran, status: todo, estimated_hours: 12, required_skills: [Video Editing], priority: low }
+        - { title: Edit the launch video, assignee: rafi, status: done, estimated_hours: 8, required_skills: [Video Editing], priority: medium, days_ago: 9,
+            lesson: "Record the Bangla voice-over before editing starts. It saved a full re-cut." }
+        - { title: Subtitle the launch video, assignee: imran, status: done, estimated_hours: 3, required_skills: [Video Editing], priority: low, days_ago: 7 }
+        - { title: Design the campaign poster, assignee: sadia, status: done, estimated_hours: 6, required_skills: [Graphic Design], priority: medium, days_ago: 12,
+            lesson: "Ask for the client's logo files on day one. Waiting for them cost two days." }
     - title: Clinic staff onboarding
       description: Training sessions for a clinic's front-desk team.
       tasks:
-        - { title: Agree the session plan with the clinic, assignee: tania, status: done, estimated_hours: 3, required_skills: [Client Management], priority: medium }
+        - { title: Agree the session plan with the clinic, assignee: tania, status: done, estimated_hours: 3, required_skills: [Client Management], priority: medium, days_ago: 20 }
+        - { title: Train the reception team, assignee: nusrat, status: done, estimated_hours: 6, required_skills: [Training], priority: medium, days_ago: 14,
+            lesson: "Keep each session under 90 minutes and send the slides the day before." }

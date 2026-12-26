@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.scoping import get_scoped_or_404
 from app.core import permissions as P
 from app.deps import RequestContext, get_current_context, get_db, require_permission
-from app.modules.memory import service
+from app.modules.memory import decisions, service
 from app.modules.memory.search import MemoryFilters
 from app.modules.memory.service import ArchiveBody, LessonOut, MemoryConflict, MemoryNotFound, SearchOut
 from app.modules.tasks.models import Task
@@ -41,6 +41,13 @@ def search_memory(
         created_to=datetime.combine(created_to, time.max) if created_to else None,
         include_archived=include_archived)
     return service.search(db, ctx, q, filters)
+
+
+@router.get("/memory/decisions", response_model=decisions.DecisionsOut)
+def list_decisions(q: Optional[str] = Query(default=None, max_length=300), project_id: Optional[int] = None,
+                   ctx: RequestContext = Depends(require_permission(P.PROMISES_MANAGE)), db: Session = Depends(get_db)):
+    """Why each promised date was agreed (or declined), with the saved events behind it. Newest first, or best match for `q`."""
+    return decisions.list_decisions(db, ctx, q, project_id)
 
 
 @router.post("/tasks/{task_id}/lesson", response_model=LessonOut)

@@ -9,7 +9,7 @@ Every search is limited to ONE organization in the SQL query itself
 (`MemoryItem.org_id == org_id`). Archived lessons are excluded unless asked for.
 
 Relevance (deterministic and explainable):
-  * The query is split into lowercase words of 3+ letters; common words are
+  * The query is split into lowercase words of 3+ letters (English or Bangla); common words are
     dropped; plural words also match their singular ("tests" -> "test").
   * Each query word scores 3 points if it is in the title, 2 if it is one of the
     source task's skills, 1 if it is in the content (each field counts once).
@@ -29,6 +29,7 @@ from app.modules.memory.models import MemoryItem
 from app.modules.projects.models import Project
 from app.modules.tasks.models import Task
 
+WORD = r"[a-z0-9\u0980-\u09ff]+"  # English and Bangla
 STOPWORDS = {
     "the", "and", "for", "with", "that", "this", "from", "into", "are", "was", "were", "has", "have",
     "had", "but", "not", "you", "your", "our", "its", "their", "they", "them", "can", "will", "all",
@@ -38,16 +39,16 @@ TITLE_POINTS, SKILL_POINTS, CONTENT_POINTS, ALL_TERMS_BONUS = 3, 2, 1, 2
 
 
 def query_terms(query: str) -> list[str]:
-    words = [w for w in re.findall(r"[a-z0-9]+", (query or "").lower()) if len(w) >= 3 and w not in STOPWORDS]
+    words = [w for w in re.findall(WORD, (query or "").lower()) if len(w) >= 3 and w not in STOPWORDS]
     return list(dict.fromkeys(words))[:10]
 
 
-def _variants(term: str) -> set[str]:
+def variants(term: str) -> set[str]:
     return {term, term[:-1]} if len(term) > 3 and term.endswith("s") else {term}
 
 
-def _words(text: str) -> set[str]:
-    words = set(re.findall(r"[a-z0-9]+", text.lower()))
+def text_words(text: str) -> set[str]:
+    words = set(re.findall(WORD, text.lower()))
     return words | {w[:-1] for w in words if len(w) > 3 and w.endswith("s")}
 
 
@@ -116,10 +117,10 @@ class KeywordMemorySearch:
             return SearchResult(hits=[], terms=[], message="The search has no searchable words. Try a more specific term.")
 
         for h in hits:
-            title, content = _words(h.item.title), _words(h.item.content)
-            skills = _words(" ".join(h.skills))
+            title, content = text_words(h.item.title), text_words(h.item.content)
+            skills = text_words(" ".join(h.skills))
             for term in terms:
-                v = _variants(term)
+                v = variants(term)
                 points = (TITLE_POINTS if v & title else 0) + (SKILL_POINTS if v & skills else 0) \
                     + (CONTENT_POINTS if v & content else 0)
                 if points:

@@ -4,6 +4,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.modules.promisedesk.changes import ChangeOut
+
 
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -69,6 +71,7 @@ class RequestOut(StrictModel):
     project_id: Optional[int]
     created_at: datetime
     commitments: list[CommitmentOut]
+    changes: list[ChangeOut] = []  # follow-up messages, newest first (ChangeRelay)
 
 
 class ConfirmIn(StrictModel):

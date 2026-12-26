@@ -7,6 +7,7 @@ import { Suspense, useState } from "react";
 import {
   BoardIcon, CalendarIcon, ChevronDownIcon, ClockIcon, DocIcon, FlagIcon, InfoIcon, MemoryIcon, PlusIcon, TargetIcon,
 } from "@/components/icons";
+import { DecisionStory } from "@/components/decision-story";
 import { useSession } from "@/components/session-provider";
 import { TaskActions, reviewBody, type TaskActionHandlers } from "@/components/task-actions";
 import { useToast, type ToastInput } from "@/components/toaster";
@@ -18,6 +19,8 @@ import { ApiError, apiPost } from "@/lib/api";
 import { apiDate, dueText, shortDate, timeAgo } from "@/lib/dates";
 import { knownName } from "@/lib/hints";
 import type {
+  Decision,
+  DecisionList,
   EmployeeSummary,
   Organization,
   ProjectDetail,
@@ -64,6 +67,9 @@ function ProjectContent() {
   const employees = useApi<EmployeeSummary[]>(isManager && active ? "/api/employees" : null);
   const org = useApi<Organization>(isManager && active ? "/api/organization" : null);
 
+  // "Why this date?" for tasks that came from a client message
+  const decisions = useApi<DecisionList>(can("promises.manage") ? `/api/memory/decisions?project_id=${id}` : null);
+
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
 
@@ -102,6 +108,7 @@ function ProjectContent() {
       project.reload();
       recs.reload();
       employees.reload();
+      decisions.reload();
     }
   }
 
@@ -160,7 +167,7 @@ function ProjectContent() {
                 score = 0.55 × skill match + 0.25 × capacity left after the task + 0.20 × availability
               </p>
               <p>Suggestions never assign anyone: a person who manages projects chooses.</p>
-              <p>Past reviews and personal details are never used.</p>
+              <p>Past reviews and personal details are never used. Similar past work is shown for you to read, but doesn&apos;t change the score.</p>
             </div>
           </details>
         </Card>
@@ -218,6 +225,7 @@ function ProjectContent() {
             index={i}
             task={t}
             rec={recByTask.get(t.id)}
+            decision={decisions.data?.results.find((d) => d.task_id === t.id)}
             canAssign={isManager && active && t.assignee_id === null}
             employees={employees.data ?? []}
             busy={busy}
@@ -292,7 +300,7 @@ function AddTaskForm({ skills, busy, onAdd, onCancel }: {
           <legend className="text-sm font-medium text-fg-2">Skills needed</legend>
           <p className="mt-0.5 text-xs text-fg-3">People are suggested by how well they match these skills.</p>
           {!skills || skills.length === 0 ? (
-            <p className="mt-1 text-xs text-fg-3">{skills ? "No skills in this workspace yet." : "Loading skills…"}</p>
+            <p className="mt-1 text-xs text-fg-3">{skills ? "No skills in this workspace yet. Add them on someone's page under People." : "Loading skills…"}</p>
           ) : (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {skills.map((s) => {
@@ -330,6 +338,7 @@ function TaskCard(props: {
   index: number;
   task: ProjectTask;
   rec: TaskProposals | undefined;
+  decision: Decision | undefined;
   canAssign: boolean;
   employees: EmployeeSummary[];
   busy: boolean;
@@ -376,6 +385,32 @@ function TaskCard(props: {
           {task.rework_count > 0 && <Badge tone="amber">Sent back {task.rework_count}×</Badge>}
         </div>
       </div>
+
+      {props.decision && (
+        <details className="group mt-4 rounded-xl border border-line">
+          <summary className="flex cursor-pointer list-none items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium text-fg-2 focus-visible:outline-2 focus-visible:outline-brand">
+            Why this date?
+            <ChevronDownIcon className="h-4 w-4 transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="border-t border-line px-3.5 py-3.5"><DecisionStory decision={props.decision} /></div>
+        </details>
+      )}
+
+      {(rec?.lessons ?? []).length > 0 && (
+        <div className="mt-4 rounded-xl bg-ok-soft px-3.5 py-3 text-sm">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-ok-ink"><MemoryIcon className="h-3.5 w-3.5" /> Learned from similar work</p>
+          <ul className="mt-1.5 space-y-1.5">
+            {rec!.lessons.map((l) => (
+              <li key={l.id} className="text-fg">
+                {l.takeaway}{" "}
+                <Link href={`/memory?lesson=${l.id}`} className="whitespace-nowrap rounded text-xs font-medium text-ok-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand">
+                  From “{l.task_title}”
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* Suggestions: shown in full while the task is unassigned, folded away afterwards. */}
       {proposals.length > 0 &&
@@ -512,6 +547,19 @@ function ProposalRow({ proposal: p, action, boxed }: { proposal: Proposal; actio
         </div>
       </div>
       <p className="mt-2 text-sm text-fg-2">{p.explanation}</p>
+      {p.similar_work.length > 0 && (
+        <p className="mt-1.5 text-sm text-fg-2">
+          <span className="font-medium text-fg">Has done similar work:</span>{" "}
+          {p.similar_work.map((w, i) => (
+            <span key={w.task_id}>
+              {i > 0 && ", "}
+              <Link href={`/projects/${w.project_id}`} title={w.project_title} className="rounded text-brand-ink hover:underline focus-visible:outline-2 focus-visible:outline-brand">
+                {w.title}
+              </Link>
+            </span>
+          ))}
+        </p>
+      )}
     </li>
   );
 }

@@ -28,3 +28,6 @@ next-env.d.ts
 Thumbs.db
 .vscode/
 .idea/
+
+# Files used to hand over a branch
+*.bundle

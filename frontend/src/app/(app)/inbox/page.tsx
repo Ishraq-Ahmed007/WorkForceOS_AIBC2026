@@ -7,6 +7,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { ChangeRelay } from "@/components/change-relay";
 import {
   AlertIcon, ArrowIcon, CalendarIcon, CheckCircleIcon, CheckIcon, ClockIcon, InboxIcon, PlusIcon, UserIcon,
 } from "@/components/icons";
@@ -313,6 +314,7 @@ function RequestDetail({ request, people, onChanged }: {
                 promise={c}
                 number={i + 1}
                 received={request.received_at.slice(0, 10)}
+                movedFrom={request.changes.filter((x) => x.status === "applied").flatMap((x) => x.items).find((x) => x.commitment_id === c.id)?.old_date}
                 projectId={request.project_id}
                 person={people.find((p) => p.id === c.owner_employee_id)?.name}
                 onChanged={onChanged}
@@ -321,6 +323,7 @@ function RequestDetail({ request, people, onChanged }: {
           ))}
         </ol>
       )}
+      <ChangeRelay request={request} onChanged={onChanged} />
     </div>
   );
 }
@@ -346,10 +349,12 @@ function Fact({ icon, label, children, strong }: {
   );
 }
 
-function PromiseCard({ promise: c, number, received, projectId, person, onChanged }: {
+function PromiseCard({ promise: c, number, received, movedFrom, projectId, person, onChanged }: {
   promise: Commitment;
   number: number;
   received: string;
+  /** The day it was agreed for before the client's latest change. */
+  movedFrom?: string;
   projectId: number | null;
   person?: string;
   onChanged: () => void;
@@ -397,7 +402,10 @@ function PromiseCard({ promise: c, number, received, projectId, person, onChange
           {c.requested_date ? calendarDate(c.requested_date) : "No date given"}
         </Fact>
         {state === "done" && c.agreed_date ? (
-          <Fact icon={<CheckCircleIcon className={smallIcon} />} label="Agreed with the client" strong="ok">{calendarDate(c.agreed_date)}</Fact>
+          <Fact icon={<CheckCircleIcon className={smallIcon} />} label="Agreed with the client" strong="ok">
+            {calendarDate(c.agreed_date)}
+            {movedFrom && <span className="block text-xs font-normal text-fg-3">Moved from {calendarDate(movedFrom)}</span>}
+          </Fact>
         ) : (
           <Fact icon={<ClockIcon className={smallIcon} />} label="Earliest realistic" strong={state === "ok" ? "ok" : state === "conflict" ? "warn" : undefined}>
             {c.feasible_date ? (state === "ok" ? "Can be done by then" : calendarDate(c.feasible_date)) : "Not known yet"}
